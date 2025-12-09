@@ -82,6 +82,7 @@
         .progress-container {
             position: relative;
             margin: 40px 0;
+            padding: 30px 0;
         }
 
         .progress-bar {
@@ -96,7 +97,7 @@
             border-radius: 20px;
             border: 3px solid white;
             position: relative;
-            overflow: hidden;
+            overflow: visible;
             box-shadow:
                 0 4px 20px rgba(212, 175, 55, 0.3),
                 inset 0 2px 4px rgba(255, 255, 255, 0.1);
@@ -140,7 +141,7 @@
                 0 2px 8px rgba(0, 0, 0, 0.3),
                 0 0 0 4px rgba(255, 255, 255, 0.2),
                 inset 0 1px 2px rgba(0, 0, 0, 0.1);
-            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: none;
             z-index: 10;
             cursor: pointer;
         }
@@ -165,6 +166,40 @@
                 inset 0 1px 2px rgba(0, 0, 0, 0.1);
         }
 
+        .pulse-circle {
+            position: absolute;
+            top: 50%;
+            left: 0%;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 5;
+        }
+
+        @keyframes pulseRing {
+            0% {
+                width: 24px;
+                height: 24px;
+                opacity: 0.8;
+            }
+            100% {
+                width: 80px;
+                height: 80px;
+                opacity: 0;
+            }
+        }
+
+        .pulse-circle.active {
+            animation: pulseRing 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+
+        .pulse-circle.active:nth-child(2) {
+            animation-delay: 0.75s;
+        }
+
         .value-display {
             text-align: center;
             margin-top: 30px;
@@ -176,19 +211,6 @@
             background-clip: text;
             transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
             letter-spacing: -1px;
-        }
-
-        .scale-marks {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 12px;
-            padding: 0 4px;
-        }
-
-        .scale-mark {
-            font-size: 12px;
-            color: #888;
-            font-weight: 500;
         }
 
         /* Pulse animation when value changes */
@@ -210,6 +232,16 @@
     <div class="container">
         <h1>Animated Gradient Slider</h1>
 
+        <div class="progress-container">
+            <div class="progress-bar">
+                <div class="pulse-circle" id="pulseCircle1"></div>
+                <div class="pulse-circle" id="pulseCircle2"></div>
+                <div class="slider-thumb" id="sliderThumb"></div>
+            </div>
+        </div>
+
+        <div class="value-display" id="valueDisplay">0</div>
+
         <div class="input-section">
             <label for="valueInput">Enter value (0-100):</label>
             <input
@@ -222,46 +254,131 @@
             >
             <div class="helper-text" style="width: 100%;">Press Enter to animate the slider</div>
         </div>
-
-        <div class="progress-container">
-            <div class="progress-bar">
-                <div class="slider-thumb" id="sliderThumb"></div>
-            </div>
-            <div class="scale-marks">
-                <span class="scale-mark">0</span>
-                <span class="scale-mark">25</span>
-                <span class="scale-mark">50</span>
-                <span class="scale-mark">75</span>
-                <span class="scale-mark">100</span>
-            </div>
-        </div>
-
-        <div class="value-display" id="valueDisplay">0</div>
     </div>
 
     <script>
         const valueInput = document.getElementById('valueInput');
         const sliderThumb = document.getElementById('sliderThumb');
         const valueDisplay = document.getElementById('valueDisplay');
+        const pulseCircle1 = document.getElementById('pulseCircle1');
+        const pulseCircle2 = document.getElementById('pulseCircle2');
 
         let currentValue = 0;
+        let isAnimating = false;
 
-        // Function to update slider position with animation
-        function updateSlider(value) {
-            // Clamp value between 0 and 100
+        // Function to get gradient color at specific position (0-100)
+        function getGradientColor(position) {
+            // Gold: #d4af37, Light Blue: #87ceeb
+            const gold = { r: 212, g: 175, b: 55 };
+            const lightBlue = { r: 135, g: 206, b: 235 };
+
+            let r, g, b;
+
+            if (position <= 50) {
+                // Interpolate from gold (0%) to light blue (50%)
+                const ratio = position / 50;
+                r = Math.round(gold.r + (lightBlue.r - gold.r) * ratio);
+                g = Math.round(gold.g + (lightBlue.g - gold.g) * ratio);
+                b = Math.round(gold.b + (lightBlue.b - gold.b) * ratio);
+            } else {
+                // Interpolate from light blue (50%) to gold (100%)
+                const ratio = (position - 50) / 50;
+                r = Math.round(lightBlue.r + (gold.r - lightBlue.r) * ratio);
+                g = Math.round(lightBlue.g + (gold.g - lightBlue.g) * ratio);
+                b = Math.round(lightBlue.b + (gold.b - lightBlue.b) * ratio);
+            }
+
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        // Function to animate slider with calibration effect
+        async function animateSlider(targetValue) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            // Clamp target value between 0 and 100
+            targetValue = Math.max(0, Math.min(100, targetValue));
+
+            // Stop any existing pulse animations
+            pulseCircle1.classList.remove('active');
+            pulseCircle2.classList.remove('active');
+
+            // Define calibration steps: [offset, duration]
+            const steps = [
+                { offset: 25, duration: 200 },  // Fast overshoot
+                { offset: -25, duration: 250 }, // Fast undershoot
+                { offset: 10, duration: 300 },  // Medium overshoot
+                { offset: -5, duration: 350 },  // Slow undershoot
+                { offset: 0, duration: 400 }    // Final position (slowest)
+            ];
+
+            // Animate through each step
+            for (let i = 0; i < steps.length; i++) {
+                const step = steps[i];
+                let animatedValue = targetValue + step.offset;
+
+                // Clamp the animated value
+                animatedValue = Math.max(0, Math.min(100, animatedValue));
+
+                // Animate to this position
+                await animateToPosition(animatedValue, step.duration);
+            }
+
+            // Update final value
+            currentValue = targetValue;
+            valueDisplay.textContent = Math.round(targetValue);
+
+            // Start pulsing circles with gradient color
+            const color = getGradientColor(targetValue);
+            pulseCircle1.style.border = `3px solid ${color}`;
+            pulseCircle2.style.border = `3px solid ${color}`;
+            pulseCircle1.style.left = targetValue + '%';
+            pulseCircle2.style.left = targetValue + '%';
+
+            pulseCircle1.classList.add('active');
+            pulseCircle2.classList.add('active');
+
+            isAnimating = false;
+        }
+
+        // Helper function to animate to a specific position
+        function animateToPosition(value, duration) {
+            return new Promise(resolve => {
+                const startValue = parseFloat(sliderThumb.style.left) || 0;
+                const startTime = performance.now();
+
+                function animate(currentTime) {
+                    const elapsed = currentTime - startTime;
+                    const progress = Math.min(elapsed / duration, 1);
+
+                    // Ease-out cubic for smooth deceleration
+                    const easeProgress = 1 - Math.pow(1 - progress, 3);
+
+                    const currentVal = startValue + (value - startValue) * easeProgress;
+                    sliderThumb.style.left = currentVal + '%';
+                    valueDisplay.textContent = Math.round(currentVal);
+
+                    if (progress < 1) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        resolve();
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            });
+        }
+
+        // Simple update without calibration animation
+        function updateSliderDirect(value) {
             value = Math.max(0, Math.min(100, value));
-
-            // Update slider thumb position (0% to 100%)
             sliderThumb.style.left = value + '%';
-
-            // Update display value
             currentValue = value;
             valueDisplay.textContent = Math.round(value);
 
-            // Add pulse animation to value display
-            valueDisplay.classList.remove('pulse');
-            void valueDisplay.offsetWidth; // Trigger reflow
-            valueDisplay.classList.add('pulse');
+            // Stop pulse animations
+            pulseCircle1.classList.remove('active');
+            pulseCircle2.classList.remove('active');
         }
 
         // Handle Enter key press
@@ -270,37 +387,27 @@
                 const inputValue = parseFloat(this.value);
 
                 if (!isNaN(inputValue)) {
-                    updateSlider(inputValue);
+                    animateSlider(inputValue);
                 } else {
-                    // If invalid input, reset to current value
                     this.value = currentValue;
                 }
             }
         });
 
-        // Optional: Handle input blur (when user clicks away)
-        valueInput.addEventListener('blur', function() {
-            const inputValue = parseFloat(this.value);
-
-            if (!isNaN(inputValue)) {
-                updateSlider(inputValue);
-            } else {
-                this.value = currentValue;
-            }
-        });
-
         // Optional: Allow clicking on the progress bar to move slider
         document.querySelector('.progress-bar').addEventListener('click', function(event) {
+            if (isAnimating) return;
+
             const rect = this.getBoundingClientRect();
             const clickX = event.clientX - rect.left;
             const percentage = (clickX / rect.width) * 100;
 
-            updateSlider(percentage);
+            animateSlider(percentage);
             valueInput.value = Math.round(percentage);
         });
 
         // Initialize
-        updateSlider(0);
+        updateSliderDirect(0);
     </script>
 </body>
 </html>
