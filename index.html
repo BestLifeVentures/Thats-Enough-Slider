@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animated Gradient Slider</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #e0e0e0;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 700px;
+            padding: 40px;
+            background: rgba(30, 30, 30, 0.8);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 28px;
+            font-weight: 600;
+            color: #f5f5f5;
+            letter-spacing: -0.5px;
+        }
+
+        .input-section {
+            margin-bottom: 40px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+
+        label {
+            font-size: 16px;
+            font-weight: 500;
+            color: #d0d0d0;
+        }
+
+        input[type="number"] {
+            padding: 12px 16px;
+            font-size: 16px;
+            border: 2px solid #4a4a4a;
+            border-radius: 10px;
+            background: #2a2a2a;
+            color: #f5f5f5;
+            width: 120px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        input[type="number"]:focus {
+            border-color: #6ba3d4;
+            box-shadow: 0 0 0 3px rgba(107, 163, 212, 0.1);
+        }
+
+        .helper-text {
+            font-size: 13px;
+            color: #999;
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        .progress-container {
+            position: relative;
+            margin: 40px 0;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 40px;
+            background: linear-gradient(
+                90deg,
+                #d4af37 0%,
+                #87ceeb 50%,
+                #d4af37 100%
+            );
+            border-radius: 20px;
+            border: 3px solid white;
+            position: relative;
+            overflow: hidden;
+            box-shadow:
+                0 4px 20px rgba(212, 175, 55, 0.3),
+                inset 0 2px 4px rgba(255, 255, 255, 0.1);
+        }
+
+        .progress-bar::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                90deg,
+                transparent,
+                rgba(255, 255, 255, 0.2),
+                transparent
+            );
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% {
+                left: -100%;
+            }
+            50%, 100% {
+                left: 100%;
+            }
+        }
+
+        .slider-thumb {
+            position: absolute;
+            top: 50%;
+            left: 0%;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            background: white;
+            border-radius: 50%;
+            box-shadow:
+                0 2px 8px rgba(0, 0, 0, 0.3),
+                0 0 0 4px rgba(255, 255, 255, 0.2),
+                inset 0 1px 2px rgba(0, 0, 0, 0.1);
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 10;
+            cursor: pointer;
+        }
+
+        .slider-thumb::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: linear-gradient(135deg, #6ba3d4 0%, #4a8bc2 100%);
+            border-radius: 50%;
+        }
+
+        .slider-thumb:hover {
+            transform: translate(-50%, -50%) scale(1.1);
+            box-shadow:
+                0 4px 12px rgba(0, 0, 0, 0.4),
+                0 0 0 6px rgba(255, 255, 255, 0.2),
+                inset 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        .value-display {
+            text-align: center;
+            margin-top: 30px;
+            font-size: 48px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #d4af37 0%, #87ceeb 50%, #d4af37 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            letter-spacing: -1px;
+        }
+
+        .scale-marks {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 12px;
+            padding: 0 4px;
+        }
+
+        .scale-mark {
+            font-size: 12px;
+            color: #888;
+            font-weight: 500;
+        }
+
+        /* Pulse animation when value changes */
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        .pulse {
+            animation: pulse 0.4s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Animated Gradient Slider</h1>
+
+        <div class="input-section">
+            <label for="valueInput">Enter value (0-100):</label>
+            <input
+                type="number"
+                id="valueInput"
+                min="0"
+                max="100"
+                value="0"
+                placeholder="0-100"
+            >
+            <div class="helper-text" style="width: 100%;">Press Enter to animate the slider</div>
+        </div>
+
+        <div class="progress-container">
+            <div class="progress-bar">
+                <div class="slider-thumb" id="sliderThumb"></div>
+            </div>
+            <div class="scale-marks">
+                <span class="scale-mark">0</span>
+                <span class="scale-mark">25</span>
+                <span class="scale-mark">50</span>
+                <span class="scale-mark">75</span>
+                <span class="scale-mark">100</span>
+            </div>
+        </div>
+
+        <div class="value-display" id="valueDisplay">0</div>
+    </div>
+
+    <script>
+        const valueInput = document.getElementById('valueInput');
+        const sliderThumb = document.getElementById('sliderThumb');
+        const valueDisplay = document.getElementById('valueDisplay');
+
+        let currentValue = 0;
+
+        // Function to update slider position with animation
+        function updateSlider(value) {
+            // Clamp value between 0 and 100
+            value = Math.max(0, Math.min(100, value));
+
+            // Update slider thumb position (0% to 100%)
+            sliderThumb.style.left = value + '%';
+
+            // Update display value
+            currentValue = value;
+            valueDisplay.textContent = Math.round(value);
+
+            // Add pulse animation to value display
+            valueDisplay.classList.remove('pulse');
+            void valueDisplay.offsetWidth; // Trigger reflow
+            valueDisplay.classList.add('pulse');
+        }
+
+        // Handle Enter key press
+        valueInput.addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                const inputValue = parseFloat(this.value);
+
+                if (!isNaN(inputValue)) {
+                    updateSlider(inputValue);
+                } else {
+                    // If invalid input, reset to current value
+                    this.value = currentValue;
+                }
+            }
+        });
+
+        // Optional: Handle input blur (when user clicks away)
+        valueInput.addEventListener('blur', function() {
+            const inputValue = parseFloat(this.value);
+
+            if (!isNaN(inputValue)) {
+                updateSlider(inputValue);
+            } else {
+                this.value = currentValue;
+            }
+        });
+
+        // Optional: Allow clicking on the progress bar to move slider
+        document.querySelector('.progress-bar').addEventListener('click', function(event) {
+            const rect = this.getBoundingClientRect();
+            const clickX = event.clientX - rect.left;
+            const percentage = (clickX / rect.width) * 100;
+
+            updateSlider(percentage);
+            valueInput.value = Math.round(percentage);
+        });
+
+        // Initialize
+        updateSlider(0);
+    </script>
+</body>
+</html>
