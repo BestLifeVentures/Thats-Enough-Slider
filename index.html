@@ -31,13 +31,36 @@
             backdrop-filter: blur(10px);
         }
 
-        h1 {
+        .result-title {
             text-align: center;
             margin-bottom: 40px;
-            font-size: 28px;
-            font-weight: 600;
-            color: #f5f5f5;
+            font-size: 36px;
+            font-weight: 700;
             letter-spacing: -0.5px;
+            min-height: 50px;
+            opacity: 0;
+            transition: opacity 0.8s ease-in;
+        }
+
+        .result-title.show {
+            opacity: 1;
+        }
+
+        .bar-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #999;
+            font-weight: 400;
+        }
+
+        .label-left {
+            text-align: left;
+        }
+
+        .label-right {
+            text-align: right;
         }
 
         .input-section {
@@ -226,13 +249,50 @@
         .pulse {
             animation: pulse 0.4s ease;
         }
+
+        /* Confetti animation */
+        .confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #d4af37;
+            top: -10px;
+            opacity: 0;
+        }
+
+        @keyframes confetti-fall {
+            0% {
+                transform: translateY(0) rotateZ(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(100vh) rotateZ(720deg);
+                opacity: 0;
+            }
+        }
     </style>
 </head>
 <body>
+    <div class="confetti-container" id="confettiContainer"></div>
+
     <div class="container">
-        <h1>Animated Gradient Slider</h1>
+        <div class="result-title" id="resultTitle"></div>
 
         <div class="progress-container">
+            <div class="bar-labels">
+                <span class="label-left">Not Enough</span>
+                <span class="label-right">Too Much</span>
+            </div>
             <div class="progress-bar">
                 <div class="pulse-circle" id="pulseCircle1"></div>
                 <div class="pulse-circle" id="pulseCircle2"></div>
@@ -262,9 +322,51 @@
         const valueDisplay = document.getElementById('valueDisplay');
         const pulseCircle1 = document.getElementById('pulseCircle1');
         const pulseCircle2 = document.getElementById('pulseCircle2');
+        const resultTitle = document.getElementById('resultTitle');
+        const confettiContainer = document.getElementById('confettiContainer');
 
         let currentValue = 0;
         let isAnimating = false;
+
+        // Create buzzer sound using Web Audio API
+        function playBuzzer() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.frequency.value = 200; // Low frequency for buzzer
+            oscillator.type = 'sawtooth';
+
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+
+        // Create confetti animation
+        function createConfetti() {
+            const colors = ['#d4af37', '#87ceeb', '#ff6b6b', '#4ecdc4', '#ffe66d', '#ff6b9d'];
+            const confettiCount = 100;
+
+            for (let i = 0; i < confettiCount; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.className = 'confetti';
+                    confetti.style.left = Math.random() * 100 + '%';
+                    confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
+                    confetti.style.animation = `confetti-fall ${2 + Math.random() * 2}s linear forwards`;
+                    confetti.style.animationDelay = '0s';
+
+                    confettiContainer.appendChild(confetti);
+
+                    setTimeout(() => confetti.remove(), 4000);
+                }, i * 20);
+            }
+        }
 
         // Function to get gradient color at specific position (0-100)
         function getGradientColor(position) {
@@ -291,7 +393,7 @@
             return `rgb(${r}, ${g}, ${b})`;
         }
 
-        // Function to animate slider with calibration effect
+        // Function to animate slider with pendulum-like calibration
         async function animateSlider(targetValue) {
             if (isAnimating) return;
             isAnimating = true;
@@ -299,20 +401,24 @@
             // Clamp target value between 0 and 100
             targetValue = Math.max(0, Math.min(100, targetValue));
 
+            // Hide result title during animation
+            resultTitle.classList.remove('show');
+            resultTitle.textContent = '';
+
             // Stop any existing pulse animations
             pulseCircle1.classList.remove('active');
             pulseCircle2.classList.remove('active');
 
-            // Define calibration steps: [offset, duration]
+            // Pendulum-like steps: gradually decreasing amplitude and increasing duration
             const steps = [
-                { offset: 25, duration: 200 },  // Fast overshoot
-                { offset: -25, duration: 250 }, // Fast undershoot
-                { offset: 10, duration: 300 },  // Medium overshoot
-                { offset: -5, duration: 350 },  // Slow undershoot
-                { offset: 0, duration: 400 }    // Final position (slowest)
+                { offset: 25, duration: 500, easing: 'ease-in-out' },   // First swing
+                { offset: -25, duration: 600, easing: 'ease-in-out' },  // Opposite swing
+                { offset: 10, duration: 700, easing: 'ease-in-out' },   // Smaller swing
+                { offset: -5, duration: 800, easing: 'ease-in-out' },   // Even smaller
+                { offset: 0, duration: 900, easing: 'ease-out' }        // Final settle (slowest)
             ];
 
-            // Animate through each step
+            // Animate through each pendulum swing
             for (let i = 0; i < steps.length; i++) {
                 const step = steps[i];
                 let animatedValue = targetValue + step.offset;
@@ -320,8 +426,8 @@
                 // Clamp the animated value
                 animatedValue = Math.max(0, Math.min(100, animatedValue));
 
-                // Animate to this position
-                await animateToPosition(animatedValue, step.duration);
+                // Animate to this position with appropriate easing
+                await animateToPosition(animatedValue, step.duration, step.easing);
             }
 
             // Update final value
@@ -338,21 +444,79 @@
             pulseCircle1.classList.add('active');
             pulseCircle2.classList.add('active');
 
+            // Display result based on value
+            displayResult(targetValue, color);
+
             isAnimating = false;
         }
 
-        // Helper function to animate to a specific position
-        function animateToPosition(value, duration) {
+        // Display result text based on value range
+        function displayResult(value, color) {
+            let resultText = '';
+            let shouldBuzz = false;
+            let shouldConfetti = false;
+
+            if (value >= 0 && value <= 29) {
+                resultText = 'Too Little';
+                shouldBuzz = true;
+            } else if (value >= 30 && value <= 39) {
+                resultText = 'Not Quite Enough';
+            } else if (value >= 40 && value <= 60) {
+                resultText = 'Thats Enough';
+                shouldConfetti = true;
+            } else if (value >= 61 && value <= 71) {
+                resultText = 'A Bit Much';
+            } else if (value >= 72 && value <= 100) {
+                resultText = 'Too Much';
+                shouldBuzz = true;
+            }
+
+            // Set text and color
+            resultTitle.textContent = resultText;
+            resultTitle.style.color = color;
+
+            // Fade in the result
+            setTimeout(() => {
+                resultTitle.classList.add('show');
+            }, 100);
+
+            // Play buzzer for extreme values
+            if (shouldBuzz) {
+                playBuzzer();
+            }
+
+            // Show confetti for perfect range
+            if (shouldConfetti) {
+                createConfetti();
+            }
+        }
+
+        // Helper function to animate to a specific position with easing
+        function animateToPosition(value, duration, easingType = 'ease-out') {
             return new Promise(resolve => {
                 const startValue = parseFloat(sliderThumb.style.left) || 0;
                 const startTime = performance.now();
+
+                function getEasedProgress(progress, type) {
+                    switch(type) {
+                        case 'ease-in-out':
+                            // Sine ease in-out for smooth pendulum motion
+                            return -(Math.cos(Math.PI * progress) - 1) / 2;
+                        case 'ease-out':
+                            // Cubic ease-out for final settling
+                            return 1 - Math.pow(1 - progress, 3);
+                        case 'ease-in':
+                            return Math.pow(progress, 3);
+                        default:
+                            return progress;
+                    }
+                }
 
                 function animate(currentTime) {
                     const elapsed = currentTime - startTime;
                     const progress = Math.min(elapsed / duration, 1);
 
-                    // Ease-out cubic for smooth deceleration
-                    const easeProgress = 1 - Math.pow(1 - progress, 3);
+                    const easeProgress = getEasedProgress(progress, easingType);
 
                     const currentVal = startValue + (value - startValue) * easeProgress;
                     sliderThumb.style.left = currentVal + '%';
