@@ -250,6 +250,20 @@
             animation: pulse 0.4s ease;
         }
 
+        /* Flash animation for warning results */
+        @keyframes flash {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .flash {
+            animation: flash 0.8s ease-in-out infinite;
+        }
+
         /* Confetti animation */
         .confetti-container {
             position: fixed;
@@ -328,8 +342,8 @@
         let currentValue = 0;
         let isAnimating = false;
 
-        // Create buzzer sound using Web Audio API
-        function playBuzzer() {
+        // Create quiet siren sound using Web Audio API
+        function playSiren() {
             const audioContext = new (window.AudioContext || window.webkitAudioContext)();
             const oscillator = audioContext.createOscillator();
             const gainNode = audioContext.createGain();
@@ -337,14 +351,71 @@
             oscillator.connect(gainNode);
             gainNode.connect(audioContext.destination);
 
-            oscillator.frequency.value = 200; // Low frequency for buzzer
-            oscillator.type = 'sawtooth';
+            oscillator.type = 'sine';
 
-            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+            // Create siren effect by oscillating between two frequencies
+            const now = audioContext.currentTime;
+            oscillator.frequency.setValueAtTime(400, now);
+            oscillator.frequency.linearRampToValueAtTime(800, now + 0.3);
+            oscillator.frequency.linearRampToValueAtTime(400, now + 0.6);
+            oscillator.frequency.linearRampToValueAtTime(800, now + 0.9);
+            oscillator.frequency.linearRampToValueAtTime(400, now + 1.2);
 
-            oscillator.start(audioContext.currentTime);
-            oscillator.stop(audioContext.currentTime + 0.5);
+            // Keep volume quiet
+            gainNode.gain.setValueAtTime(0.15, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 1.2);
+
+            oscillator.start(now);
+            oscillator.stop(now + 1.2);
+        }
+
+        // Create cheer sound using Web Audio API
+        function playCheer() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+            // Create multiple oscillators for a chord-like cheer sound
+            const frequencies = [523.25, 659.25, 783.99]; // C5, E5, G5 (major chord)
+            const now = audioContext.currentTime;
+
+            frequencies.forEach((freq, index) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+
+                oscillator.frequency.value = freq;
+                oscillator.type = 'sine';
+
+                // Stagger the notes slightly for a more natural sound
+                const startTime = now + (index * 0.05);
+                gainNode.gain.setValueAtTime(0.12, startTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + 0.6);
+
+                oscillator.start(startTime);
+                oscillator.stop(startTime + 0.6);
+            });
+
+            // Add a second wave of the chord for emphasis
+            setTimeout(() => {
+                frequencies.forEach((freq, index) => {
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+
+                    oscillator.frequency.value = freq * 1.5; // Higher octave
+                    oscillator.type = 'sine';
+
+                    const startTime = audioContext.currentTime + (index * 0.03);
+                    gainNode.gain.setValueAtTime(0.08, startTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+
+                    oscillator.start(startTime);
+                    oscillator.stop(startTime + 0.4);
+                });
+            }, 200);
         }
 
         // Create confetti animation
@@ -453,41 +524,58 @@
         // Display result text based on value range
         function displayResult(value, color) {
             let resultText = '';
-            let shouldBuzz = false;
+            let shouldSiren = false;
             let shouldConfetti = false;
+            let shouldCheer = false;
+            let shouldFlash = false;
 
             if (value >= 0 && value <= 29) {
                 resultText = 'Too Little';
-                shouldBuzz = true;
+                shouldSiren = true;
+                shouldFlash = true;
             } else if (value >= 30 && value <= 39) {
                 resultText = 'Not Quite Enough';
             } else if (value >= 40 && value <= 60) {
                 resultText = 'Thats Enough';
                 shouldConfetti = true;
+                shouldCheer = true;
             } else if (value >= 61 && value <= 71) {
                 resultText = 'A Bit Much';
             } else if (value >= 72 && value <= 100) {
                 resultText = 'Too Much';
-                shouldBuzz = true;
+                shouldSiren = true;
+                shouldFlash = true;
             }
 
             // Set text and color
             resultTitle.textContent = resultText;
             resultTitle.style.color = color;
 
+            // Remove any existing flash animation
+            resultTitle.classList.remove('flash');
+
+            // Add flash animation for extreme values
+            if (shouldFlash) {
+                resultTitle.classList.add('flash');
+            }
+
             // Fade in the result
             setTimeout(() => {
                 resultTitle.classList.add('show');
             }, 100);
 
-            // Play buzzer for extreme values
-            if (shouldBuzz) {
-                playBuzzer();
+            // Play siren for extreme values
+            if (shouldSiren) {
+                playSiren();
             }
 
-            // Show confetti for perfect range
+            // Show confetti and play cheer for perfect range
             if (shouldConfetti) {
                 createConfetti();
+            }
+
+            if (shouldCheer) {
+                playCheer();
             }
         }
 
