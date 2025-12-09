@@ -102,6 +102,30 @@
             margin-top: 8px;
         }
 
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: 500;
+            border: 2px solid #4a4a4a;
+            border-radius: 10px;
+            background: #2a2a2a;
+            color: #f5f5f5;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        button:hover {
+            border-color: #6ba3d4;
+            background: #353535;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(107, 163, 212, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
         .progress-container {
             position: relative;
             margin: 40px 0;
@@ -126,30 +150,6 @@
                 inset 0 2px 4px rgba(255, 255, 255, 0.1);
         }
 
-        .progress-bar::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(
-                90deg,
-                transparent,
-                rgba(255, 255, 255, 0.2),
-                transparent
-            );
-            animation: shimmer 3s infinite;
-        }
-
-        @keyframes shimmer {
-            0% {
-                left: -100%;
-            }
-            50%, 100% {
-                left: 100%;
-            }
-        }
 
         .slider-thumb {
             position: absolute;
@@ -326,6 +326,7 @@
                 value="0"
                 placeholder="0-100"
             >
+            <button id="resetButton">Reset</button>
             <div class="helper-text" style="width: 100%;">Press Enter to animate the slider</div>
         </div>
     </div>
@@ -338,6 +339,7 @@
         const pulseCircle2 = document.getElementById('pulseCircle2');
         const resultTitle = document.getElementById('resultTitle');
         const confettiContainer = document.getElementById('confettiContainer');
+        const resetButton = document.getElementById('resetButton');
 
         let currentValue = 0;
         let isAnimating = false;
@@ -656,6 +658,26 @@
 
             animateSlider(percentage);
             valueInput.value = Math.round(percentage);
+        });
+
+        // Reset button handler
+        resetButton.addEventListener('click', function() {
+            if (isAnimating) return;
+
+            // Reset input
+            valueInput.value = '';
+
+            // Reset slider position
+            updateSliderDirect(0);
+
+            // Hide and clear result title
+            resultTitle.classList.remove('show');
+            resultTitle.classList.remove('flash');
+            resultTitle.textContent = '';
+
+            // Stop pulse animations
+            pulseCircle1.classList.remove('active');
+            pulseCircle2.classList.remove('active');
         });
 
         // Initialize
