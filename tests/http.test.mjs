@@ -25,12 +25,12 @@ test('three browser-independent client sessions complete a full game through HTT
    assert.equal((await req(path+'/act','POST',{text:'Help repair ferry'},p.token)).status,200);
    assert.equal((await req(path+'/plan','POST',{route:'ferry'},p.token)).status,200);
   }
-  const d=await req(path+'/propose','POST',{to:b.state.me.id,coin:25},a.token);assert.equal(d.status,200);
+  const d=await req(path+'/propose','POST',{to:b.state.me.id,coin:25,publicReputation:true},a.token);assert.equal(d.status,200);
   const offer=d.data.me.proposals.find(x=>x.status==='pending');
   assert.equal((await req(path+'/accept','POST',{id:offer.id},b.token)).status,200);
   for(let i=0;i<initial.data.rounds;i++){const result=await req(path+'/resolve','POST',{},a.token);assert.equal(result.status,200)}
   const end=(await req(path+'/state','GET',undefined,a.token)).data;
-  assert.equal(end.phase,'finished');assert.equal(end.results.length,3);assert.equal(end.vault.length,1);assert.equal(end.vault[0].active,false);
+  assert.equal(end.phase,'finished');assert.equal(end.results.length,3);assert.equal(end.vault.length,1);assert.equal(end.vault[0].active,false);assert.equal(end.players.find(p=>p.id===a.state.me.id).reputation.wealth,50);
   const next=(await req('/api/rooms','POST',{hostName:'A',duration:30,vaultToken:a.vaultToken})).data;
   assert.equal(next.state.vault[0].id,end.vault[0].id);assert.equal(next.state.vault[0].xp,end.vault[0].xp);
   const chosen=await req('/api/rooms/'+next.code+'/select','POST',{fixtureId:'core-0',variationId:end.vault[0].id,ambition:'Balanced'},next.token);

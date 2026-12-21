@@ -14,7 +14,8 @@ create table if not exists public.game_lives (
  template_id uuid not null references public.game_templates(id),
  slot smallint check(slot in (1,2)), retired_at timestamptz, active_session_id uuid,
  level bigint not null default 1 check(level>=1), xp bigint not null default 0 check(xp>=0),
- wealth bigint not null default 0, private_profile jsonb not null, history jsonb not null default '[]'::jsonb
+ wealth bigint not null default 0, private_profile jsonb not null,
+ public_reputation jsonb not null default '{"wealth":null,"impact":null,"reliability":null}'::jsonb, history jsonb not null default '[]'::jsonb
 );
 create unique index if not exists game_lives_owner_slot on public.game_lives(owner_id,template_id,slot) where retired_at is null;
 create table if not exists public.game_worlds (

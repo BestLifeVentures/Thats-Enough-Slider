@@ -51,8 +51,14 @@ function radar(values){
  const points=(f)=>entries.map((x,i)=>pos(i,f(x,i)).join(',')).join(' ');
  return '<svg class="radar" role="img" aria-label="Character attribute radar chart" viewBox="0 0 330 270">'+[.25,.5,.75,1].map(v=>'<polygon points="'+points(()=>v)+'"/>').join('')+entries.map(([k,v],i)=>{const [x,y]=pos(i,1.23),[a,b]=pos(i,1);return '<line x1="'+cx+'" y1="'+cy+'" x2="'+a+'" y2="'+b+'" stroke="#6a8187" stroke-opacity=".45"/><text text-anchor="middle" x="'+x+'" y="'+(y+3)+'">'+esc(k)+'</text>'}).join('')+'<polygon class="data" points="'+points(x=>(x[1]??0)/100)+'"/></svg>';
 }
+function reputationPanel(values){
+ const labels={wealth:'Wealth',impact:'Impact',reliability:'Reliability'};
+ const descriptions={wealth:'Demonstrated purchasing power, not actual balance.',impact:'Verified contributions known to the world.',reliability:'Follow-through on publicly recorded promises.'};
+ return '<details class="reputation"><summary>Reputation</summary><small>How the fictional world sees this character.</small>'+Object.keys(labels).map(k=>{const v=values?.[k];return '<div class="line"><div class="row"><strong>'+labels[k]+'</strong><small>'+(Number.isFinite(v)?v+'/100':'Unknown')+'</small></div>'+(Number.isFinite(v)?'<div class="progress" role="meter" aria-label="'+labels[k]+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v+'"><span style="width:'+v+'%"></span></div>':'')+'<small>'+descriptions[k]+'</small></div>'}).join('')+'</details>';
+}
 function character(){
  const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="row"><div class="title-group"><small>PRIVATE CHARACTER</small><h2>${esc(c.name)}</h2><small>${esc(p.ambition)} ambition · Level ${p.level}</small></div>${pill('Test fixture')}</div><div class="grid three stats"><div class="card flat"><small>Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>AP left</small><div class="stat">${p.ap}</div></div><div class="card flat"><small>Wealth</small><div class="stat">${fmt(p.wealth)}</div></div></div><div class="row wrap">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<div class="grid three">${Object.entries(c[chart]).map(([k,v])=>'<div class="row"><small>'+esc(k)+'</small><strong>'+v+'</strong></div>').join('')}</div><div class="row wrap"><small>Natural work styles</small>${c.styles.map(s=>pill(esc(s))).join('')}</div></section>
+ <section class="card">${reputationPanel(state.players.find(x=>x.id===p.id)?.reputation)}</section>
  <section class="card stack"><h2>Your plan for safety</h2><p class="muted">Select one planned destination. You can change it until the final deadline; readiness and capacity matter.</p>${state.routes.map(r=>button(esc(r.name)+' · '+(r.progress>=r.required?'ready':'needs work'),'plan',p.plan===r.id?'':'ghost','data-id="'+r.id+'"')).join('')}</section>
  <section class="card"><h2>Your objectives</h2>${p.objectives.map(o=>'<div class="line objective"><span class="dot '+(o.done?'done':'')+'"></span><div class="desc">'+esc(o.label)+'<br><small>'+esc(o.type)+'</small></div><strong>'+o.points+' pts</strong></div>').join('')}</section>
  <section class="card"><h2>Private discoveries</h2>${p.knowledge.map(k=>'<div class="line stack"><div class="row"><strong>'+esc(k.title)+'</strong>'+pill(k.informed+'/'+k.total+' informed','gold')+'</div><p>'+esc(k.text)+'</p><small>'+esc(k.source)+'</small></div>').join('')}</section>
@@ -65,7 +71,7 @@ function agreements(){
  return html`<div class="stack"><div class="row"><h2>Agreements</h2>${button('Propose','newdeal','')}</div><p class="muted">Talk first. Agree to the exact same terms to make a deal binding. Pending offers expire when the round ends.</p>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
  const incoming=d.to===p.id,other=incoming?d.fromName:d.toName;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'} ${esc(other)}</small><h3>${esc(d.kind[0].toUpperCase()+d.kind.slice(1))} agreement</h3></div>${pill(esc(d.status),d.status==='accepted'?'good':'')}</div>
  ${d.coin?'<div class="row"><span>'+esc(d.fromName)+' pays</span><strong>'+fmt(d.coin)+' Coin</strong></div>':''}${d.requestCoin?'<div class="row"><span>'+esc(d.toName)+' pays</span><strong>'+fmt(d.requestCoin)+' Coin</strong></div>':''}${d.quantity?'<div>'+d.quantity+' '+esc(d.resource)+' transferred</div>':''}${d.information?'<div>Private information revealed upon acceptance.</div>':''}${d.effort?'<div>'+esc(d.toName)+' commits '+d.effort+' AP to '+esc(state.routes.find(r=>r.id===d.undertaking)?.name||d.undertaking)+'.</div>':''}
- ${d.coin&&d.effort?'<small>Payment '+(d.refund?'only on verified success':'upfront; no automatic refund')+'</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
+ ${d.coin&&d.effort?'<small>Payment '+(d.refund?'only on verified success':'upfront; no automatic refund')+'</small>':''}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
  ${d.status==='pending'&&state.phase==='connect'?'<div class="grid">'+(incoming?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+button('Edit','editdeal','secondary','data-id="'+d.id+'"'))+'</div>':''}</section>`
  }).join(''):'<div class="card empty">No agreements yet. Start with a conversation.</div>'}</div>`;
 }
@@ -79,7 +85,7 @@ function dealEditor(){
  ${label('Information you offer',opt('information',[[ '', 'None'],...p.knowledge.map(k=>[k.id,k.title])],d.information||''))}
  <div class="grid">${label('Resource you offer',opt('resource',[['','None'],['equipment','Equipment'],['supplies','Supplies']],d.resource||''))}${label('Quantity','<input type="number" name="quantity" min="0" max="20" value="'+esc(d.quantity||0)+'">')}</div>
  <div class="grid">${label('Recipient effort (AP)',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label('Effort target',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div>
- <small>Conditional offers currently support Coin for successful route effort. Read and check the terms before sending.</small><button class="btn">Send proposal</button></form>`;
+ <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><small>Conditional offers currently support Coin for successful route effort. Read and check the terms before sending.</small><button class="btn">Send proposal</button></form>`;
 }
 function actions(){
  const p=me();
@@ -93,9 +99,10 @@ function results(){
  const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Team XP multiplier '+fmt(r[0].teamMultiplier)+'×','good')}${button('Read aloud','narrate','ghost')}</div></section><section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+' · '+x.impact.toFixed(2)+'× contribution</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
 }
 function publicModal(){
- const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><p>${esc(p.profile)} · Level ${p.level}</p><p>${esc(p.publicHistory)}</p><h3>Observed reputation</h3>${Object.entries(p.reputation||{}).map(([group,values])=>'<div class="line"><strong>'+esc(group[0].toUpperCase()+group.slice(1))+'</strong>'+Object.entries(values||{}).map(([k,v])=>'<div class="row"><small>'+esc(k)+'</small><strong>'+(v??'Unknown')+'</strong></div>').join('')+'</div>').join('')}</div>`;
+ const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><p>${esc(p.profile)} · Level ${p.level}</p><p>${esc(p.publicHistory)}</p>${reputationPanel(p.reputation)}</div>`;
 }
 function render(){
+ const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
  if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();return;}
@@ -105,13 +112,14 @@ function render(){
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World'],['character','Character'],['agreements','Deals'+(pending?' ('+pending+')':'')],['actions','Act']];
  el.innerHTML='<div class="stack"><nav class="tabbar">'+tabs.map(([k,t])=>'<button class="'+(tab===k?'active':'')+'" data-act="tab" data-id="'+k+'">'+t+'</button>').join('')+'</nav><div class="row"><small>Round '+state.round+'/'+state.rounds+' · '+me().ap+' AP left</small><span class="clock" data-clock>'+clock()+'</span></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="card row wrap"><div><strong>'+(me().ready?'Ready for resolution':'Still deciding')+'</strong><br><small>Actions may be changed until the round closes.</small></div>'+button(me().ready?'Keep deciding':'Ready','ready',me().ready?'secondary':'')+(isHost()?button('Resolve round','resolve','secondary',!state.fast&&!state.players.every(x=>x.ready)?'disabled':''):'')+'</section></div>'+publicModal();
+ if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
 function speech(target){
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Recognition)return notify('Voice input is not available in this browser. Type or use your keyboard’s dictation.');
  const r=new Recognition();r.lang='en-US';r.interimResults=false;r.onresult=e=>{const box=document.querySelector(target);if(box){box.value=e.results[0][0].transcript;box.focus()}};r.onerror=e=>notify('Voice input failed: '+e.error);r.start();
 }
-function stashDeal(){const form=document.querySelector('#deal');if(!form)return;dealForm={...dealForm,...Object.fromEntries(new FormData(form)),note:document.querySelector('#deal-text')?.value||''};}
+function stashDeal(){const form=document.querySelector('#deal');if(!form)return;dealForm={...dealForm,...Object.fromEntries(new FormData(form)),note:document.querySelector('#deal-text')?.value||'',publicReputation:form.elements.publicReputation.checked};}
 el.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,body=Object.fromEntries(new FormData(f));
  if(f.id==='create')return enter('create',{...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas});
@@ -146,7 +154,7 @@ el.addEventListener('click',async e=>{
  if(a==='suggest'){document.querySelector('#action-text').value=b.dataset.text;document.querySelector('#action-text').focus();return}
  if(a==='speakact')return speech('#action-text');
  if(a==='speakdeal')return speech('#deal-text');
- if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note});dealForm={...dealForm,...r.draft};render()}catch(e){notify(e.message)}finally{busy=false}return}
+ if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note});dealForm={...dealForm,...r.draft,publicReputation:dealForm.publicReputation===true};render()}catch(e){notify(e.message)}finally{busy=false}return}
  if(a==='narrate'){if(!window.speechSynthesis)return notify('Read the result aloud.');if(speaking){speechSynthesis.cancel();speaking=false;return}const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>speaking=false;speaking=true;speechSynthesis.speak(u);return}
 });
 async function poll(){

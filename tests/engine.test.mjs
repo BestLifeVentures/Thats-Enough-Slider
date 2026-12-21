@@ -81,11 +81,74 @@ test('persistent life ownership, history and third variation restriction',()=>{
  r.players.forEach((p,i)=>{const a=accountFor(vaults);attach(p,a);selectProfile(r,p,'core-'+i,'Balanced');chooseVariation(a,p,{})});
  prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);
  const a=r.players[0],account=vaults[a.accountId];
- const deal=propose(r,a,{to:b.id,coin:30});accept(r,b,deal.id);
+ const deal=propose(r,a,{to:b.id,coin:30,publicReputation:true});accept(r,b,deal.id);
  while(r.phase==='connect')resolveRound(r,{roll:deterministic});finishLives(r,vaults);const v=owned(account)[0];assert.equal(v.active,false);assert.ok(v.xp>=5);
  const next=createRoom({code:'SECOND',hostName:'A',fast:true});const p=next.players[0];attach(p,account);selectProfile(next,p,'core-0','Balanced');chooseVariation(account,p,{variationId:v.id});assert.equal(p.xp,v.xp);
- assert.equal(p.wealth,v.wealth);assert.ok(Object.keys(account.history).length);
+ assert.equal(p.wealth,v.wealth);assert.equal(p.reputation.wealth,50);assert.ok(Object.keys(account.history).length);
  const newV={...account.variations[0],id:'second-life'};account.variations.push(newV);selectProfile(next,p,'core-0','Balanced');
  assert.throws(()=>chooseVariation(account,p,{}),/two lives/);
- chooseVariation(account,p,{retireId:v.id,confirmRetire:true});assert.equal(p.retireId,v.id);
+ chooseVariation(account,p,{retireId:v.id,confirmRetire:true});assert.equal(p.retireId,v.id);assert.equal(p.reputation.wealth,null);
+});
+
+test('reputation is three coarse public perceptions, never inferred from private character attributes or wallet',()=>{
+ const r=game(),[a,b,c]=r.players;
+ const observed=()=>view(r).players.find(p=>p.id===a.id).reputation;
+ assert.deepEqual(observed(),{wealth:null,impact:null,reliability:null});
+ a.wealth=987654321;a.coin=1000;
+ const secret=propose(r,a,{to:b.id,coin:500});accept(r,b,secret.id);
+ assert.equal(observed().wealth,null);
+ const shared=propose(r,a,{to:c.id,coin:200,publicReputation:true});
+ assert.equal(observed().wealth,null);accept(r,c,shared.id);
+ assert.equal(observed().wealth,70);assert.equal(a.coin,300);
+ assert.ok(!JSON.stringify(view(r)).includes('987654321'));
+ assert.ok(!Object.hasOwn(observed(),'capabilities'));
+ // Pending and superseded offers cannot publicly alter perception.
+ const pending=propose(r,a,{to:c.id,coin:300,publicReputation:true});decline(r,a,pending.id);
+ assert.equal(observed().wealth,70);
+});
+
+test('only consented public promises affect reliability; attempting but failing is honoring effort',()=>{
+ const r=game(),[a,b,c]=r.players;
+ const privateDeal=propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'});
+ accept(r,b,privateDeal.id);
+ const publicDeal=propose(r,a,{to:c.id,kind:'conditional',coin:50,effort:1,undertaking:'rescue',publicReputation:true});
+ accept(r,c,publicDeal.id);
+ action(r,c,'Help coordinate the rescue');
+ resolveRound(r,{roll:()=>99});
+ assert.equal(privateDeal.fulfillment,'broken');
+ assert.equal(publicDeal.fulfillment,'attempted');
+ assert.equal(a.reputation.wealth,null);
+ assert.equal(b.reputation.reliability,null);
+ assert.equal(c.reputation.reliability,60);
+ // A subsequent deliberately unfulfilled public effort agreement changes reliability.
+ const broken=propose(r,a,{to:c.id,kind:'commitment',effort:1,undertaking:'rescue',publicReputation:true});
+ accept(r,c,broken.id);resolveRound(r,{roll:deterministic});
+ assert.equal(c.reputation.reliability,50);
+});
+
+test('public impact reflects actual route readiness gained, not attempted or redundant work',()=>{
+ const r=game(),[a,b]=r.players;
+ r.routes[0].progress=r.routes[0].required-1;
+ action(r,a,'Help repair ferry');resolveRound(r,{roll:deterministic});
+ assert.equal(a.reputation.impact,50);
+ action(r,b,'Help repair ferry');resolveRound(r,{roll:deterministic});
+ assert.equal(b.reputation.impact,null);
+});
+
+test('NPC-observed payments stay local; reputation effects depend on the encounter and are bounded',async()=>{
+ const {knownReputation,reputationModifier,notePayment}=await import('../src/reputation.mjs');
+ const r=game(),[a]=r.players;
+ const captain=r.npcs.find(n=>n.id==='captain'),pilot=r.npcs.find(n=>n.id==='pilot');
+ captain.coinPreference=2;pilot.coinPreference=0;
+ a.coin=2000;assert.equal(reputationModifier(a,captain,'contact'),0);
+ action(r,a,'Contact ferry captain, offer 500 Coin');resolveRound(r,{roll:deterministic});
+ assert.equal(knownReputation(a,captain).wealth,90);
+ assert.equal(knownReputation(a,pilot).wealth,null);
+ assert.equal(view(r).players[0].reputation.wealth,null);
+ assert.equal(reputationModifier(a,captain,'advance'),0);
+ notePayment(a,500);
+ assert.ok(reputationModifier(a,captain,'contact')>0);
+ assert.ok(reputationModifier(a,pilot,'contact')<0);
+ a.reputation={wealth:100,impact:100,reliability:100};
+ assert.ok(reputationModifier(a,captain,'contact')<=8);
 });

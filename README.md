@@ -17,7 +17,8 @@ There are no package dependencies. The server uses a local JSON store in `data/`
 
 - Lobby, room codes, unique test profiles, ambition, temporary seasonal duplicate rule, independent room credentials.
 - Timed Connect & Choose, optional shared screen, native read-aloud, natural text/voice input where browser speech recognition is available.
-- Public world board and private character panel; three attribute radar charts, private discoveries, objective tracking and round updates.
+- Public world board and private character panel; three private attribute radar charts, expandable public Reputation (Wealth, Impact, Reliability), private discoveries, objective tracking and round updates.
+- Contextual NPC reactions to observed reputation; verified public contributions and mutually consented public agreement outcomes update perception without revealing private traits or financial balances. Public reputation persists per character life.
 - Coin offers, resource and information transfers, accepted effort commitments, conditional payment, editable pending proposals, first valid acceptance wins; server validates balances and AP.
 - Rules-based local action interpreter, limited route actions, deterministic validation and RNG, four safety routes, NPC preferences, final safety/score/XP/wealth.
 - Browser-scoped persistent test character vault, up to two lives per identity, explicit retirement, bounded progression, relationship history.
@@ -32,6 +33,7 @@ Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific t
 ## Project map
 
 - `src/engine.mjs` — rules, validation, event ledger, scoring, world state, views
+- `src/reputation.mjs` — public perception, observer-scoped evidence and provisional NPC response
 - `src/vault.mjs` — local persistence and character variation history
 - `src/ai.mjs` — optional provider adapter with explicit AI boundaries
 - `src/server.mjs` — single-process HTTP API, authentication tokens, timers
