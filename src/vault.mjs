@@ -1,0 +1,46 @@
+import { randomUUID } from 'node:crypto';
+import { fail } from './engine.mjs';
+// Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
+export function accountFor(vaults,token){
+ if(typeof token==='string'&&token.length>20){for(const a of Object.values(vaults))if(a.token===token)return a}
+ const a={id:randomUUID(),token:randomUUID()+randomUUID(),variations:[],history:{}};vaults[a.id]=a;return a;
+}
+export function attach(p,account){p.accountId=account.id;p.variationId=null;p.retireId=null;p.sharedHistory=[];}
+export function owned(account){return account.variations.filter(v=>!v.retired).map(v=>({id:v.id,fixtureId:v.fixtureId,name:v.character.name,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
+export function chooseVariation(account,p,body){
+ p.variationId=null;p.retireId=null;
+ if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=structuredClone(v.character);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;}
+ else {
+  const existing=account.variations.filter(v=>v.fixtureId===p.fixtureId&&!v.retired);
+  if(existing.length>=2){const retired=existing.find(v=>v.id===body.retireId&&!v.activeRoom);if(!retired||body.confirmRetire!==true)fail('You have two lives for this profile. Select one to retire explicitly.');p.retireId=retired.id;}
+  p.level=1;p.wealth=0;p.xp=0;
+ }
+}
+export function prepareLives(room,vaults){
+ // Validate all selections and duplicate planned use before changing any record.
+ const reserved=new Set(),newCounts=new Map();
+ for(const p of room.players){const a=vaults[p.accountId];if(!a)fail('Player vault not available.');
+   if(p.variationId){const v=a.variations.find(x=>x.id===p.variationId&&!x.retired);if(!v||v.activeRoom||reserved.has(v.id))fail('A selected life is already in use.');reserved.add(v.id)}
+   else{const key=a.id+':'+p.fixtureId;const count=a.variations.filter(v=>v.fixtureId===p.fixtureId&&!v.retired&&v.id!==p.retireId).length+(newCounts.get(key)||0);if(count>=2)fail('A player already owns two lives for this profile.');newCounts.set(key,(newCounts.get(key)||0)+1)}
+ }
+ for(const p of room.players){const a=vaults[p.accountId];let v=a.variations.find(x=>x.id===p.variationId);
+   if(!v){if(p.retireId){const old=a.variations.find(x=>x.id===p.retireId);if(old)old.retired=true}
+     v={id:randomUUID(),fixtureId:p.fixtureId,character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,retired:false};a.variations.push(v);p.variationId=v.id}
+   v.activeRoom=room.code;
+ }
+}
+export function hydrateHistories(room,vaults){
+ for(const p of room.players){p.sharedHistory=room.players.filter(x=>x.id!==p.id).map(x=>{const h=vaults[p.accountId].history[p.variationId+'|'+x.variationId];return h?{with:x.variationId,player:x.name,...h}:null}).filter(Boolean)}
+}
+export function finishLives(room,vaults){
+ if(room.vaultSettled||room.phase!=='finished')return;
+ for(const p of room.players){const a=vaults[p.accountId];const v=a?.variations.find(x=>x.id===p.variationId);if(!v)continue;
+   Object.assign(v,{character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,activeRoom:null});
+   for(const other of room.players.filter(x=>x.id!==p.id)){
+     const deals=room.proposals.filter(d=>d.status==='accepted'&&[d.from,d.to].includes(p.id)&&[d.from,d.to].includes(other.id));if(!deals.length)continue;
+     const key=p.variationId+'|'+other.variationId;const h=a.history[key]||{experiences:0,fulfilled:0,broken:0};
+     h.experiences++;h.fulfilled+=deals.filter(d=>d.fulfillment==='fulfilled'||d.kind==='immediate').length;h.broken+=deals.filter(d=>d.fulfillment==='broken').length;a.history[key]=h;
+   }
+ }
+ room.vaultSettled=true;
+}

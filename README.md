@@ -1,1 +1,44 @@
-# Thats-Enough-Slider
+# World 001 — The Last Departure
+
+A voice-first, face-to-face multiplayer social strategy game prototype. **The Last Departure is a world title, not the approved product name.** The primary experience is people negotiating and deciding together; AI represents the fictional world, not an adversary or a human decision-maker.
+
+## Run the playtest (Node.js 22+)
+
+```sh
+npm test
+npm start
+```
+
+Open http://localhost:3000. Host a room, share its code, and have 3–12 players join on their devices. On a LAN, use the host computer's local network address if permitted by the network/firewall. For development testing, use separate browser profiles/private windows or separate devices; the temporary character vault belongs to the browser. Enable **Development mode** to resolve rounds early. A shared screen is optional (open it from the lobby). Each player still has their own private view.
+
+There are no package dependencies. The server uses a local JSON store in `data/` (ignored by Git). This is a single-instance, trust-limited prototype, not a production deployment. Do not expose it directly to the public internet. No production Supabase or Cloudflare resources were created.
+
+## What works
+
+- Lobby, room codes, unique test profiles, ambition, temporary seasonal duplicate rule, independent room credentials.
+- Timed Connect & Choose, optional shared screen, native read-aloud, natural text/voice input where browser speech recognition is available.
+- Public world board and private character panel; three attribute radar charts, private discoveries, objective tracking and round updates.
+- Coin offers, resource and information transfers, accepted effort commitments, conditional payment, editable pending proposals, first valid acceptance wins; server validates balances and AP.
+- Rules-based local action interpreter, limited route actions, deterministic validation and RNG, four safety routes, NPC preferences, final safety/score/XP/wealth.
+- Browser-scoped persistent test character vault, up to two lives per identity, explicit retirement, bounded progression, relationship history.
+- Optional AI classifier and public narration adapter. No provider credentials are included or required for the local mode.
+
+## Optional AI (not configured or benchmarked)
+
+Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes and action categories; it is not yet unrestricted generative world simulation.
+
+Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The test fixture roster, scenario balancing, prototype UX, and financial formulas are not permanent content.
+
+## Project map
+
+- `src/engine.mjs` — rules, validation, event ledger, scoring, world state, views
+- `src/vault.mjs` — local persistence and character variation history
+- `src/ai.mjs` — optional provider adapter with explicit AI boundaries
+- `src/server.mjs` — single-process HTTP API, authentication tokens, timers
+- `public/` — responsive playtest interface
+- `tests/` — rules and end-to-end HTTP tests
+- `docs/GAME_DESIGN.md` — agreed principles and provisional mechanics
+- `docs/AI_CONTRACT.md` — authority, prompts, and future world adapter
+- `docs/CHARACTER_REVIEW.md` — character approval checkpoint
+- `docs/DEPLOYMENT.md` — planned Cloudflare + Supabase architecture and gaps
+- `supabase/migrations/0001_draft.sql` — unexecuted schema proposal

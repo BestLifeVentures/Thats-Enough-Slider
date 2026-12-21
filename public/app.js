@@ -1,0 +1,163 @@
+const el=document.querySelector('#app');
+const toast=document.querySelector('#toast');
+let session=JSON.parse(sessionStorage.getItem('world-session')||'null');let vaultToken=localStorage.getItem('world-vault')||'';
+const boardCode=new URLSearchParams(location.search).get('board');
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,speaking=false;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n??0).toLocaleString(undefined,{maximumFractionDigits:2});
+const me=()=>state?.me;
+const isHost=()=>state?.hostId===me()?.id;
+const html=(strings,...values)=>strings.reduce((a,s,i)=>a+s+(i<values.length?values[i]:''),'');
+const button=(text,action,cls='secondary',extra='')=>'<button type="button" class="btn '+cls+'" data-act="'+action+'" '+extra+'>'+text+'</button>';
+const options=(list,selected)=>list.map(([v,t])=>'<option value="'+esc(v)+'" '+(String(v)===String(selected)?'selected':'')+'>'+esc(t)+'</option>').join('');
+const opt=(name,list,selected)=>'<select name="'+name+'">'+options(list,selected)+'</select>';
+const label=(text,field)=>'<label>'+text+field+'</label>';
+const pill=(text,cls='')=>'<span class="pill '+cls+'">'+text+'</span>';
+function notify(message){toast.textContent=message;toast.hidden=false;setTimeout(()=>toast.hidden=true,4200)}
+async function request(path,method='GET',payload,token=session?.token){
+ const res=await fetch(path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
+ const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
+}
+async function mutate(op,payload={}){if(busy)return;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',payload);render();}catch(e){notify(e.message)}finally{busy=false}}
+async function enter(op,body){
+ busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};sessionStorage.setItem('world-session',JSON.stringify(session));state=response.state;render()}catch(e){notify(e.message)}finally{busy=false}
+}
+function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+function landing(){
+ return html`<div class="stack"><section class="hero"><div class="eyebrow">A social strategy experience</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Different lives. One shared destination. Negotiate, act and discover what changes when you work together.</p></section>
+ <div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced character difficulty</label><label class="check"><input type="checkbox" name="christmas"> Christmas duplicate rule (test fixtures)</label><label class="check"><input type="checkbox" name="fast"> Development mode · host may resolve early</label><button class="btn">Create room</button></form>
+ <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
+ <p class="footer">Prototype · Character identities are unapproved placeholders. No paid integrations or final artwork.</p></div>`;
+}
+function lobby(){
+ const mine=state.players.find(p=>p.id===me()?.id);
+ return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Share this code and the game's address with your table. Each player joins on their own device.</p><div class="top-actions">${button('Open shared screen','shared')}${button('Copy room code','copy')}</div></section>
+ <div class="split"><section class="card stack"><h2>Choose a test profile</h2><p class="muted">These are gameplay fixtures, not the permanent character collection.</p>
+ ${state.vault?.length?'<div class="stack"><h3>Continue a life</h3>'+state.vault.map(v=>'<div class="card flat stack"><div class="row"><div><strong>'+esc(v.name)+'</strong><br><small>Level '+v.level+' · '+fmt(v.wealth)+' wealth</small></div>'+button(me()?.variationId===v.id?'Selected':'Continue','continue',me()?.variationId===v.id?'':'secondary','data-id="'+v.id+'" '+(v.active?'disabled':''))+'</div>'+button('Retire and restart','retire','ghost','data-id="'+v.id+'" '+(v.active?'disabled':''))+'</div>').join('')+'</div>':''}<h3>Start a new life</h3><div class="grid">${state.roster.map(r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length;return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'" '+(count>=(state.christmas?2:1)?'disabled':'')+'><strong>'+esc(r.name)+'</strong><br><small>'+(count?'Taken by '+count:'Available')+'</small></button>'}).join('')}</div>
+ ${label('Ambition',opt('ambition',[['Steady','Steady · easier personal goal'],['Balanced','Balanced'],['Ambitious','Ambitious · harder personal goal']],me()?.ambition||'Balanced'))}
+ </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong>'+pill(p.profile?esc(p.profile):'Choosing')+'</div>').join('')}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
+ ${button('Leave this device session','leave','ghost')}</div>`;
+}
+function worldBoard(){
+ const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
+ return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Round ${state.round} of ${state.rounds} · Connect & choose</div><h1>Reach safety.</h1></div><div class="clock" data-clock>${clock()}</div></div><p>${esc(state.story)}</p><div class="row wrap">${pill(Math.min(progress,state.players.length)+'/'+state.players.length+' potential safe places','good')}${pill(state.balanced?'Balanced':'Unrestricted')}${button('Read aloud','narrate','ghost')}</div></section>
+ <section class="stack"><div class="row"><h2>Paths to safety</h2><small>Choose your plan on your character screen</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p><div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress}/${r.required} readiness</small><small>${r.planned}/${r.capacity} planned places</small></div></article>`).join('')}</div></section>
+ <div class="split"><section class="card"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div>'+(boardCode?pill(p.ready?'Ready':'Talking'):button('Public profile','public','ghost','data-id="'+p.id+'"'))+'</div>').join('')}</section><section class="card"><h2>Known people</h2>${state.npcs.map(n=>'<div class="line"><strong>'+esc(n.role)+'</strong><br><small>'+esc(n.interest)+'</small></div>').join('')}</section></div></div>`;
+}
+function radar(values){
+ const entries=Object.entries(values||{});if(!entries.length)return '<p class="muted">No public evidence yet.</p>';
+ const n=entries.length,rad=93,cx=165,cy=135;
+ const pos=(i,v)=>[cx+rad*v*Math.sin(i*2*Math.PI/n),cy-rad*v*Math.cos(i*2*Math.PI/n)];
+ const points=(f)=>entries.map((x,i)=>pos(i,f(x,i)).join(',')).join(' ');
+ return '<svg class="radar" role="img" aria-label="Character attribute radar chart" viewBox="0 0 330 270">'+[.25,.5,.75,1].map(v=>'<polygon points="'+points(()=>v)+'"/>').join('')+entries.map(([k,v],i)=>{const [x,y]=pos(i,1.23),[a,b]=pos(i,1);return '<line x1="'+cx+'" y1="'+cy+'" x2="'+a+'" y2="'+b+'" stroke="#6a8187" stroke-opacity=".45"/><text text-anchor="middle" x="'+x+'" y="'+(y+3)+'">'+esc(k)+'</text>'}).join('')+'<polygon class="data" points="'+points(x=>(x[1]??0)/100)+'"/></svg>';
+}
+function character(){
+ const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="row"><div class="title-group"><small>PRIVATE CHARACTER</small><h2>${esc(c.name)}</h2><small>${esc(p.ambition)} ambition · Level ${p.level}</small></div>${pill('Test fixture')}</div><div class="grid three stats"><div class="card flat"><small>Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>AP left</small><div class="stat">${p.ap}</div></div><div class="card flat"><small>Wealth</small><div class="stat">${fmt(p.wealth)}</div></div></div><div class="row wrap">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<div class="grid three">${Object.entries(c[chart]).map(([k,v])=>'<div class="row"><small>'+esc(k)+'</small><strong>'+v+'</strong></div>').join('')}</div><div class="row wrap"><small>Natural work styles</small>${c.styles.map(s=>pill(esc(s))).join('')}</div></section>
+ <section class="card stack"><h2>Your plan for safety</h2><p class="muted">Select one planned destination. You can change it until the final deadline; readiness and capacity matter.</p>${state.routes.map(r=>button(esc(r.name)+' · '+(r.progress>=r.required?'ready':'needs work'),'plan',p.plan===r.id?'':'ghost','data-id="'+r.id+'"')).join('')}</section>
+ <section class="card"><h2>Your objectives</h2>${p.objectives.map(o=>'<div class="line objective"><span class="dot '+(o.done?'done':'')+'"></span><div class="desc">'+esc(o.label)+'<br><small>'+esc(o.type)+'</small></div><strong>'+o.points+' pts</strong></div>').join('')}</section>
+ <section class="card"><h2>Private discoveries</h2>${p.knowledge.map(k=>'<div class="line stack"><div class="row"><strong>'+esc(k.title)+'</strong>'+pill(k.informed+'/'+k.total+' informed','gold')+'</div><p>'+esc(k.text)+'</p><small>'+esc(k.source)+'</small></div>').join('')}</section>
+ ${p.sharedHistory?.length?'<section class="card"><h2>Shared experiences</h2>'+p.sharedHistory.map(h=>'<div class="line"><strong>'+esc(h.player)+'</strong><p>'+h.experiences+' shared experiences · '+h.fulfilled+' verified fulfilled agreements · '+h.broken+' broken promises</p></div>').join('')+'</section>':''}
+ <section class="card"><h2>Your latest changes</h2>${p.privateUpdates.length?p.privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join(''):'<p class="muted">Your experiences will appear here after resolution.</p>'}</section></div>`;
+}
+function agreements(){
+ const p=me();
+ const deals=p.proposals.slice().reverse();
+ return html`<div class="stack"><div class="row"><h2>Agreements</h2>${button('Propose','newdeal','')}</div><p class="muted">Talk first. Agree to the exact same terms to make a deal binding. Pending offers expire when the round ends.</p>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
+ const incoming=d.to===p.id,other=incoming?d.fromName:d.toName;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'} ${esc(other)}</small><h3>${esc(d.kind[0].toUpperCase()+d.kind.slice(1))} agreement</h3></div>${pill(esc(d.status),d.status==='accepted'?'good':'')}</div>
+ ${d.coin?'<div class="row"><span>'+esc(d.fromName)+' pays</span><strong>'+fmt(d.coin)+' Coin</strong></div>':''}${d.requestCoin?'<div class="row"><span>'+esc(d.toName)+' pays</span><strong>'+fmt(d.requestCoin)+' Coin</strong></div>':''}${d.quantity?'<div>'+d.quantity+' '+esc(d.resource)+' transferred</div>':''}${d.information?'<div>Private information revealed upon acceptance.</div>':''}${d.effort?'<div>'+esc(d.toName)+' commits '+d.effort+' AP to '+esc(state.routes.find(r=>r.id===d.undertaking)?.name||d.undertaking)+'.</div>':''}
+ ${d.coin&&d.effort?'<small>Payment '+(d.refund?'only on verified success':'upfront; no automatic refund')+'</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
+ ${d.status==='pending'&&state.phase==='connect'?'<div class="grid">'+(incoming?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+button('Edit','editdeal','secondary','data-id="'+d.id+'"'))+'</div>':''}</section>`
+ }).join(''):'<div class="card empty">No agreements yet. Start with a conversation.</div>'}</div>`;
+}
+function dealEditor(){
+ const d=dealForm;const p=me(); const people=state.players.filter(x=>x.id!==p.id);
+ return html`<form id="deal" class="card stack"><div class="row"><h3>${d.replace?'Edit proposal':'New proposal'}</h3>${button('Close','closedeal','ghost')}</div>
+ <label>Describe the offer (optional)<textarea id="deal-text" placeholder="I offer 150 Coin if Alex completes 1 AP of ferry work.">${esc(d.note||'')}</textarea></label><div class="grid">${button('Speak','speakdeal','ghost')}${button('Draft terms','draftdeal','secondary')}</div>
+ ${label('Recipient',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,x.name])],d.to||''))}
+ ${label('Agreement type',opt('kind',[['immediate','Immediate exchange'],['commitment','Upfront payment + effort promise'],['conditional','Payment on successful effort']],d.kind||'immediate'))}
+ <div class="grid">${label('Coin you offer','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Coin you request','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}</div>
+ ${label('Information you offer',opt('information',[[ '', 'None'],...p.knowledge.map(k=>[k.id,k.title])],d.information||''))}
+ <div class="grid">${label('Resource you offer',opt('resource',[['','None'],['equipment','Equipment'],['supplies','Supplies']],d.resource||''))}${label('Quantity','<input type="number" name="quantity" min="0" max="20" value="'+esc(d.quantity||0)+'">')}</div>
+ <div class="grid">${label('Recipient effort (AP)',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label('Effort target',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div>
+ <small>Conditional offers currently support Coin for successful route effort. Read and check the terms before sending.</small><button class="btn">Send proposal</button></form>`;
+}
+function actions(){
+ const p=me();
+ const r=state.routes.filter(x=>x.progress<x.required)[0]||state.routes[0];
+ const samples=p.opportunities||['Help restore the '+r.name,'Investigate the '+r.name+' for opportunities','Practice Adaptability'];
+ return html`<div class="stack"><section class="card stack"><div class="row"><h2>Act</h2>${pill(p.ap+' AP remaining','good')}</div><form id="action" class="stack"><label>What would you like your character to do?<textarea name="text" id="action-text" placeholder="Describe what you want to accomplish and how." maxlength="1000" required>${esc(actionDraft)}</textarea></label><div class="grid">${button('Speak','speakact','ghost')}<button class="btn">Submit action</button></div></form><small>${state.ai?'AI classifies your intent; the server resolves it.':'Local test interpreter: use a known route or development attribute. Full AI interpretation is not connected.'}</small></section>
+ <section class="card stack"><h3>Opportunities you recognize</h3>${samples.map(s=>button(esc(s),'suggest','ghost','data-text="'+esc(s)+'"')).join('')}</section>
+ <section class="card"><h2>Submitted this round</h2>${p.actions.length?p.actions.map(a=>'<div class="line stack"><div class="row"><strong>'+esc(a.category)+' · '+a.ap+' AP</strong>'+button('Cancel','cancel','ghost','data-id="'+a.id+'"')+'</div><p>'+esc(a.text)+'</p><small>'+esc(a.intent)+' · '+esc(a.target||a.attribute||'')+(a.spend?' · '+a.spend+' Coin authorized':'')+'</small></div>').join(''):'<p class="muted">No actions submitted.</p>'}</section></div>`;
+}
+function results(){
+ const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Team XP multiplier '+fmt(r[0].teamMultiplier)+'×','good')}${button('Read aloud','narrate','ghost')}</div></section><section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+' · '+x.impact.toFixed(2)+'× contribution</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
+}
+function publicModal(){
+ const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><p>${esc(p.profile)} · Level ${p.level}</p><p>${esc(p.publicHistory)}</p><h3>Observed reputation</h3>${Object.entries(p.reputation||{}).map(([group,values])=>'<div class="line"><strong>'+esc(group[0].toUpperCase()+group.slice(1))+'</strong>'+Object.entries(values||{}).map(([k,v])=>'<div class="row"><small>'+esc(k)+'</small><strong>'+(v??'Unknown')+'</strong></div>').join('')+'</div>').join('')}</div>`;
+}
+function render(){
+ const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
+ document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
+ if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();return;}
+ if(state.phase==='finished'){el.innerHTML=results();return;}
+ if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero"><div class="eyebrow">Join room</div><h1>'+state.code+'</h1><p>'+state.players.length+' players joined. Waiting for host.</p></div>':lobby();return;}
+ if(boardCode){el.innerHTML=worldBoard();return;}
+ const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
+ const tabs=[['board','World'],['character','Character'],['agreements','Deals'+(pending?' ('+pending+')':'')],['actions','Act']];
+ el.innerHTML='<div class="stack"><nav class="tabbar">'+tabs.map(([k,t])=>'<button class="'+(tab===k?'active':'')+'" data-act="tab" data-id="'+k+'">'+t+'</button>').join('')+'</nav><div class="row"><small>Round '+state.round+'/'+state.rounds+' · '+me().ap+' AP left</small><span class="clock" data-clock>'+clock()+'</span></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="card row wrap"><div><strong>'+(me().ready?'Ready for resolution':'Still deciding')+'</strong><br><small>Actions may be changed until the round closes.</small></div>'+button(me().ready?'Keep deciding':'Ready','ready',me().ready?'secondary':'')+(isHost()?button('Resolve round','resolve','secondary',!state.fast&&!state.players.every(x=>x.ready)?'disabled':''):'')+'</section></div>'+publicModal();
+}
+function speech(target){
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition)return notify('Voice input is not available in this browser. Type or use your keyboard’s dictation.');
+ const r=new Recognition();r.lang='en-US';r.interimResults=false;r.onresult=e=>{const box=document.querySelector(target);if(box){box.value=e.results[0][0].transcript;box.focus()}};r.onerror=e=>notify('Voice input failed: '+e.error);r.start();
+}
+function stashDeal(){const form=document.querySelector('#deal');if(!form)return;dealForm={...dealForm,...Object.fromEntries(new FormData(form)),note:document.querySelector('#deal-text')?.value||''};}
+el.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target,body=Object.fromEntries(new FormData(f));
+ if(f.id==='create')return enter('create',{...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas});
+ if(f.id==='join')return enter('join',body);
+ if(f.id==='action'){const before=me().actions.length;await mutate('act',body);if(me().actions.length>before){actionDraft='';const input=document.querySelector('#action-text');if(input)input.value=''}return;}
+ if(f.id==='deal'){stashDeal();const send={...dealForm};dealForm=null;await mutate('propose',send);if(!state?.me?.proposals.some(x=>x.status==='pending'&&x.to===send.to)){dealForm=send;render()}return;}
+});
+el.addEventListener('change',e=>{
+ if(e.target.name==='ambition'){const current=state.players.find(p=>p.id===me().id);if(current.fixtureId)mutate('select',{fixtureId:current.fixtureId,variationId:me().variationId,ambition:e.target.value,retireId:me().retireId,confirmRetire:!!me().retireId})}
+});
+el.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,k=b.dataset.id;
+ if(busy)return;
+ if(a==='tab'){stashDeal();tab=k;render();return}
+ if(a==='chart'){chart=k;render();return}
+ if(a==='public'){selectedPublic=k;render();return}
+ if(a==='closepublic'){selectedPublic=null;render();return}
+ if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
+ if(a==='copy'){try{await navigator.clipboard.writeText(state.code);notify('Room code copied.')}catch{notify('Room code: '+state.code)}return}
+ if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
+ if(a==='profile'){if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
+ if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
+ if(a==='start')return mutate('start');
+ if(a==='resolve')return mutate('resolve');
+ if(a==='ready')return mutate('ready',{ready:!me().ready});
+ if(a==='plan')return mutate('plan',{route:k});
+ if(a==='cancel')return mutate('cancel',{id:k});
+ if(a==='accept'||a==='decline')return mutate(a,{id:k});
+ if(a==='newdeal'){dealForm={};render();return}
+ if(a==='closedeal'){dealForm=null;render();return}
+ if(a==='editdeal'){const d=me().proposals.find(x=>x.id===k);dealForm={...d,replace:d.id};render();return}
+ if(a==='suggest'){document.querySelector('#action-text').value=b.dataset.text;document.querySelector('#action-text').focus();return}
+ if(a==='speakact')return speech('#action-text');
+ if(a==='speakdeal')return speech('#deal-text');
+ if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note});dealForm={...dealForm,...r.draft};render()}catch(e){notify(e.message)}finally{busy=false}return}
+ if(a==='narrate'){if(!window.speechSynthesis)return notify('Read the result aloud.');if(speaking){speechSynthesis.cancel();speaking=false;return}const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>speaking=false;speaking=true;speechSynthesis.speak(u);return}
+});
+async function poll(){
+ if(busy||(!session&&!boardCode))return;const now=Date.now();if(now-lastPoll<1200)return;lastPoll=now;
+ try{const next=await request('/api/rooms/'+(boardCode||session.code)+'/'+(boardCode?'board':'state'),'GET',null,boardCode?null:session.token);
+ const change=!state||next.phase!==state.phase||next.round!==state.round;
+ const newer=JSON.stringify(state)!==JSON.stringify(next);
+ // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
+ const editing=!!document.activeElement?.closest('form');
+ state=next;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(newer&&!editing){stashDeal();render()}
+ }catch(e){if(!state)notify(e.message)}
+}
+setInterval(()=>{document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
+render();void poll();
