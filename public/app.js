@@ -2,7 +2,7 @@ const el=document.querySelector('#app');
 const toast=document.querySelector('#toast');
 let session=JSON.parse(sessionStorage.getItem('world-session')||'null');let vaultToken=localStorage.getItem('world-vault')||'';
 const boardCode=new URLSearchParams(location.search).get('board');
-let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,speaking=false;
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,speaking=false,needsRender=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n??0).toLocaleString(undefined,{maximumFractionDigits:2});
 const me=()=>state?.me;
@@ -20,7 +20,7 @@ async function request(path,method='GET',payload,token=session?.token){
  const res=await fetch(path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
-async function mutate(op,payload={}){if(busy)return;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();}catch(e){notify(e.message)}finally{busy=false}}
+async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();return true;}catch(e){notify(e.message);return false;}finally{busy=false}}
 async function enter(op,body){
  busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};sessionStorage.setItem('world-session',JSON.stringify(session));state=response.state;render()}catch(e){notify(e.message)}finally{busy=false}
 }
@@ -47,7 +47,7 @@ function worldBoard(){
  const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
  return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Round ${state.round} of ${state.rounds} · Connect & choose</div><h1>Reach safety.</h1></div><div class="clock" data-clock>${clock()}</div></div><p>${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(Math.min(progress,state.players.length)+'/'+state.players.length+' potential safe places','good')}${pill(state.balanced?'Balanced':'Unrestricted')}${button('Read aloud','narrate','ghost')}</div></section>
  ${state.sceneImage?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(state.sceneImage.url)?'<figure class="round-scene"><img src="'+esc(state.sceneImage.url)+'" alt="Illustration of the island in this round"><figcaption>Scene illustration · decisions use the world facts above.</figcaption></figure>':''}
- <section class="stack"><div class="row"><h2>Paths to safety</h2><small>Choose your plan on your character screen</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p>${r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.dynamic?' Discovered by the table.':'')+'</small>':''}<div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress}/${r.required} readiness</small><small>${r.planned}/${r.capacity} planned places</small></div></article>`).join('')}</div></section>
+ <section class="stack"><div class="row"><h2>Paths to safety</h2><small>${boardCode?'Readiness and available places':me()?.plan?'Change your plan any time':'Choose your safety plan below'}</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p>${r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.dynamic?' Discovered by the table.':'')+'</small>':''}<div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress}/${r.required} readiness</small><small>${r.planned}/${r.capacity} planned places</small></div>${!boardCode&&me()?button(me().plan===r.id?'Your plan ✓':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id='+esc(r.id)):''}</article>`).join('')}</div></section>
  <div class="split"><section class="card"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><div class="person-line">'+portrait(p.portrait,p.profile)+'<div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div></div>'+(boardCode?pill(p.ready?'Ready':'Talking'):button('Public profile','public','ghost','data-id="'+p.id+'"'))+'</div>').join('')}</section><section class="card"><h2>Known people</h2>${state.npcs.map(n=>'<div class="line"><strong>'+esc(n.role)+'</strong><br><small>'+esc(n.interest)+'</small>'+(n.stock?'<br><small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join('')}</section></div></div>`;
 }
 function radar(values){
@@ -109,6 +109,7 @@ function publicModal(){
  const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><div class="public-hero">${portrait(p.portrait,p.profile,'public-portrait')}<div><h2>${esc(p.profile)}</h2><small>Level ${p.level}</small></div></div><p>${esc(p.publicHistory)}</p>${reputationPanel(p.reputation)}</div>`;
 }
 function render(){
+ needsRender=false;
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
@@ -132,7 +133,7 @@ el.addEventListener('submit',async e=>{
  if(f.id==='create')return enter('create',{...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas});
  if(f.id==='join')return enter('join',body);
  if(f.id==='action'){const before=me().actions.length;await mutate('act',body);if(me().actions.length>before){actionDraft='';const input=document.querySelector('#action-text');if(input)input.value=''}return;}
- if(f.id==='deal'){stashDeal();const send={...dealForm};dealForm=null;await mutate('propose',send);if(!state?.me?.proposals.some(x=>x.status==='pending'&&x.to===send.to)){dealForm=send;render()}return;}
+ if(f.id==='deal'){stashDeal();const send={...dealForm};dealForm=null;const sent=await mutate('propose',send);if(!sent){dealForm=send;render()}return;}
 });
 el.addEventListener('change',e=>{
  if(e.target.name==='ambition'){const current=state.players.find(p=>p.id===me().id);if(current.fixtureId)mutate('select',{fixtureId:current.fixtureId,variationId:me().variationId,ambition:e.target.value,retireId:me().retireId,confirmRetire:!!me().retireId})}
@@ -166,12 +167,13 @@ el.addEventListener('click',async e=>{
 });
 async function poll(){
  if(busy||(!session&&!boardCode))return;const now=Date.now();if(now-lastPoll<1200)return;lastPoll=now;
- try{const next=await request('/api/rooms/'+(boardCode||session.code)+'/'+(boardCode?'board':'state'),'GET',null,boardCode?null:session.token);
+ try{const before=state;const next=await request('/api/rooms/'+(boardCode||session.code)+'/'+(boardCode?'board':'state'),'GET',null,boardCode?null:session.token);
+ if(busy||state!==before)return;
  const change=!state||next.phase!==state.phase||next.round!==state.round;
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(newer&&!editing){stashDeal();render()}
+ state=next;needsRender=needsRender||newer;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
  }catch(e){if(!state)notify(e.message)}
 }
 setInterval(()=>{document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);

@@ -21,13 +21,22 @@ const CONDITIONS=[
  {source:'air',delta:-5,text:'A clearer weather window is making air arrangements easier.'},
  {source:'shelter',delta:6,text:'Local refuge inspections are slowing inland safety arrangements.'}
 ];
+// Pilot pacing: larger routes and longer sessions need proportionally more
+// readiness. Keep enough AP available for discovery, negotiation and personal
+// development rather than allowing one early work burst to trivialize safety.
+export const apFor=n=>n<=4?4:n<=8?3:2;
+export function requiredReadiness(room,capacity,base,discovered=false){
+ const n=room.players.length,share=n>=9?.45:n>=5?.29:.25;
+ return Math.max(base,Math.round(capacity*apFor(n)*room.rounds*share*(discovered?.85:1)));
+}
 const copy=o=>structuredClone(o);
 function shuffled(items,rng){const a=[...items];for(let i=a.length-1;i>0;i--){const j=rng(0,i+1);[a[i],a[j]]=[a[j],a[i]];}return a}
 export function initializeWorld(room,rng=randomInt){
  const count=room.players.length;
- const candidates=shuffled(ALTERNATIVES,rng).slice(0,3).map(a=>({
-   ...copy(a),capacity:Math.max(1,Math.min(4,Math.ceil(count/4)+rng(0,2)-1)),required:a.work+rng(0,2),opened:false
- }));
+ const candidates=shuffled(ALTERNATIVES,rng).slice(0,3).map(a=>{
+   const capacity=Math.max(1,Math.min(4,Math.ceil(count/4)+rng(0,2)-1));
+   return {...copy(a),capacity,required:requiredReadiness(room,capacity,a.work+rng(0,2),true),opened:false};
+ });
  const conditions=shuffled(CONDITIONS,rng).slice(0,room.rounds).map(copy);
  const stock=Object.fromEntries(room.npcs.map(n=>[n.id,{supplies:rng(0,3),equipment:rng(0,3)}]));
  // Include finite public resources in each session even if some individual NPCs have none.

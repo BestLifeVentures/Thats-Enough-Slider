@@ -33,6 +33,7 @@ test('three browser-independent client sessions complete a full game through HTT
   const offer=d.data.me.proposals.find(x=>x.status==='pending');
   assert.equal((await req(path+'/accept','POST',{id:offer.id},b.token)).status,200);
   for(let i=0;i<initial.data.rounds;i++){const result=await req(path+'/resolve','POST',{},a.token);assert.equal(result.status,200)}
+  const stale=await req(path+'/plan','POST',{route:'ferry',expectedRound:1},a.token);assert.equal(stale.status,409);
   const end=(await req(path+'/state','GET',undefined,a.token)).data;
   assert.equal(end.phase,'finished');assert.equal(end.results.length,3);assert.equal(end.vault.length,1);assert.equal(end.vault[0].active,false);assert.equal(end.players.find(p=>p.id===a.state.me.id).reputation.wealth,50);
   const next=(await req('/api/rooms','POST',{hostName:'A',duration:30,vaultToken:a.vaultToken})).data;

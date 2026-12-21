@@ -66,7 +66,7 @@ test('AP enforced, queued actions may be canceled, explicit spend required',()=>
 test('no elimination before final round, fewer safe impacts only XP, wealth may go negative',()=>{
  const r=game();const [a,b,c]=r.players;
  const original=a.character.capabilities.Reasoning;action(r,a,'Learn Reasoning');
- for(let i=0;i<r.rounds;i++){r.routes[0].progress=5;setPlan(r,a,'ferry');resolveRound(r,{roll:deterministic});if(i<r.rounds-1)assert.equal(r.phase,'connect')}
+ for(let i=0;i<r.rounds;i++){r.routes[0].progress=r.routes[0].required;setPlan(r,a,'ferry');resolveRound(r,{roll:deterministic});if(i<r.rounds-1)assert.equal(r.phase,'connect')}
  assert.equal(r.phase,'finished');assert.ok(a.character.capabilities.Reasoning>original);
  const x=r.results.find(x=>x.playerId===a.id);assert.equal(x.teamMultiplier,1/9);assert.ok(x.base>=5);assert.ok(x.score>0);assert.equal(b.wealth,-b.startingCoin);assert.equal(c.escaped,false);
  assert.ok(r.results.every(x=>x.xp>=5));
@@ -306,4 +306,34 @@ test('continuing a legacy fixture keeps earned stats and applies current identit
  chooseVariation(account,p,{variationId:'legacy-life'});
  assert.equal(p.character.name,'Kai');assert.equal(p.character.portrait,'/art/characters/kai.webp');assert.equal(p.character.startingCoin,250);assert.equal(p.character.capabilities.Reasoning,96);assert.equal(p.level,5);assert.equal(p.wealth,45);
  assert.equal(owned(account)[0].name,'Kai');
+});
+
+test('a shared starting lead has one stable record and accurate informed count',()=>{
+ const r=game(12),[a,b]=r.players;
+ const lead=a.knowledge[0];
+ assert.equal(view(r,a).me.knowledge[0].informed,3);
+ assert.equal(r.players[4].knowledge[0].id,lead.id);
+ const d=propose(r,a,{to:b.id,information:lead.id});
+ accept(r,b,d.id);
+ assert.equal(view(r,a).me.knowledge[0].informed,4);
+ const duplicate=propose(r,a,{to:r.players[4].id,information:lead.id});accept(r,r.players[4],duplicate.id);
+ assert.equal(r.players[4].knowledge.length,1);
+ assert.equal(view(r,a).me.knowledge[0].informed,4);
+});
+
+test('readiness scales with route capacity, duration and table action capacity',async()=>{
+ const {requiredReadiness}=await import('../src/world.mjs');
+ const small=game(3),large=game(12);
+ assert.ok(requiredReadiness(large,8,5)>requiredReadiness(small,2,5));
+ const short=requiredReadiness(large,8,5);
+ large.rounds=8;
+ assert.ok(requiredReadiness(large,8,5)>short);
+ assert.ok(requiredReadiness(large,8,5,true)<requiredReadiness(large,8,5));
+ for(const route of small.routes)assert.ok(route.required>=4);
+});
+test('work on a completed route cannot farm successful actions or consume coin',()=>{
+ const r=game(),a=r.players[0],route=r.routes[0];route.progress=route.required;
+ const before=a.coin;action(r,a,'Help advance ferry; spend 10 Coin');resolveRound(r,{roll:deterministic});
+ assert.equal(a.events.find(e=>e.type==='action').result,'unavailable');
+ assert.equal(a.coin,before);assert.equal(route.contributors[a.id],undefined);
 });

@@ -5,10 +5,10 @@ import vm from 'node:vm';
 import {createRoom,addPlayer,selectProfile,startRoom,view} from '../src/engine.mjs';
 
 // Template checks in a browser-like JS sandbox. Not a real visual browser test.
-function harness(){
+function harness(search=''){
  const app={innerHTML:'',addEventListener(){}},status={textContent:''};
  const store={getItem(){return null}};
- const ctx=vm.createContext({document:{querySelector(id){return id==='#app'?app:id==='#top-status'?status:null},querySelectorAll(){return []}},sessionStorage:store,localStorage:store,location:{search:''},URLSearchParams,setInterval(){},setTimeout(){},console});
+ const ctx=vm.createContext({document:{querySelector(id){return id==='#app'?app:id==='#top-status'?status:null},querySelectorAll(){return []}},sessionStorage:store,localStorage:store,location:{search},URLSearchParams,setInterval(){},setTimeout(){},console});
  vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),ctx);
  const update=(value,tab='board')=>{ctx.nextState=value;ctx.nextTab=tab;vm.runInContext('state=nextState;tab=nextTab;render()',ctx);return app.innerHTML};
  return {ctx,update};
@@ -42,4 +42,31 @@ test('round illustration appears on public world only when current image is read
  const current={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
  assert.match(update({...state,sceneImage:current}),/class="round-scene"/);
  assert.doesNotMatch(update({...state,sceneImage:current},'character'),/class="round-scene"/);
+});
+
+test('players can plan directly from the World board while shared screens remain read-only',()=>{
+ const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const {update}=harness();
+ const html=update(view(r,r.players[0]));
+ assert.match(html,/data-act="plan" data-id=ferry/);
+ assert.match(html,/Choose this route/);
+ r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/Your plan ✓/);
+ assert.doesNotMatch(harness('?board=ABCDEF').update(view(r)),/data-act="plan"/);
+});
+test('incoming state received during editing appears once focus leaves even without further changes',async()=>{
+ const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const {ctx,update}=harness();
+ const a=r.players[0];const b=r.players[1];const before=view(r,a);
+ update(before);ctx.nextState={...before,story:'An updated scene arrives.'};
+ ctx.document.activeElement={closest:()=>true};
+ vm.runInContext("session={code:'ABCDEF',token:'test'};request=async()=>nextState;lastPoll=0",ctx);
+ await vm.runInContext('poll()',ctx);
+ assert.equal(vm.runInContext('needsRender',ctx),true);
+ assert.doesNotMatch(ctx.document.querySelector('#app').innerHTML,/An updated scene arrives/);
+ ctx.document.activeElement=null;
+ await vm.runInContext('lastPoll=0;poll()',ctx);
+ assert.match(ctx.document.querySelector('#app').innerHTML,/An updated scene arrives/);
+ assert.equal(vm.runInContext('needsRender',ctx),false);
 });

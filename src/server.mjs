@@ -54,6 +54,7 @@ const server=createServer(async(req,res)=>{
     if(req.method==='GET'&&op==='state')return respond(res,200,privateView(room,p));
     if(req.method!=='POST')return respond(res,404,{error:'Not found.'});
     const b=await body(req);
+    if(b.expectedRound!==undefined&&b.expectedRound!==room.round)return respond(res,409,{error:'The round has changed. Review the new scene and try again.'});
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
       case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);break;
