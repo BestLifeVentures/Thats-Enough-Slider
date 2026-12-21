@@ -277,3 +277,33 @@ test('the next round responds to what the table actually did, without changing r
  assert.equal(conditionDifficulty(r,ferry),-4);
  assert.equal(ferry.capacity,1);assert.ok(ferry.progress>=2);
 });
+
+test('named collection has exact approved Coin envelope and seasonal access without leaked private charts',()=>{
+ const r=createRoom({code:'NAMED1',hostName:'A',christmas:true,fast:true});
+ for(let i=1;i<8;i++)addPlayer(r,'Player '+i);
+ const entries=[['core-0','Kai',250],['core-1','Maya',400],['core-2','Ellis',800],['core-3','Joe',40],['core-4','Austin',350],['core-5','Fiona',300],['christmas-0','Santa',520],['christmas-1','Elf',180]];
+ const roster=view(r).roster.filter(x=>x.collection!=='Guest');
+ assert.deepEqual(roster.map(x=>x.name),entries.map(x=>x[1]));
+ assert.ok(roster.every(x=>x.portrait.startsWith('/art/characters/')&&!x.unapproved));
+ assert.ok(roster.every(x=>!('capabilities' in x)&&!('startingCoin' in x)&&!('background' in x)));
+ r.players.forEach((p,i)=>selectProfile(r,p,entries[i][0],'Balanced'));startRoom(r);
+ for(const [i,p] of r.players.entries()){
+   assert.equal(p.character.name,entries[i][1]);assert.equal(p.coin,entries[i][2]);
+   assert.ok(p.objectives.find(o=>o.id==='Security').threshold>p.startingCoin);
+   assert.equal(Object.keys(p.character.capabilities).length,6);
+ }
+ const board=JSON.stringify(view(r));assert.ok(!board.includes('startingCoin'));assert.ok(!board.includes('motivations'));assert.ok(!board.includes('background'));
+ assert.equal(view(r,r.players[3]).me.character.name,'Joe');assert.equal(view(r,r.players[3]).me.coin,40);
+ const normal=createRoom({code:'NAMED2',hostName:'A'});assert.throws(()=>selectProfile(normal,normal.players[0],'christmas-0','Balanced'),/not available/);
+ assert.equal(view(normal).roster.filter(x=>x.collection==='Core').length,6);
+});
+
+test('continuing a legacy fixture keeps earned stats and applies current identity metadata',()=>{
+ const r=createRoom({code:'LEGACY',hostName:'A'}),p=r.players[0],account=accountFor({});
+ attach(p,account);selectProfile(r,p,'core-0','Balanced');
+ const legacy=structuredClone(p.character);legacy.name='Test profile A';legacy.startingCoin=220;legacy.capabilities.Reasoning=96;delete legacy.portrait;
+ account.variations.push({id:'legacy-life',fixtureId:'core-0',character:legacy,level:5,xp:178,wealth:45,reputation:{wealth:null,impact:60,reliability:null},retired:false});
+ chooseVariation(account,p,{variationId:'legacy-life'});
+ assert.equal(p.character.name,'Kai');assert.equal(p.character.portrait,'/art/characters/kai.webp');assert.equal(p.character.startingCoin,250);assert.equal(p.character.capabilities.Reasoning,96);assert.equal(p.level,5);assert.equal(p.wealth,45);
+ assert.equal(owned(account)[0].name,'Kai');
+});

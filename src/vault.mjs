@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './engine.mjs';
+import { currentIdentity } from './characters.mjs';
 import { publicReputation } from './reputation.mjs';
 // Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
 export function accountFor(vaults,token){
@@ -7,10 +8,10 @@ export function accountFor(vaults,token){
  const a={id:randomUUID(),token:randomUUID()+randomUUID(),variations:[],history:{}};vaults[a.id]=a;return a;
 }
 export function attach(p,account){p.accountId=account.id;p.variationId=null;p.retireId=null;p.sharedHistory=[];}
-export function owned(account){return account.variations.filter(v=>!v.retired).map(v=>({id:v.id,fixtureId:v.fixtureId,name:v.character.name,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
+export function owned(account){return account.variations.filter(v=>!v.retired).map(v=>({id:v.id,fixtureId:v.fixtureId,name:currentIdentity(v.character,v.fixtureId).name,portrait:currentIdentity(v.character,v.fixtureId).portrait,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
 export function chooseVariation(account,p,body){
  p.variationId=null;p.retireId=null;
- if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=structuredClone(v.character);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);}
+ if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=currentIdentity(v.character,v.fixtureId);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);}
  else {
   const existing=account.variations.filter(v=>v.fixtureId===p.fixtureId&&!v.retired);
   if(existing.length>=2){const retired=existing.find(v=>v.id===body.retireId&&!v.activeRoom);if(!retired||body.confirmRetire!==true)fail('You have two lives for this profile. Select one to retire explicitly.');p.retireId=retired.id;}

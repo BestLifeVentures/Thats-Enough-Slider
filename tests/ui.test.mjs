@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {createRoom,addPlayer,selectProfile,startRoom,view} from '../src/engine.mjs';
+
+// Template checks in a browser-like JS sandbox. Not a real visual browser test.
+function harness(){
+ const app={innerHTML:'',addEventListener(){}},status={textContent:''};
+ const store={getItem(){return null}};
+ const ctx=vm.createContext({document:{querySelector(id){return id==='#app'?app:id==='#top-status'?status:null},querySelectorAll(){return []}},sessionStorage:store,localStorage:store,location:{search:''},URLSearchParams,setInterval(){},setTimeout(){},console});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),ctx);
+ const update=(value,tab='board')=>{ctx.nextState=value;ctx.nextTab=tab;vm.runInContext('state=nextState;tab=nextTab;render()',ctx);return app.innerHTML};
+ return {ctx,update};
+}
+test('lobby template displays named portraits and seasonal choices, selected story only',()=>{
+ const r=createRoom({hostName:'A',code:'UITEST',christmas:true});
+ const {update}=harness(),a=r.players[0];
+ const html=update({...view(r,a),vault:[]});
+ for(const name of ['kai','maya','ellis','joe','austin','fiona','santa','elf'])assert.ok(html.includes('/art/characters/'+name+'.webp'));
+ assert.match(html,/Choose a character/);assert.doesNotMatch(html,/test profile/i);
+ selectProfile(r,a,'core-3','Balanced');
+ const chosen=update({...view(r,a),vault:[]});
+ assert.match(chosen,/40 base Coin/);assert.match(chosen,/repair business/);assert.doesNotMatch(chosen,/successful family business/);
+});
+test('private template uses real charts and images; public dialog omits private stats',()=>{
+ const r=createRoom({hostName:'A',code:'UITES2',christmas:true});
+ addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,['core-3','christmas-0','core-2'][i],'Balanced'));startRoom(r);
+ const {ctx,update}=harness(),[a,b]=r.players;
+ const html=update({...view(r,a),vault:[]},'character');
+ assert.match(html,/art\/characters\/joe.webp/);assert.match(html,/Coin<\/small><div class="stat">40/);assert.match(html,/Reasoning/);assert.match(html,/repair business/);
+ ctx.publicPlayer=b.id;
+ const modal=vm.runInContext('selectedPublic=publicPlayer;publicModal()',ctx);
+ assert.match(modal,/art\/characters\/santa.webp/);assert.match(modal,/Reputation/);assert.doesNotMatch(modal,/520|gift-drive|Communication|Connection|Development opportunity/);
+});

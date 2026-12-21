@@ -57,8 +57,8 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method!=='GET')return respond(res,404,{error:'Not found.'});
   const files={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
-  const file=files[path];if(!file){res.writeHead(404);return res.end('Not found')}
-  res.writeHead(200,{'Content-Type':file[1]+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
+  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:null);if(!file){res.writeHead(404);return res.end('Not found')}
+  res.writeHead(200,{'Content-Type':file[1]+(file[1].startsWith('image/')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
  }catch(e){respond(res,400,{error:e.message||'Request failed.'})}
 });
 setInterval(()=>{for(const room of rooms.values())expire(room)},500).unref();

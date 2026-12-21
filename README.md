@@ -1,6 +1,6 @@
 # World 001 — The Last Departure
 
-A voice-first, face-to-face multiplayer social strategy game prototype. **The Last Departure is a world title, not the approved product name.** The primary experience is people negotiating and deciding together; AI represents the fictional world, not an adversary or a human decision-maker.
+Jive Life (working product name) is a voice-first, face-to-face multiplayer social strategy game prototype. **The Last Departure is a world title, not the approved product name.** The primary experience is people negotiating and deciding together; AI represents the fictional world, not an adversary or a human decision-maker.
 
 ## Run the playtest (Node.js 22+)
 
@@ -15,7 +15,7 @@ There are no package dependencies. The server uses a local JSON store in `data/`
 
 ## What works
 
-- Lobby, room codes, unique test profiles, ambition, temporary seasonal duplicate rule, independent room credentials.
+- Lobby, room codes, six named core character lives, two optional Christmas characters, extra-seat guest fixtures, ambition, temporary seasonal duplicate rule, independent room credentials.
 - Timed Connect & Choose, optional shared screen, native read-aloud, natural text/voice input where browser speech recognition is available.
 - Public world board and private character panel; three private attribute radar charts, expandable public Reputation (Wealth, Impact, Reliability), private discoveries, objective tracking and round updates.
 - Contextual NPC reactions to observed reputation; verified public contributions and mutually consented public agreement outcomes update perception without revealing private traits or financial balances. Public reputation persists per character life.
@@ -34,10 +34,11 @@ The Worker and Durable Object configuration are included. The private pilot uses
 
 Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes, server-owned alternate opportunities and action categories; it is not yet unrestricted generative world simulation. Use named targets in the local mode. Examples: "Investigate the Harbor ferry"; once a private opportunity arrives, "Organize the Service launch as a safety route" (if that opportunity exists in this session); "Help advance the Harbor ferry by talking to the crew; use 1 equipment". Coin amounts must be explicit, e.g. "offer 25 Coin".
 
-Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare account deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The test fixture roster, scenario balancing, prototype UX, and financial formulas are not permanent content.
+Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare account deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The named eight-character roster, lifestyle portraits and initial story/attribute baselines are now playable; extra-seat guests, balancing, UX and financial formulas remain pilot content. Skins tied to developed characteristics are planned, not implemented.
 
 ## Project map
 
+- `src/characters.mjs` — starting character data, approved pilot names, immutable public identity projection, and legacy-life migration
 - `src/engine.mjs` — rules, validation, event ledger, scoring, world state, views
 - `src/world.mjs` — session-specific finite assets, discoverable alternatives, conditions, stock and validated route activation
 - `src/approach.mjs` — bounded execution method and attribute weighting

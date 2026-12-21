@@ -15,9 +15,13 @@ test('three browser-independent client sessions complete a full game through HTT
   assert.match(output,/World 001 prototype/);
   const a=(await req('/api/rooms','POST',{hostName:'A',duration:30,fast:true})).data;
   const path='/api/rooms/'+a.code;
+  const roster=a.state.roster.filter(x=>x.collection==='Core');
+  assert.deepEqual(roster.map(p=>p.name),['Kai','Maya','Ellis','Joe','Austin','Fiona']);
+  for(const p of [...roster,{portrait:'/art/characters/santa.webp'},{portrait:'/art/characters/elf.webp'}]){const image=await fetch(base+p.portrait);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/webp');assert.ok((await image.arrayBuffer()).byteLength>10000)}
+  assert.equal((await fetch(base+'/art/characters/not-a-character.webp')).status,404);
   const b=(await req(path+'/join','POST',{name:'B'})).data,c=(await req(path+'/join','POST',{name:'C'})).data;
   for(const [i,p] of [a,b,c].entries()){const res=await req(path+'/select','POST',{fixtureId:'core-'+i,ambition:'Balanced'},p.token);assert.equal(res.status,200)}
-  const initial=await req(path+'/start','POST',{},a.token);assert.equal(initial.status,200);assert.equal(initial.data.phase,'connect');
+  const initial=await req(path+'/start','POST',{},a.token);assert.equal(initial.status,200);assert.equal(initial.data.phase,'connect');assert.equal(initial.data.me.character.name,'Kai');assert.equal(initial.data.me.coin,250);
   assert.equal((await req(path+'/state')).status,400);
   assert.equal((await req(path+'/resolve','POST',{},b.token)).status,400);
   const board=(await req(path+'/board')).data;assert.equal(board.me,undefined);assert.equal(board.vault,undefined);
