@@ -1,4 +1,5 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
+import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
@@ -257,6 +258,8 @@ export default {
  async fetch(req,env){
    const path=new URL(req.url).pathname;
    if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
+   // Answered here, not by the coordinator: a busy coordinator can keep running the previous version after a deploy.
+   if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries(availableProfiles(true).map(c=>[c.id,lobbyDetails(c)])));
    const id=env.GAME.idFromName('private-playtest-v1');
    return env.GAME.get(id).fetch(req)
  }

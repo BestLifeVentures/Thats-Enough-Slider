@@ -7,7 +7,7 @@ let joinCode=room('join');
 // A phone that closed the page can come back as the same player instead of joining twice.
 let last=null;try{last=JSON.parse(localStorage.getItem('world-last')||'null')}catch{}
 if(joinCode&&session&&session.code!==joinCode)session=null;
-let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,preview=null,lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,preview=null,details={},lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
 const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};sound.onended=sound.onpause=()=>paintVoice();
 let deviceVoice=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -88,7 +88,7 @@ function lobby(){
  ${button('Leave this device session','leave','ghost')}</div>${previewModal()}`;
 }
 function previewModal(){
- const r=state.roster.find(x=>x.id===preview),a=r?.about;if(!a)return '';
+ const r=state.roster?.find(x=>x.id===preview),a=details[preview];if(!r||!a)return '';
  const mine=me()?.fixtureId===r.id||state.players.find(p=>p.id===me()?.id)?.fixtureId===r.id,taken=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length>=(state.christmas?2:1);
  const row=(t,list)=>'<div class="line"><small>'+t+'</small><div class="row wrap" style="justify-content:flex-start;margin-top:6px">'+list.map(x=>pill(esc(x))).join('')+'</div></div>';
  return '<div class="modal-shade" data-act="closepreview"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(r.name)+'"><div class="public-hero">'+portrait(r.portrait,r.name,'public-portrait')+'<div><h2>'+esc(r.name)+'</h2><small>Starts with '+fmt(a.coin)+' Coin</small></div></div><p>'+esc(a.background)+'</p>'+row('Best at',a.strengths)+row('By nature',a.nature)+row('Cares most about',a.cares)+row('Works best by',a.styles)+'<div class="line"><small>Room to grow</small><p style="margin:6px 0 0">'+esc(a.development)+'</p></div><div class="preview-actions">'+button(mine?'Keep '+esc(r.name):taken?'Taken':'Choose '+esc(r.name),mine?'closepreview':'choose','','data-id="'+r.id+'" '+(taken&&!mine?'disabled':''))+button('Back','closepreview','ghost')+'</div></div>';
@@ -207,7 +207,7 @@ el.addEventListener('click',async e=>{
  if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
  if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
- if(a==='profile'&&state.roster?.find(x=>x.id===k)?.about){preview=k;render();return} // no details from the server: a tap picks, as before
+ if(a==='profile'){if(!details[k])try{details=await request('/api/characters')}catch{}if(details[k]){preview=k;render();return}} // no details: a tap picks, as before
 
  if(a==='closepreview'){preview=null;render();return}
  if(a==='choose'||a==='profile'){preview=null;if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
