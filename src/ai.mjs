@@ -2,14 +2,22 @@ import { localInterpret, CATEGORIES } from './engine.mjs';
 import { knownOpportunities,worldCondition } from './world.mjs';
 // Provider-independent adapter. Configure a Chat Completions-compatible endpoint on the server.
 // The model is never an authority for balances, objective completion, dice, or player consent.
-const config=(env=process.env)=>({base:env.AI_BASE_URL,key:env.AI_API_KEY,model:env.AI_MODEL,max:Math.max(0,Math.min(200,Number.isFinite(Number(env.AI_MAX_CALLS??160))?Math.floor(Number(env.AI_MAX_CALLS??160)):160))});
+// AI_PROVIDER=anthropic uses the Claude Messages API (base defaults to api.anthropic.com/v1);
+// anything else uses a Chat Completions-compatible endpoint (e.g. OpenAI) at AI_BASE_URL.
+const anthropicProvider=(env)=>env?.AI_PROVIDER==='anthropic';
+const config=(env=process.env)=>({base:env.AI_BASE_URL||(anthropicProvider(env)?'https://api.anthropic.com/v1':''),key:env.AI_API_KEY,model:env.AI_MODEL,max:Math.max(0,Math.min(200,Number.isFinite(Number(env.AI_MAX_CALLS??160))?Math.floor(Number(env.AI_MAX_CALLS??160)):160))});
 export const aiEnabled=(env)=>{const c=config(env);return Boolean(c.base&&c.model&&c.key)};
 export const aiCanCall=(room,env)=>aiEnabled(env)&&room.aiCalls<config(env).max;
-async function complete(room,system,user,env){
+export async function complete(room,system,user,env){
  const c=config(env);if(!aiCanCall(room,env))return null;room.aiCalls++;
- const response=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+c.key},body:JSON.stringify({model:c.model,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(user)}],temperature:0.2,max_tokens:600}),signal:AbortSignal.timeout(12000)});
+ const claude=anthropicProvider(env);
+ const url=c.base.replace(/\/$/,'')+(claude?'/messages':'/chat/completions');
+ const headers=claude?{'content-type':'application/json','x-api-key':c.key,'anthropic-version':'2023-06-01'}:{'content-type':'application/json',authorization:'Bearer '+c.key};
+ const userText=JSON.stringify(user);
+ const body=claude?{model:c.model,max_tokens:600,system,messages:[{role:'user',content:userText}]}:{model:c.model,messages:[{role:'system',content:system},{role:'user',content:userText}],temperature:0.2,max_tokens:600};
+ const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw new Error('AI provider returned '+response.status);
- const json=await response.json();const content=json.choices?.[0]?.message?.content;
+ const json=await response.json();const content=claude?json.content?.find(b=>b.type==='text')?.text:json.choices?.[0]?.message?.content;
  if(typeof content!=='string')throw new Error('Invalid provider response');
  return JSON.parse(content.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));
 }
