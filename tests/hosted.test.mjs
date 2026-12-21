@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {GameCoordinator} from '../src/worker.mjs';
+
+// This exercises the actual Durable Object handler with a faithful cloned
+// in-memory adapter. It does not claim to emulate Cloudflare runtime behavior.
+class Storage{
+ constructor(){this.data=new Map();this.alarmAt=null;}
+ async get(key){return Array.isArray(key)?new Map(key.filter(k=>this.data.has(k)).map(k=>[k,structuredClone(this.data.get(k))])):structuredClone(this.data.get(key))}
+ async put(key,val){for(const [k,v] of typeof key==='string'?[[key,val]]:Object.entries(key))this.data.set(k,structuredClone(v))}
+ async delete(key){for(const k of Array.isArray(key)?key:[key])this.data.delete(k)}
+ async transaction(fn){return fn(this)}
+ async setAlarm(at){this.alarmAt=at}
+ async deleteAlarm(){this.alarmAt=null}
+}
+const env={PLAYTEST_ACCESS_CODE:'private-family-test',MAX_PLAYTEST_ROOMS:'4',AI_MAX_CALLS:'0'};
+const coordinator=(storage=new Storage(),vars=env)=>({storage,app:new GameCoordinator({storage,waitUntil(){}},vars)});
+async function req(app,path,body,token,ip='test-ip'){
+ const r=await app.fetch(new Request('https://pilot.example'+path,{method:body===undefined?'GET':'POST',headers:{'cf-connecting-ip':ip,...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}));
+ return {status:r.status,data:await r.json()}
+}
+async function game(app){
+ const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true})).data,path='/api/rooms/'+a.code;
+ const b=(await req(app,path+'/join',{name:'B'})).data,c=(await req(app,path+'/join',{name:'C'})).data;
+ for(const [i,p] of [a,b,c].entries())assert.equal((await req(app,path+'/select',{fixtureId:'core-'+i,ambition:'Balanced',expectedRound:0},p.token)).status,200);
+ const start=await req(app,path+'/start',{expectedRound:0},a.token);assert.equal(start.status,200);
+ return {a,b,c,path,start:start.data};
+}
+test('hosted pilot requires a configured access code, never includes vault or player credentials on board',async()=>{
+ const none=coordinator(undefined,{});
+ assert.equal((await req(none.app,'/api/health')).data.ok,false);
+ assert.equal((await req(none.app,'/api/rooms',{accessCode:'guess'})).status,503);
+ const {app}=coordinator();
+ assert.equal((await req(app,'/api/rooms',{accessCode:'guess'})).status,403);
+ const {a,b,path}=await game(app);
+ const board=(await req(app,path+'/board')).data;
+ assert.equal(board.me,undefined);assert.equal(board.vault,undefined);
+ assert.ok(!JSON.stringify(board).includes(a.token));assert.ok(!JSON.stringify(board).includes(a.vaultToken));
+ assert.equal((await req(app,path+'/state')).status,401);
+ assert.equal((await req(app,path+'/resolve',{expectedRound:1},b.token)).status,403);
+});
+test('hosted concurrent proposal acceptance cannot double-spend, round retries cannot skip a round',async()=>{
+ const {app}=coordinator();const {a,b,c,path}=await game(app);
+ const d1=await req(app,path+'/propose',{to:b.state.me.id,coin:150,expectedRound:1},a.token);
+ const x=d1.data.me.proposals.find(d=>d.status==='pending');
+ const d2=await req(app,path+'/propose',{to:c.state.me.id,coin:150,expectedRound:1},a.token);
+ const y=d2.data.me.proposals.find(d=>d.to===c.state.me.id);
+ const results=await Promise.all([req(app,path+'/accept',{id:x.id,expectedRound:1},b.token),req(app,path+'/accept',{id:y.id,expectedRound:1},c.token)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);
+ const resolve=await Promise.all([req(app,path+'/resolve',{expectedRound:1},a.token),req(app,path+'/resolve',{expectedRound:1},a.token)]);
+ assert.deepEqual(resolve.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await req(app,path+'/state',undefined,a.token)).data.round,2);
+});
+test('restart recovers current room, alarm advances a disconnected table and final life settlement persists once',async()=>{
+ const {app,storage}=coordinator();const {a,b,c,path,start}=await game(app);
+ for(const p of [a,b,c])assert.equal((await req(app,path+'/act',{text:'Help advance the Harbor ferry',expectedRound:1},p.token)).status,200);
+ const restarted=coordinator(storage).app;
+ assert.equal((await req(restarted,path+'/state',undefined,a.token)).data.me.actions.length,1);
+ assert.ok(storage.alarmAt>0);
+ const roomKey='room:'+a.code;
+ const room=await storage.get(roomKey);room.deadline=Date.now()-1;
+ const index=await storage.get('room-index');index[a.code].deadline=room.deadline;
+ await storage.put({[roomKey]:room,'room-index':index});
+ await restarted.alarm();
+ assert.equal((await req(restarted,path+'/state',undefined,a.token)).data.round,2);
+ for(let i=2;i<=start.rounds;i++)assert.equal((await req(restarted,path+'/resolve',{expectedRound:i},a.token)).status,200);
+ const done=(await req(restarted,path+'/state',undefined,a.token)).data;
+ assert.equal(done.phase,'finished');assert.equal(done.vault.length,1);assert.equal(done.vault[0].active,false);
+ const late=await req(restarted,path+'/resolve',{expectedRound:start.rounds},a.token);assert.equal(late.status,409);
+ const next=(await req(restarted,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,vaultToken:a.vaultToken})).data;
+ assert.equal(next.state.vault[0].id,done.vault[0].id);
+ assert.equal(next.state.vault[0].xp,done.vault[0].xp);
+});
+test('hosted access code never appears in public state and malformed input is rejected',async()=>{
+ const {app}=coordinator();const {a,path}=await game(app);
+ let r=await app.fetch(new Request('https://pilot.example'+path+'/propose',{method:'POST',headers:{Authorization:'Bearer '+a.token},body:'{'}));
+ assert.equal(r.status,400);
+ const state=(await req(app,path+'/state',undefined,a.token)).data;
+ assert.ok(!JSON.stringify(state).includes(env.PLAYTEST_ACCESS_CODE));
+ assert.equal((await req(app,path+'/act',{text:'x'.repeat(1001)},a.token)).status,400);
+});

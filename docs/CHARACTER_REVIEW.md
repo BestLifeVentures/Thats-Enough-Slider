@@ -2,6 +2,15 @@
 
 **No final names, character artwork, biographies or individual skill assignments have been approved.** Prototype fixture labels A–F and guest fixtures exist exclusively to exercise mechanics. They are not characters to market or ship. The world title is The Last Departure; Jive-based names are being explored pending clearance. Miles selected **Santa concept A**, cinematic dimensional stylized realism, as the character-art direction. That selection does not approve a final Santa backstory, profile, or production asset.
 
+## Christmas concept direction
+
+Current art exploration uses the working title **Jive Night**, with JIVE prominent and NIGHT legible (not trademark cleared). The logo is a concept, not a final brand asset.
+
+- Santa: older East Asian woman, festive red clothing, gifts bundled over her shoulder; grounded, welcoming human character.
+- Elf: older Black man in the liked green outfit, cheerful wooden-toy workshop, with a small wooden train and screwdriver.
+
+The Elf's appearance and outfit were liked; revised portraits and full biographies remain subject to review. Preserve cultural and age diversity throughout the roster without equating identity with personality or abilities.
+
 ## Review order
 
 1. Product name and overall visual identity (name pending clearance; character-art direction approved as concept A: premium cinematic realism with stylized animated character appeal, natural proportions and tactile detail; age-neutral and inviting, not cartoon fantasy, grim horror, anime, or conventional role-playing game). No copied proprietary art.

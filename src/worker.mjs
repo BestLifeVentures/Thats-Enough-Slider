@@ -1,0 +1,196 @@
+import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
+import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall } from './ai.mjs';
+
+const DAY=86_400_000, INDEX='room-index';
+const roomKey=code=>'room:'+code, vaultKey=id=>'vault:'+id, tokenKey=t=>'token:'+t;
+const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
+const json=(status,value)=>new Response(JSON.stringify(value),{status,headers});
+class HttpError extends Error{constructor(status,message){super(message);this.status=status}}
+const reject=(status,message)=>{throw new HttpError(status,message)};
+const requiredCode=env=>typeof env.PLAYTEST_ACCESS_CODE==='string'&&env.PLAYTEST_ACCESS_CODE.length>=8;
+const digest=text=>createHash('sha256').update(text).digest();
+function gate(env,value){
+ if(!requiredCode(env))reject(503,'Private playtest is not configured.');
+ if(typeof value!=='string'||value.length>500||!timingSafeEqual(digest(value),digest(env.PLAYTEST_ACCESS_CODE)))reject(403,'The host access code is incorrect.');
+}
+function auth(req,r){
+ const header=req.headers.get('authorization')||'';
+ const p=header.startsWith('Bearer ')?r.players.find(x=>x.token===header.slice(7)):null;
+ if(!p)reject(401,'Your player session is invalid.');return p;
+}
+function host(r,p){if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
+function roundCheck(r,b){if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
+function description(b){if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)reject(400,'Describe your intent in 1–1000 characters.');return b.text}
+async function readBody(req){
+ const reader=req.body?.getReader();if(!reader)return {};
+ let bytes=0,text='';const dec=new TextDecoder();
+ try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>22000){await reader.cancel();reject(413,'Request too large.')}text+=dec.decode(value,{stream:true});}text+=dec.decode();}
+ finally{reader.releaseLock()}
+ if(!text)return {};
+ try{const o=JSON.parse(text);if(!o||Array.isArray(o)||typeof o!=='object')reject(400,'Invalid request.');return o}catch(e){if(e instanceof HttpError)throw e;reject(400,'Invalid JSON.')}
+}
+function publicView(r){return view(r)}
+// One small durable coordinator is intentional for the invite-only pilot: it
+// serializes room, vault and settlement writes, including cross-room life ownership.
+// No provider network call is permitted to hold the lock.
+export class GameCoordinator{
+ constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map()}
+ locked(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result}
+ limit(req,bucket,max){
+   const now=Date.now(),minute=Math.floor(now/60000),ip=req.headers.get('cf-connecting-ip')||'local';
+   if(this.rates.size>1000||this.rateMinute!==minute){this.rates.clear();this.rateMinute=minute}
+   const key=bucket+':'+ip,n=(this.rates.get(key)||0)+1;this.rates.set(key,n);
+   if(n>max)reject(429,'Too many requests. Try again in a minute.');
+ }
+ async index(){return await this.storage.get(INDEX)||{}}
+ async loadRoom(code){const r=await this.storage.get(roomKey(code));if(!r)reject(404,'Room not found. Check the room code.');return r}
+ async loadVaults(r){
+   const ids=[...new Set(r.players.map(p=>p.accountId))],keys=ids.map(vaultKey);
+   const rows=keys.length?await this.storage.get(keys):new Map();
+   return Object.fromEntries(ids.map(id=>[id,rows.get(vaultKey(id))]).filter(([,v])=>v));
+ }
+ async getAccount(vaults,token){
+   if(typeof token==='string'&&token.length>20&&token.length<=100){
+     const id=await this.storage.get(tokenKey(token));
+     if(id&&!vaults[id]){const saved=await this.storage.get(vaultKey(id));if(saved?.token===token)vaults[id]=saved}
+   }
+   return accountFor(vaults,token)
+ }
+ async nextAlarm(index){
+   const times=Object.values(index).map(x=>x.phase==='connect'?x.deadline:x.expiresAt).filter(t=>Number.isFinite(t)&&t>0);
+   try{if(times.length)await this.storage.setAlarm(Math.max(Date.now()+10,Math.min(...times)));else await this.storage.deleteAlarm()}catch(e){console.warn('Could not schedule hosted deadline:',e.message)}
+ }
+ async persist(r,vaults={}){
+   const index=await this.index();
+   const prior=index[r.code];index[r.code]={phase:r.phase,deadline:r.deadline,expiresAt:r.phase==='connect'?null:prior?.phase===r.phase?prior.expiresAt:Date.now()+DAY};
+   const writes={[INDEX]:index,[roomKey(r.code)]:r};
+   for(const a of Object.values(vaults)){writes[vaultKey(a.id)]=a;writes[tokenKey(a.token)]=a.id}
+   // Multi-key put is atomic in Durable Object storage; room and life settlement
+   // cannot persist separately. Alarm scheduling is also backed by request-time expiry.
+   await this.storage.put(writes);await this.nextAlarm(index);
+ }
+ async cleanup(){
+   const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
+   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{await txn.delete(expired.map(roomKey));await txn.put(INDEX,index)})}
+   await this.nextAlarm(index);return index;
+ }
+ privateView(r,p,vaults){return {...view(r,p),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ // A call is reserved durably *before* leaving the lock, with the pre-reservation
+ // snapshot for provider execution. A failed call still counts, bounding requests.
+ reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
+ async resolved(r,vaults){
+   resolveRound(r);finishLives(r,vaults);
+   const snapshot=this.reserve(r);await this.persist(r,vaults);
+   if(snapshot){
+     const marker=snapshot.story.length;
+     const task=narrate(snapshot,this.env).then(story=>this.locked(async()=>{
+       let current;try{current=await this.loadRoom(snapshot.code)}catch{return}
+       if(current.story.length!==marker||current.phase!==snapshot.phase||current.round!==snapshot.round)return;
+       current.story[marker-1]=story;await this.persist(current);
+     })).catch(e=>console.warn('Hosted narration fallback:',e.message));
+     this.ctx.waitUntil?.(task);
+   }
+   return r;
+ }
+ async expire(r,vaults){
+   if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
+   return r
+ }
+ async alarm(){
+   return this.locked(async()=>{
+     const index=await this.cleanup();
+     for(const [code,item] of Object.entries(index)){
+       if(item.phase!=='connect'||item.deadline>Date.now())continue;
+       const r=await this.loadRoom(code),vaults=await this.loadVaults(r);
+       await this.expire(r,vaults)
+     }
+     await this.nextAlarm(await this.index())
+   });
+ }
+ async request(req){
+   const url=new URL(req.url),path=url.pathname;
+   if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),mode:'hosted-playtest'});
+   if(!requiredCode(this.env))reject(503,'Private playtest is not configured.');
+   if(req.method==='POST'&&path==='/api/rooms'){
+     this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
+     return this.locked(async()=>{
+       const index=await this.cleanup();
+       const max=Math.min(50,Math.max(1,Number(this.env.MAX_PLAYTEST_ROOMS)||20));
+       if(Object.keys(index).length>=max)reject(503,'The private playtest room limit has been reached.');
+       let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast});
+       const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
+       await this.persist(r,vaults);
+       return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
+     })
+   }
+   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
+   if(!match)reject(404,'Not found.');
+   const code=match[1].toUpperCase(),op=match[2]||'state';
+   if(req.method==='GET'&&op==='board')this.limit(req,'board',240);
+   if(req.method==='POST'&&op==='join')this.limit(req,'join',40);
+   const b=req.method==='POST'?await readBody(req):{};
+   // Provider interpretation is performed against a snapshot outside the mutation lock.
+   if(req.method==='POST'&&['act','draft'].includes(op)){
+     const text=description(b);
+     const prep=await this.locked(async()=>{
+       const r=await this.loadRoom(code),p=auth(req,r),vaults=await this.loadVaults(r);
+       await this.expire(r,vaults);roundCheck(r,b);
+       if(r.phase!=='connect')reject(409,'The action window is not open.');
+       const reserved=this.reserve(r);if(reserved)await this.persist(r);
+       return {snapshot:reserved??structuredClone(r),useProvider:!!reserved,round:r.round,pid:p.id}
+     });
+     const p=prep.snapshot.players.find(x=>x.id===prep.pid);
+     const aiEnv=prep.useProvider?this.env:{...this.env,AI_MAX_CALLS:'0'};
+     const result=op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
+     return this.locked(async()=>{
+       const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
+       if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
+       if(op==='draft')return json(200,{draft:result});
+       queueAction(r,current,text,result);await this.persist(r);
+       return json(200,this.privateView(r,current,vaults))
+     })
+   }
+   return this.locked(async()=>{
+     const r=await this.loadRoom(code);
+     if(req.method==='GET'&&op==='board'){
+       if(r.phase==='connect'&&Date.now()>=r.deadline)await this.expire(r,await this.loadVaults(r));
+       return json(200,{...publicView(r),ai:aiEnabled(this.env)})
+     }
+     if(req.method==='POST'&&op==='join'){
+       if(r.phase!=='lobby')reject(409,'Room is closed.');
+       const vaults=await this.loadVaults(r),p=addPlayer(r,b.name),a=await this.getAccount(vaults,b.vaultToken);
+       attach(p,a);await this.persist(r,vaults);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
+     }
+     const p=auth(req,r),vaults=await this.loadVaults(r);
+     await this.expire(r,vaults);
+     if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
+     if(req.method!=='POST')reject(404,'Not found.');
+     roundCheck(r,b);
+     switch(op){
+       case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'propose':propose(r,p,b);break;
+       case 'accept':accept(r,p,b.id);break;
+       case 'decline':decline(r,p,b.id);break;
+       case 'cancel':cancelAction(r,p,b.id);break;
+       case 'plan':setPlan(r,p,b.route);break;
+       case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;break;
+       case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return json(200,this.privateView(r,p,vaults));
+       default:reject(404,'Not found.')
+     }
+     await this.persist(r);return json(200,this.privateView(r,p,vaults))
+   })
+ }
+ async fetch(req){try{return await this.request(req)}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
+}
+export default {
+ async fetch(req,env){
+   const path=new URL(req.url).pathname;
+   if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
+   const id=env.GAME.idFromName('private-playtest-v1');
+   return env.GAME.get(id).fetch(req)
+ }
+};

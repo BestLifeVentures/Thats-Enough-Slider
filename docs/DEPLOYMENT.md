@@ -6,11 +6,26 @@ Existing repository: BestLifeVentures/Thats-Enough-Slider. Original main preserv
 
 Node HTTP process, JSON store, authoritative state, room/player tokens, public-safe board projection, private authenticated player projection. State updates synchronous within single process; proposals are immutable after acceptance, stored with authoritative times/status. Polling approximately 1.2 seconds (not instant delivery); conflict detection at server acceptance. Timers close rounds; fast mode for development. Native browser speech recognition and speech synthesis when available; typed/manual fallback. Local character vault is browser-scoped, not real user authentication or multi-device sync. No real money or paid services.
 
+## Gated Cloudflare pilot (implemented, not deployed)
+
+A single Durable Object coordinates small private playtests, including room and browser-vault state. It uses authoritative server-side tokens, a required host access code, bounded request rates and room lifetimes, atomic room/vault persistence, alarms for round deadlines, per-round stale-request checks, and reserved AI-call budgets. Static assets are served by Workers Assets. This is a small pilot architecture, not a production-scale service.
+
+From the project root, an authorized Cloudflare account owner can run:
+
+```sh
+npm test
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put PLAYTEST_ACCESS_CODE
+```
+
+Choose a strong unique host access code at the secret prompt. Hosting fails closed until the secret is configured. Share room codes only with the intended players; host access alone is not production identity verification. For local Wrangler development, copy `.dev.vars.example` to `.dev.vars` and set a strong test code there, then run `npx wrangler dev`. Do not commit these files. The account deployment and actual Workers runtime still need verification. No paid provider credentials are required for the deterministic pilot.
+
 ## Production target: existing GitHub + Supabase + Cloudflare
 
 - GitHub: dedicated development branch, review before main/deployment. Maintain explicit approved decisions and tests.
 - Supabase: real authenticated user identity and session participants, RLS; database transactions for atomic proposal acceptance and AP/Coin reservation; idempotent round resolution, secure private projections, retention and durable life variants/history. Draft SQL in supabase/migrations is unexecuted and needs review. Do not treat a client as a trusted game engine or allow browser write access to resources, outcomes, objectives, timers, XP or finances.
-- Cloudflare: static front end and backend Worker or Durable Object/server orchestration. Existing Node fs implementation will need replacement (not Worker deployable as-is). One authoritative coordinator per room, durable transactions, websocket/realtime/poll fallback, server deadlines, recovery and reconnection. Authentication verifies JWT or session claims before service-side queries. Use allowed origins, HTTPS, rate limits, accessibility, privacy and age-appropriate design.
+- Cloudflare: static front end and backend Worker or Durable Object/server orchestration. The gated Worker replaces Node filesystem storage for the pilot. Production should partition room coordination and persistent account storage appropriately, add scalable realtime delivery, and verify failure/recovery and authentication. Authentication verifies JWT or session claims before service-side queries. Use allowed origins, HTTPS, rate limits, accessibility, privacy and age-appropriate design.
 - Provider API: server-only configurable model, structured validated outputs, benchmark budget. Image and voice providers deferred: Gemini/Nano Banana and ElevenLabs. Realtime game data server-side. Never put secret keys in GitHub source, URL or client JS; configure deployment secrets when authorized.
 - Data: collections/templates, variants (max two active by identity & owner, retired archived), world versions, sessions, room participants, public state, private state, knowledge grants, proposals/accepted agreements, ledger events, round snapshot/resolve idempotency, persistent pair history, public reputation and scoped observer evidence, media and usage budget. Version world/rules so prior results remain interpretable.
 
@@ -20,4 +35,4 @@ Node HTTP process, JSON store, authoritative state, room/player tokens, public-s
 - Add robust server auth, storage and true realtime; transaction tests under parallel requests and failure/retry, ownership and per-room subscription enforcement. Local public room code is not strong authentication. Local JSON file includes tokens and private state; never deploy exposed or multi-instance as-is. Add disconnected/abandoned room recovery, secure retention and account device recovery; do not require actual child account information in playtest.
 - Enforce production budget per session by measured tokens, calls, media and max retry; target $5. No current provider paid cost verified. Voice availability browser-dependent; actual AI inference, audio/image cost and latency not measured.
 - User approval for character artwork/lore, game name, design, additional guest roster and monetization.
-- Testing: 23 engine/vault/reputation/world tests plus end-to-end HTTP test. Browser visuals not checked because installed browser executable unavailable in development runtime. Test on mobile, desktop, multiple devices, larger groups, timer accuracy, readability and voice permissions. No real family playtesting yet. No guarantee of balance, replay uniqueness or arbitrary free-form action support.
+- Testing: 28 automated tests including engine/vault/reputation/world, end-to-end HTTP, and mocked Durable Object storage/alarm tests. Mocked storage tests do not validate the actual Cloudflare runtime. Test on mobile, desktop, multiple devices, larger groups, timer accuracy, readability and voice permissions. No real family playtesting yet. No guarantee of balance, replay uniqueness or arbitrary free-form action support.

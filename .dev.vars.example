@@ -1,0 +1,5 @@
+# Copy to .dev.vars for LOCAL wrangler dev only. Never commit real secrets.
+PLAYTEST_ACCESS_CODE=replace-with-private-code
+# AI_BASE_URL=
+# AI_MODEL=
+# AI_API_KEY=

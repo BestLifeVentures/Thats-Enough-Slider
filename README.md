@@ -11,7 +11,7 @@ npm start
 
 Open http://localhost:3000. Host a room, share its code, and have 3–12 players join on their devices. On a LAN, use the host computer's local network address if permitted by the network/firewall. For development testing, use separate browser profiles/private windows or separate devices; the temporary character vault belongs to the browser. Enable **Development mode** to resolve rounds early. A shared screen is optional (open it from the lobby). Each player still has their own private view.
 
-There are no package dependencies. The server uses a local JSON store in `data/` (ignored by Git). This is a single-instance, trust-limited prototype, not a production deployment. Do not expose it directly to the public internet. No production Supabase or Cloudflare resources were created.
+There are no package dependencies. The server uses a local JSON store in `data/` (ignored by Git). This is a single-instance, trust-limited prototype, not a production deployment. Do not expose it directly to the public internet. No production Supabase or Cloudflare resources were created. A separate gated Cloudflare private-pilot Worker is included; see the deployment guide.
 
 ## What works
 
@@ -26,11 +26,15 @@ There are no package dependencies. The server uses a local JSON store in `data/`
 - Browser-scoped persistent test character vault, up to two lives per identity, explicit retirement, bounded progression, relationship history.
 - Optional AI classifier and public narration adapter. No provider credentials are included or required for the local mode.
 
+## Private hosted playtest (Cloudflare)
+
+The Worker and Durable Object configuration are included. The private pilot uses a server-only host access code, durable room and vault storage, atomic settlement and server alarms. Run the test suite first; see [deployment instructions](docs/DEPLOYMENT.md). This has not been deployed or verified against the actual Workers runtime. Do not use as a public launch.
+
 ## Optional AI (not configured or benchmarked)
 
 Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes, server-owned alternate opportunities and action categories; it is not yet unrestricted generative world simulation. Use named targets in the local mode. Examples: "Investigate the Harbor ferry"; once a private opportunity arrives, "Organize the Service launch as a safety route" (if that opportunity exists in this session); "Help advance the Harbor ferry by talking to the crew; use 1 equipment". Coin amounts must be explicit, e.g. "offer 25 Coin".
 
-Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The test fixture roster, scenario balancing, prototype UX, and financial formulas are not permanent content.
+Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare account deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The test fixture roster, scenario balancing, prototype UX, and financial formulas are not permanent content.
 
 ## Project map
 
@@ -41,6 +45,7 @@ Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific t
 - `src/vault.mjs` — local persistence and character variation history
 - `src/ai.mjs` — optional provider adapter with explicit AI boundaries
 - `src/server.mjs` — single-process HTTP API, authentication tokens, timers
+- `src/worker.mjs` and `wrangler.toml` — gated private-pilot Cloudflare runtime and configuration
 - `public/` — responsive playtest interface
 - `tests/` — rules and end-to-end HTTP tests
 - `docs/GAME_DESIGN.md` — agreed principles and provisional mechanics

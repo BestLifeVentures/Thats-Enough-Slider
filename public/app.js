@@ -18,14 +18,14 @@ async function request(path,method='GET',payload,token=session?.token){
  const res=await fetch(path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
-async function mutate(op,payload={}){if(busy)return;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',payload);render();}catch(e){notify(e.message)}finally{busy=false}}
+async function mutate(op,payload={}){if(busy)return;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();}catch(e){notify(e.message)}finally{busy=false}}
 async function enter(op,body){
  busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};sessionStorage.setItem('world-session',JSON.stringify(session));state=response.state;render()}catch(e){notify(e.message)}finally{busy=false}
 }
 function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 function landing(){
  return html`<div class="stack"><section class="hero"><div class="eyebrow">A social strategy experience</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Different lives. One shared destination. Negotiate, act and discover what changes when you work together.</p></section>
- <div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced character difficulty</label><label class="check"><input type="checkbox" name="christmas"> Christmas duplicate rule (test fixtures)</label><label class="check"><input type="checkbox" name="fast"> Development mode · host may resolve early</label><button class="btn">Create room</button></form>
+ <div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host access code (hosted playtest only)','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced character difficulty</label><label class="check"><input type="checkbox" name="christmas"> Christmas duplicate rule (test fixtures)</label><label class="check"><input type="checkbox" name="fast"> Development mode · host may resolve early</label><button class="btn">Create room</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
  <p class="footer">Prototype · Character identities are unapproved placeholders. No paid integrations or final artwork.</p></div>`;
 }
@@ -155,7 +155,7 @@ el.addEventListener('click',async e=>{
  if(a==='suggest'){document.querySelector('#action-text').value=b.dataset.text;document.querySelector('#action-text').focus();return}
  if(a==='speakact')return speech('#action-text');
  if(a==='speakdeal')return speech('#deal-text');
- if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note});dealForm={...dealForm,...r.draft,publicReputation:dealForm.publicReputation===true};render()}catch(e){notify(e.message)}finally{busy=false}return}
+ if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,...r.draft,publicReputation:dealForm.publicReputation===true};render()}catch(e){notify(e.message)}finally{busy=false}return}
  if(a==='narrate'){if(!window.speechSynthesis)return notify('Read the result aloud.');if(speaking){speechSynthesis.cancel();speaking=false;return}const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>speaking=false;speaking=true;speechSynthesis.speak(u);return}
 });
 async function poll(){
