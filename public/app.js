@@ -1,7 +1,12 @@
 const el=document.querySelector('#app');
 const toast=document.querySelector('#toast');
 let session=JSON.parse(sessionStorage.getItem('world-session')||'null');let vaultToken=localStorage.getItem('world-vault')||'';
-const boardCode=new URLSearchParams(location.search).get('board');
+const room=k=>{const c=(new URLSearchParams(location.search).get(k)||'').toUpperCase();return /^[A-F0-9]{6}$/.test(c)?c:null};
+const boardCode=room('board')||new URLSearchParams(location.search).get('board');
+let joinCode=room('join');
+// A phone that closed the page can come back as the same player instead of joining twice.
+let last=null;try{last=JSON.parse(localStorage.getItem('world-last')||'null')}catch{}
+if(joinCode&&session&&session.code!==joinCode)session=null;
 let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
 const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};sound.onended=sound.onpause=()=>paintVoice();
 let deviceVoice=false;
@@ -23,8 +28,29 @@ async function request(path,method='GET',payload,token=session?.token){
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
 async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();return true;}catch(e){notify(e.message);return false;}finally{busy=false}}
+function saveSession(name){
+ sessionStorage.setItem('world-session',JSON.stringify(session));last={...session,name};localStorage.setItem('world-last',JSON.stringify(last));
+ if(joinCode){joinCode=null;history.replaceState(null,'','/')}
+}
+async function comeBack(){
+ busy=true;try{const next=await request('/api/rooms/'+last.code+'/state','GET',null,last.token);session={code:last.code,token:last.token};state=next;saveSession(last.name);render()}
+ catch(e){last=null;localStorage.removeItem('world-last');render();notify('That game is over. Join again or start a new one.')}finally{busy=false}
+}
+// The join code as a picture: drawn by the same pinned library the other games use. The typed code always works without it.
+const joinLink=()=>location.origin+'/?join='+state.code;
+let qrFor=null,qrSvg='';
+async function drawQr(){
+ const link=joinLink();if(qrFor!==link){
+  try{
+   if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+   const q=window.qrcode(0,'M');q.addData(link);q.make();qrSvg=q.createSvgTag({cellSize:8,margin:2,scalable:true});qrFor=link;
+  }catch{return}
+ }
+ const box=document.querySelector('[data-qr]');if(box&&!box.firstChild)box.innerHTML=qrSvg;
+}
+const qrBox=()=>'<div class="qrbox" data-qr role="img" aria-label="QR code to join this game">'+(qrFor===joinLink()?qrSvg:'')+'</div>';
 async function enter(op,body){
- busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};sessionStorage.setItem('world-session',JSON.stringify(session));state=response.state;render()}catch(e){notify(e.message)}finally{busy=false}
+ busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};saveSession(body.name||body.hostName);state=response.state;render();scrollTo(0,0)}catch(e){notify(e.message)}finally{busy=false}
 }
 function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 // The real narrator when the server has one; the device's own voice only when it does not.
@@ -40,9 +66,12 @@ async function speak(){
 }
 // The shared screen reads each new story by itself once someone has turned the narrator on.
 function followStory(){if(boardCode&&autoVoice&&state?.voice?.url&&state.voice.url!==heard)void speak()}
+const joinForm=()=>'<form id="join" class="card stack"><h2>'+(joinCode?'Join game '+joinCode:'Join a game')+'</h2>'+(joinCode?'<input type="hidden" name="code" value="'+joinCode+'">':label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required autocomplete="off" style="text-transform:uppercase">'))+label('Your name','<input name="name" placeholder="Name" required maxlength="30" autocomplete="given-name">')+'<button class="btn'+(joinCode?'':' secondary')+'">Join room</button>'+(joinCode?'':button('Show on this TV or laptop','tv','ghost'))+'</form>';
+const backCard=()=>last&&(!joinCode||last.code===joinCode)?'<section class="card stack"><h2>Back to game '+esc(last.code)+'</h2>'+button('Continue as '+esc(last.name||'yourself'),'back','')+'</section>':'';
 function landing(){
+ if(joinCode)return '<div class="stack"><section class="hero"><div class="eyebrow">You are invited</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Talk, trade and act together to get everyone out.</p></section>'+backCard()+joinForm()+'</div>';
  return html`<div class="stack"><section class="hero"><div class="eyebrow">A game about people</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Different lives. One shared destination. Negotiate, act and discover what changes when you work together.</p></section>
- <div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · stronger characters get harder goals</label><label class="check"><input type="checkbox" name="christmas"> Christmas characters · Santa and Elf</label><label class="check"><input type="checkbox" name="fast"> Test mode · host can end a round early</label><button class="btn">Create room</button></form>
+ ${backCard()}<div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · stronger characters get harder goals</label><label class="check"><input type="checkbox" name="christmas"> Christmas characters · Santa and Elf</label><label class="check"><input type="checkbox" name="fast"> Test mode · host can end a round early</label><button class="btn">Create room</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
  <p class="footer">Private test. Characters and rules may still change.</p></div>`;
 }
@@ -50,7 +79,7 @@ function lobby(){
  const mine=state.players.find(p=>p.id===me()?.id),selected=me()?.character;
  const card=r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length,disabled=count>=(state.christmas?2:1);return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'" '+(disabled?'disabled':'')+'>'+portrait(r.portrait,r.name,'selector-portrait')+'<span class="selector-caption"><strong>'+esc(r.name)+'</strong><small>'+(mine?.fixtureId===r.id?'Selected':disabled?'Taken':count?'One other life in play':'Available')+'</small></span></button>'};
  const named=state.roster.filter(r=>r.collection!=='Guest'),guests=state.roster.filter(r=>r.collection==='Guest');
- return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Share this code and the game's address with your table. Each player joins on their own device.</p><div class="top-actions">${button('Open shared screen','shared')}${button('Copy room code','copy')}</div></section>
+ return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Point a phone camera here to join. Everyone plays on their own phone.</p>${qrBox()}<div class="top-actions">${button('Send the link','invite','')}${button('Open shared screen','shared')}</div></section>
  <div class="split"><section class="card stack"><h2>Choose a character</h2>
  ${state.vault?.length?'<div class="stack"><h3>Continue a life</h3>'+state.vault.map(v=>'<div class="card flat stack"><div class="row"><div class="person-line">'+portrait(v.portrait,v.name)+'<div><strong>'+esc(v.name)+'</strong><br><small>Level '+v.level+' · '+fmt(v.wealth)+' wealth</small></div></div>'+button(me()?.variationId===v.id?'Selected':'Continue','continue',me()?.variationId===v.id?'':'secondary','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>'+button('Retire and restart','retire','ghost','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>').join('')+'</div>':''}<h3>Start a new life</h3><div class="character-grid">${named.map(card).join('')}</div>${guests.length?'<details class="extra-profiles" '+(state.players.length>6&&!state.christmas?'open':'')+'><summary>Extra-seat playtest guests</summary><div class="character-grid">'+guests.map(card).join('')+'</div></details>':''}
  ${selected?'<section class="card flat stack"><div class="row"><h3>'+esc(selected.name)+'</h3>'+pill(fmt(selected.startingCoin)+' base Coin')+'</div><p>'+esc(selected.background)+'</p><small>Development opportunity: '+esc(selected.development||'')+'</small></section>':''}
@@ -136,7 +165,7 @@ function render(){
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
  if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();return;}
  if(state.phase==='finished'){el.innerHTML=results();return;}
- if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero"><div class="eyebrow">Join room</div><h1>'+state.code+'</h1><p>'+state.players.length+' players joined. Waiting for host.</p></div>':lobby();return;}
+ if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero join-screen"><div><div class="eyebrow">Join the game</div><h1>'+state.code+'</h1><p>Point your phone camera at the code, or go to '+esc(location.host)+' and type '+state.code+'.</p>'+state.players.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> <small>'+esc(p.profile||'Choosing a character')+'</small></div>').join('')+'</div>'+qrBox()+'</div>':lobby();void drawQr();return;}
  if(boardCode){el.innerHTML=worldBoard();return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World'],['character','Character'],['agreements','Deals'+(pending?' ('+pending+')':'')],['actions','Act']];
@@ -167,7 +196,9 @@ el.addEventListener('click',async e=>{
  if(a==='public'){selectedPublic=k;render();return}
  if(a==='closepublic'){selectedPublic=null;render();return}
  if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
- if(a==='copy'){try{await navigator.clipboard.writeText(state.code);notify('Room code copied.')}catch{notify('Room code: '+state.code)}return}
+ if(a==='back')return comeBack();
+ if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
+ if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
  if(a==='profile'){if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
  if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
@@ -197,7 +228,7 @@ async function poll(){
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
  state=next;followStory();needsRender=needsRender||newer;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
- }catch(e){if(!state)notify(e.message)}
+ }catch(e){if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
 render();void poll();

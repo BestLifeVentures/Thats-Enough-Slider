@@ -226,7 +226,7 @@ export class GameCoordinator{
        return json(200,{...publicView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)})
      }
      if(req.method==='POST'&&op==='join'){
-       if(r.phase!=='lobby')reject(409,'Room is closed.');
+       if(r.phase!=='lobby')reject(409,'This game has already started.');
        const vaults=await this.loadVaults(r),p=addPlayer(r,b.name),a=await this.getAccount(vaults,b.vaultToken);
        attach(p,a);await this.persist(r,vaults);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
      }

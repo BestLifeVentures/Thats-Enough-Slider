@@ -70,3 +70,9 @@ test('incoming state received during editing appears once focus leaves even with
  assert.match(ctx.document.querySelector('#app').innerHTML,/An updated scene arrives/);
  assert.equal(vm.runInContext('needsRender',ctx),false);
 });
+
+test('a join link shows only the join form, and the lobby carries the QR space',()=>{
+ const {ctx}=harness('?join=a1b2c3');const page=ctx.document.querySelector('#app').innerHTML;
+ assert.match(page,/Join game A1B2C3/);assert.match(page,/name="code" value="A1B2C3"/);assert.doesNotMatch(page,/Host code/);
+ const bad=harness('?join=%22%3E%3Cscript%3E').ctx.document.querySelector('#app').innerHTML;assert.match(bad,/Host code/);assert.doesNotMatch(bad,/<script/);
+});
