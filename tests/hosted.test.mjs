@@ -161,3 +161,15 @@ test('a newer front restarts an idle room server, never one with a game running'
   const ping=()=>app.fetch(new Request('https://x.test/api/health',{headers:{'x-game-version':'new'}}));await ping();assert.equal(stops,0);app.born=0;await ping();await app.tail;return stops};
  assert.equal(await make(false),1);assert.equal(await make(true),0);
 });
+
+test('the host can remove a stale player in the lobby only; the seat stops working',async()=>{
+ const {app}=coordinator();const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE})).data,path='/api/rooms/'+a.code;
+ const old=(await req(app,path+'/join',{name:'Kara'})).data,now=(await req(app,path+'/join',{name:'Kara'})).data;
+ assert.equal((await req(app,path+'/select',{fixtureId:'core-3',ambition:'Balanced'},old.token)).status,200);
+ assert.equal((await req(app,path+'/remove',{id:a.state.me.id},now.token)).status,403);
+ assert.equal((await req(app,path+'/remove',{id:a.state.me.id},a.token)).status,400);
+ const r=await req(app,path+'/remove',{id:old.state.me.id},a.token);assert.equal(r.status,200);assert.equal(r.data.players.length,2);
+ const gone=await req(app,path+'/state',undefined,old.token);assert.equal(gone.status,401);assert.match(gone.data.error,/player session is invalid/i);
+ assert.equal((await req(app,path+'/select',{fixtureId:'core-3',ambition:'Ambitious'},now.token)).status,200);
+ const g=await game(app);assert.equal((await req(app,g.path+'/remove',{id:g.b.state.me.id},g.a.token)).status,400);
+});

@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity } from './identity.mjs';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -249,6 +249,7 @@ export class GameCoordinator{
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
+       case 'remove':host(r,p);removePlayer(r,b.id);break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults))}
        case 'propose':answerBot(r,propose(r,p,b));break;
        case 'accept':accept(r,p,b.id);break;

@@ -39,6 +39,11 @@ export function createRoom({code,hostName,duration=45,balanced=true,christmas=fa
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
 export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);return p}
+export function removePlayer(room,id){
+ if(room.phase!=='lobby')fail('Players can only be removed before the game starts.');
+ if(id===room.hostId)fail('The host cannot be removed.');
+ const i=room.players.findIndex(p=>p.id===id);if(i<0)fail('That player already left.');room.players.splice(i,1);
+}
 export function roster(room){return availableProfiles(room.christmas)}
 export function selectProfile(room,p,fixtureId,ambition){
  if(room.phase!=='lobby')fail('Profile selection is closed.');
