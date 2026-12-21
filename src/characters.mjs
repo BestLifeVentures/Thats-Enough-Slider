@@ -22,6 +22,9 @@ export function template(id){
  return null;
 }
 export function availableProfiles(christmas=false){return [...entries.filter(d=>christmas||d.id.startsWith('core-')).map(d=>make(d)),...Array.from({length:6},(_,i)=>template('guest-'+i))]}
+// What a player may read before choosing: words, never the numbers. Shown on phones in the lobby, never on the shared screen.
+const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k])=>k);
+export const lobbyDetails=c=>({background:c.background,development:c.development,coin:c.startingCoin,styles:[...c.styles],strengths:top(c.capabilities,3),nature:top(c.personality,2),cares:top(c.motivations,2)});
 export function publicIdentity(c){return c?{id:c.id,name:c.name,portrait:c.portrait??null,collection:c.collection??'Guest',unapproved:!!c.unapproved}:null}
 // Replace only standard content metadata when a legacy test life is continued.
 // Preserve the trained attributes, work styles, level, prior wealth and history.

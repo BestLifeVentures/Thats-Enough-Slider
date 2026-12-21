@@ -7,7 +7,7 @@ let joinCode=room('join');
 // A phone that closed the page can come back as the same player instead of joining twice.
 let last=null;try{last=JSON.parse(localStorage.getItem('world-last')||'null')}catch{}
 if(joinCode&&session&&session.code!==joinCode)session=null;
-let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,preview=null,lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
 const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};sound.onended=sound.onpause=()=>paintVoice();
 let deviceVoice=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,7 +77,7 @@ function landing(){
 }
 function lobby(){
  const mine=state.players.find(p=>p.id===me()?.id),selected=me()?.character;
- const card=r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length,disabled=count>=(state.christmas?2:1);return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'" '+(disabled?'disabled':'')+'>'+portrait(r.portrait,r.name,'selector-portrait')+'<span class="selector-caption"><strong>'+esc(r.name)+'</strong><small>'+(mine?.fixtureId===r.id?'Selected':disabled?'Taken':count?'One other life in play':'Available')+'</small></span></button>'};
+ const card=r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length,disabled=count>=(state.christmas?2:1);return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'">'+portrait(r.portrait,r.name,'selector-portrait')+'<span class="selector-caption"><strong>'+esc(r.name)+'</strong><small>'+(mine?.fixtureId===r.id?'Selected':disabled?'Taken':count?'One other life in play':'Available')+'</small></span></button>'};
  const named=state.roster.filter(r=>r.collection!=='Guest'),guests=state.roster.filter(r=>r.collection==='Guest');
  return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Point a phone camera here to join. Everyone plays on their own phone.</p>${qrBox()}<div class="top-actions">${button('Send the link','invite','')}${button('Open shared screen','shared')}</div></section>
  <div class="split"><section class="card stack"><h2>Choose a character</h2>
@@ -85,7 +85,13 @@ function lobby(){
  ${selected?'<section class="card flat stack"><div class="row"><h3>'+esc(selected.name)+'</h3>'+pill(fmt(selected.startingCoin)+' base Coin')+'</div><p>'+esc(selected.background)+'</p><small>Development opportunity: '+esc(selected.development||'')+'</small></section>':''}
  ${label('Ambition',opt('ambition',[['Steady','Steady · easier personal goal'],['Balanced','Balanced'],['Ambitious','Ambitious · harder personal goal']],me()?.ambition||'Balanced'))}
  </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong>'+pill(p.profile?esc(p.profile):'Choosing')+'</div>').join('')}${isHost()&&state.players.length<12?button('Add a practice player','bot','ghost'):''}${isHost()&&state.players.length<3?'<small>You need at least 3. Practice players are run by the game, so you can try it alone.</small>':''}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
- ${button('Leave this device session','leave','ghost')}</div>`;
+ ${button('Leave this device session','leave','ghost')}</div>${previewModal()}`;
+}
+function previewModal(){
+ const r=state.roster.find(x=>x.id===preview),a=r?.about;if(!a)return '';
+ const mine=me()?.fixtureId===r.id||state.players.find(p=>p.id===me()?.id)?.fixtureId===r.id,taken=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length>=(state.christmas?2:1);
+ const row=(t,list)=>'<div class="line"><small>'+t+'</small><div class="row wrap" style="justify-content:flex-start;margin-top:6px">'+list.map(x=>pill(esc(x))).join('')+'</div></div>';
+ return '<div class="modal-shade" data-act="closepreview"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(r.name)+'"><div class="public-hero">'+portrait(r.portrait,r.name,'public-portrait')+'<div><h2>'+esc(r.name)+'</h2><small>Starts with '+fmt(a.coin)+' Coin</small></div></div><p>'+esc(a.background)+'</p>'+row('Best at',a.strengths)+row('By nature',a.nature)+row('Cares most about',a.cares)+row('Works best by',a.styles)+'<div class="line"><small>Room to grow</small><p style="margin:6px 0 0">'+esc(a.development)+'</p></div><div class="preview-actions">'+button(mine?'Keep '+esc(r.name):taken?'Taken':'Choose '+esc(r.name),mine?'closepreview':'choose','','data-id="'+r.id+'" '+(taken&&!mine?'disabled':''))+button('Back','closepreview','ghost')+'</div></div>';
 }
 function worldBoard(){
  const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
@@ -160,6 +166,7 @@ function publicModal(){
 }
 function render(){
  needsRender=false;
+ const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
@@ -200,7 +207,9 @@ el.addEventListener('click',async e=>{
  if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
  if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
- if(a==='profile'){if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
+ if(a==='profile'){preview=k;render();return}
+ if(a==='closepreview'){preview=null;render();return}
+ if(a==='choose'){preview=null;if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
  if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
  if(a==='start')return mutate('start');
  if(a==='resolve')return mutate('resolve');

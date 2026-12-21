@@ -285,6 +285,7 @@ test('named collection has exact approved Coin envelope and seasonal access with
  assert.deepEqual(roster.map(x=>x.name),entries.map(x=>x[1]));
  assert.ok(roster.every(x=>x.portrait.startsWith('/art/characters/')&&!x.unapproved));
  assert.ok(roster.every(x=>!('capabilities' in x)&&!('startingCoin' in x)&&!('background' in x)));
+ const seen=view(r,r.players[0]).roster.find(x=>x.name==='Joe').about;assert.equal(seen.coin,40);assert.deepEqual(seen.strengths,['Resourcefulness','Execution','Creativity']);assert.match(seen.background,/repair/);assert.ok(!JSON.stringify(seen).includes('83'));
  r.players.forEach((p,i)=>selectProfile(r,p,entries[i][0],'Balanced'));startRoom(r);
  for(const [i,p] of r.players.entries()){
    assert.equal(p.character.name,entries[i][1]);assert.equal(p.coin,entries[i][2]);
