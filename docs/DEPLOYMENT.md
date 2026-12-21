@@ -22,6 +22,13 @@ npx wrangler secret put PLAYTEST_ACCESS_CODE
 
 Choose a strong unique host access code at the secret prompt. Hosting fails closed until the secret is configured. Share room codes only with the intended players; host access alone is not production identity verification. For local Wrangler development, copy `.dev.vars.example` to `.dev.vars` and set a strong test code there, then run `npx wrangler dev`. Do not commit these files. The account deployment and actual Workers runtime still need verification. No paid provider credentials are required for the deterministic pilot. Do not replace existing provider secrets. The Worker preserves dashboard-configured variables via keep_vars; /api/health reports the configured providers without exposing keys, but does not make a paid provider call.
 
+### Live since 2026-12-21
+
+- Address: https://jivelife.bestlifeventures.com (private playtest: opening a room needs the host code). Deploy from the project root with `npx wrangler deploy`; keep both `routes` lines in `wrangler.toml`.
+- AI: the Worker calls BLV's Supabase function `jive-ai` (source in the BLV repo). It holds the Claude and GPT keys and fixes model, size and quality: `claude-haiku-5-5` for text, `gpt-image-2` low 1536x1024 for scenes. Every $5 spent in a month sends the owner a notice; nothing stops.
+- Before anyone without the host code can open a room, sign-in and an O-credit charge must exist. Do not remove the host gate.
+- Share picture and icon: `public/art/share.jpg`, `public/art/icon-512.png`.
+
 ## Production target: existing GitHub + Supabase + Cloudflare
 
 - GitHub: dedicated development branch, review before main/deployment. Maintain explicit approved decisions and tests.
