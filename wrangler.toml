@@ -19,6 +19,13 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
+# The narrator's voice (Deepgram Aura 2 on Workers AI): no key, billed by Cloudflare, about 6 cents a game.
+[ai]
+binding = "AI"
+
+[limits]
+cpu_ms = 30000
+
 [[durable_objects.bindings]]
 name = "GAME"
 class_name = "GameCoordinator"
@@ -29,7 +36,7 @@ new_sqlite_classes = ["GameCoordinator"]
 
 [vars]
 MAX_PLAYTEST_ROOMS = "20"
-AI_MAX_CALLS = "240"
+AI_MAX_CALLS = "360"
 # AI runs through BLV's Supabase function `jive-ai`, which holds the real Claude and GPT keys, fixes the models and sizes,
 # logs the spend and tells the owner at every $5 a month (a notice, never a stop). No provider key ever lives here.
 AI_PROVIDER = "anthropic"

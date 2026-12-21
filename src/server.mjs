@@ -6,6 +6,7 @@ import { resolve,dirname } from 'node:path';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
+import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,decodePng,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
@@ -35,7 +36,7 @@ async function body(req){let str='';for await(const chunk of req){str+=chunk.toS
 async function advance(room){
  if(resolving.has(room.code)||room.phase!=='connect')return;
  resolving.add(room.code);
- try{resolveRound(room);finishLives(room,vaults);startScene(room);
+ try{seatBots(room);resolveRound(room);finishLives(room,vaults);playBots(room);startScene(room);
    await tell(room);
  }finally{resolving.delete(room.code)}
 }
@@ -63,9 +64,10 @@ const server=createServer(async(req,res)=>{
     if(b.expectedRound!==undefined&&b.expectedRound!==room.round)return respond(res,409,{error:'The round has changed. Review the new scene and try again.'});
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
-      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);void tell(room);break;
+      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);playBots(room);startScene(room);void tell(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
-      case 'propose':propose(room,p,b);break;
+      case 'bot':host(room,p);if(room.phase!=='lobby')fail('The game has started.');attach(addBot(room),accountFor(vaults,null));break;
+      case 'propose':answerBot(room,propose(room,p,b));break;
       case 'accept':accept(room,p,b.id);break;
       case 'decline':decline(room,p,b.id);break;
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');queueAction(room,p,b.text,raw);break}

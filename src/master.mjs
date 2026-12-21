@@ -1,6 +1,7 @@
 // The game master's hands. The AI proposes people, ideas and turns of events; this file decides what they can be worth.
 import { randomUUID } from 'node:crypto';
 import { requiredReadiness } from './world.mjs';
+import { CAPABILITIES,PERSONALITY } from './characters.mjs';
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Math.round(Number(n)||0)));
 const words=(v,max)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,max);
 export const WAYS={sea:['ferry','captain','equipment'],signal:['rescue','radio','equipment'],air:['air','pilot','supplies'],land:['shelter','director','supplies']};
@@ -51,7 +52,17 @@ export function applyTurn(room,raw){
  if(!raw||typeof raw!=='object'||room.phase!=='connect')return room;
  for(const p of room.players){const t=words(raw.notes?.[p.id],420);p.note=t.length>10?t:null}
  if(raw.newcomer){const only=room.players.find(p=>p.id===raw.newcomer.onlyFor)??null;addPerson(room,raw.newcomer,only)}
+ const memo=words(raw.memory,700);if(memo)room.memory=memo;
  const t=raw.turn,route=t&&room.routes.find(r=>r.id===t.route&&r.progress<r.required),text=words(t?.text,200);
  if(route&&text.length>10&&room.world?.conditions&&['easier','harder'].includes(t.effect))room.world.conditions[room.round-1]={routeId:route.id,source:route.source??route.id,delta:t.effect==='easier'?-6:6,text};
  return room;
+}
+// An unusual idea, ruled on by the game master: what it could change, how hard it is, and which skills it leans on.
+const SKILLS=[...CAPABILITIES,...PERSONALITY];
+export function cleanRuling(room,p,raw){
+ const effect=raw?.effect,means=words(raw?.means,160);if(!['work','lead','goods','coin','morale','help'].includes(effect))return null;
+ const route=room.routes.find(r=>r.id===raw.route)?.id??(effect==='lead'?room.routes.find(r=>r.progress<r.required)?.id:null);if(effect==='work'&&!route)return null;
+ const who=room.players.find(x=>x.id===raw.who&&x.id!==p.id)?.id??null;if(effect==='help'&&!who)return null;
+ const skills=(Array.isArray(raw.skills)?raw.skills:[]).filter(k=>SKILLS.includes(k)).slice(0,2);if(!skills.length)skills.push('Creativity');
+ return {effect,route,who,goods:raw.goods==='equipment'?'equipment':'supplies',skills,odds:['likely','even','unlikely'].includes(raw.odds)?raw.odds:'even',effort:clamp(raw.effort,1,2),means};
 }

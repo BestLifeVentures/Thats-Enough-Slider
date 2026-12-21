@@ -3,6 +3,8 @@ import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,que
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
+import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
+import { voiceKey,cleanVoice,voiceView,voiceEnabled,storyDone,storyChanging,startRecording,liveSound,wholeSound } from './voice.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,sceneChunks,decodePng,keysFor,sceneView } from './scene.mjs';
 
@@ -76,10 +78,10 @@ export class GameCoordinator{
  }
  async cleanup(){
    const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
-   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{for(const c of expired){await txn.delete([roomKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
+   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{for(const c of expired){await txn.delete([roomKey(c),voiceKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
    await this.nextAlarm(index);return index;
  }
- privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
@@ -111,13 +113,13 @@ export class GameCoordinator{
    return new Response(decodePng(values.join('')),{headers:{'content-type':'image/png','cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
  }
  async resolved(r,vaults){
-   resolveRound(r);finishLives(r,vaults);
+   seatBots(r);resolveRound(r);finishLives(r,vaults);playBots(r);
    return this.tell(r,vaults);
  }
  // The story is written in the background and never holds up the round; the plain story shows until it lands.
  async tell(r,vaults){
    // Two calls: the game master answers each player and may move the island, then the narrator tells it.
-   const masterView=r.phase==='connect'?this.reserve(r):null,snapshot=this.reserve(r);await this.sceneFor(r,vaults);
+   const masterView=r.phase==='connect'?this.reserve(r):null,snapshot=this.reserve(r);if(snapshot)storyChanging(r);else storyDone(r);await this.sceneFor(r,vaults);if(!snapshot)this.warm(r);
    if(snapshot){
      const marker=snapshot.story.length;
      const current=async()=>{let c;try{c=await this.loadRoom(snapshot.code)}catch{return null}return c.story.length===marker&&c.phase===snapshot.phase&&c.round===snapshot.round?c:null};
@@ -126,11 +128,33 @@ export class GameCoordinator{
      })).catch(e=>{console.warn('Game master skipped:',e.message);return null}):Promise.resolve(null);
      const task=turn.then(seen=>narrate(seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
        const c=await current();if(!c)return;
-       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;await this.persist(c);
-     })).catch(e=>console.warn('Hosted narration fallback:',e.message));
+       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;storyDone(c);await this.persist(c);this.warm(c);
+     })).catch(e=>{console.warn('Hosted narration fallback:',e.message);return this.locked(async()=>{const c=await current();if(c){storyDone(c);await this.persist(c);this.warm(c)}}).catch(()=>{})});
      this.ctx.waitUntil?.(task);
    }
    return r;
+ }
+ // Recording begins as soon as the story is final, so most screens find it finished.
+ warm(r){if(voiceEnabled(this.env)&&r.voiceId)this.ctx.waitUntil?.(this.voice(r.code,r.voiceId).then(v=>v.rec?.whole).catch(()=>{}))}
+ voice(code,id){return this.locked(async()=>{
+   const r=await this.loadRoom(code);if(!voiceEnabled(this.env)||!id||r.voiceId!==id)reject(404,'No narration yet.');
+   const saved=await this.storage.get(voiceKey(code));if(saved?.id===id)return {bytes:saved.bytes};
+   const going=(this.voicing??=new Map()).get(id);if(going)return {rec:going};
+   if(r.voiceTries>=3)reject(404,'No narration.');
+   r.voiceTries++;await this.storage.put(roomKey(code),r); // counted before it is paid for, so failures are bounded too
+   const rec=startRecording(r.story.at(-1),r.voice,this.env);this.voicing.set(id,rec);
+   const kept=rec.whole.then(bytes=>this.locked(async()=>{
+     const c=await this.loadRoom(code).catch(()=>null);if(c?.voiceId===id)await this.storage.put(voiceKey(code),{id,bytes});
+   })).catch(e=>console.warn('Voice failed:',e.message)).finally(()=>this.voicing.delete(id));
+   this.ctx.waitUntil?.(kept);return {rec};
+ })}
+ async voiceResponse(code,id,range){
+   const v=await this.voice(code,id);if(v.bytes)return wholeSound(v.bytes,range);
+   try{
+     if(range&&range!=='bytes=0-')return wholeSound(await v.rec.whole,range);
+     if(await v.rec.started())return liveSound(v.rec);
+   }catch{}
+   reject(502,'The voice is unavailable.');
  }
  async expire(r,vaults){
    if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
@@ -159,7 +183,7 @@ export class GameCoordinator{
        if(Object.keys(index).length>=max)reject(503,'The private playtest room limit has been reached.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
        const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast});
-       const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
+       r.voice=cleanVoice(b.voice);const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
      })
@@ -169,6 +193,7 @@ export class GameCoordinator{
    const code=match[1].toUpperCase(),op=match[2]||'state';
    if(req.method==='GET'&&op==='board')this.limit(req,'board',240);
    if(req.method==='GET'&&op==='scene')this.limit(req,'scene',240);
+   if(req.method==='GET'&&op==='voice'){this.limit(req,'voice',60);return this.voiceResponse(code,url.searchParams.get('id'),req.headers.get('range'))}
    if(req.method==='POST'&&op==='join')this.limit(req,'join',40);
    const b=req.method==='POST'?await readBody(req):{};
    // Provider interpretation is performed against a snapshot outside the mutation lock.
@@ -181,11 +206,12 @@ export class GameCoordinator{
        const reserved=this.reserve(r);if(reserved)await this.persist(r);
        return {snapshot:reserved??structuredClone(r),useProvider:!!reserved,round:r.round,pid:p.id}
      });
-     const p=prep.snapshot.players.find(x=>x.id===prep.pid);
+     const p=prep.snapshot.players.find(x=>x.id===prep.pid),before=prep.snapshot.aiCalls;
      const aiEnv=prep.useProvider?this.env:{...this.env,AI_MAX_CALLS:'0'};
      const result=op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
      return this.locked(async()=>{
        const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
+       const extra=prep.useProvider?prep.snapshot.aiCalls-before-1:0;if(extra>0){r.aiCalls+=extra;await this.persist(r)} // a ruling is a second call
        if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
        if(op==='draft')return json(200,{draft:result});
        queueAction(r,current,text,result);await this.persist(r);
@@ -197,7 +223,7 @@ export class GameCoordinator{
      if(req.method==='GET'&&op==='scene')return this.sceneResponse(r,url.searchParams.get('round'));
      if(req.method==='GET'&&op==='board'){
        if(r.phase==='connect'&&Date.now()>=r.deadline)await this.expire(r,await this.loadVaults(r));
-       return json(200,{...publicView(r),ai:aiEnabled(this.env)})
+       return json(200,{...publicView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)})
      }
      if(req.method==='POST'&&op==='join'){
        if(r.phase!=='lobby')reject(409,'Room is closed.');
@@ -211,8 +237,9 @@ export class GameCoordinator{
      roundCheck(r,b);
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
-       case 'propose':propose(r,p,b);break;
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults))}
+       case 'propose':answerBot(r,propose(r,p,b));break;
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;

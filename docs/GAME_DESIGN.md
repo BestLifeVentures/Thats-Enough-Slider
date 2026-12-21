@@ -130,3 +130,11 @@ Round image optional; generate asynchronously from resolved public world state/p
 - **Narrator.** 35 to 50 words, plain and direct.
 - **Look.** Dark cards, white text, darker gray scribbles. This replaces the white look.
 - **Simulated (200 games each, 6 players):** no mistakes 96% of tables get everyone out; 15% mistakes 38%; 30% mistakes 11%. A lone cheat beats people who always forgive (56 to 51) but not people who answer it (55 to 55); in a mixed table the cheat gets 41 and a pure taker 9 against about 53.
+
+## Changes 2026-12-21, third pass (Miles: "the game master needs to be very intelligent ... allow for creativity", "I want to test the game")
+
+- **Unusual ideas get a ruling (`RULING` in `src/ai.mjs`, `cleanRuling` in `src/master.mjs`).** The quick model sorts everyday jobs. Anything it cannot place goes to the game master, which looks for a way to say yes and picks one checked effect: move a way out closer, find a lead, a little equipment or supplies, a little Coin, lift the whole table next round, or set one player up for next round. The engine caps every effect (`improvise` in `src/engine.mjs`): the table lift is at most 10 and lasts one round. Harming another player is refused with a kinder alternative. The player sees "If it works: ..." before the round closes and may cancel.
+- **The game master remembers.** It keeps a private notebook between rounds (`memory`, never sent to any screen), sees each player's open goals and who trusts them, and eases or tightens the island as time runs out.
+- **Practice players (`src/bots.mjs`).** The host can add them in the lobby, so one person can play. Plain rules, no AI cost. They take fair deals; every third one looks out for itself and may break a promise.
+- **Narrator's voice (`src/voice.mjs`).** Deepgram Aura 2 on Cloudflare Workers AI through the `AI` binding, no key. Recorded once per story, played while it records, only the latest kept, deleted with the room. The host picks one of five voices. The shared screen reads each new story by itself after one tap. The device voice is the fallback.
+- Private results are plain sentences ("It worked: ...").

@@ -122,3 +122,29 @@ test('failed image provider never prevents multiplayer turn resolution',async()=
    assert.equal((await req(app,path+'/board')).data.round,2);
  }finally{globalThis.fetch=realFetch}
 });
+
+test('one person can play a whole game with practice players, and each story is voiced once',async()=>{
+ let made=0;const AI={run:async()=>{made++;await new Promise(r=>setTimeout(r,5));return new Response(new Uint8Array(4000))}};
+ const {app}=coordinator(undefined,{...env,AI});
+ const a=(await req(app,'/api/rooms',{hostName:'Solo',accessCode:env.PLAYTEST_ACCESS_CODE,duration:45,voice:'zeus'})).data,path='/api/rooms/'+a.code;
+ assert.equal((await req(app,path+'/select',{fixtureId:'core-0',ambition:'Balanced'},a.token)).status,200);
+ const guest=(await req(app,path+'/join',{name:'G'})).data;assert.equal((await req(app,path+'/bot',{},guest.token)).status,403);
+ await req(app,path+'/select',{fixtureId:'core-1',ambition:'Balanced'},guest.token);
+ for(let i=0;i<4;i++)assert.equal((await req(app,path+'/bot',{},a.token)).status,200);
+ let s=(await req(app,path+'/start',{},a.token)).data;assert.equal(s.players.length,6);assert.equal(s.players.filter(p=>p.ready).length,4);
+ const bot=s.players.find(p=>/practice/.test(p.name));
+ s=(await req(app,path+'/propose',{to:bot.id,kind:'commitment',coin:5,effort:1,undertaking:'ferry'},a.token)).data;assert.equal(s.me.proposals.at(-1).status,'accepted');
+ let stories=0;const hear=u=>app.fetch(new Request('https://pilot.example'+u,{headers:{'cf-connecting-ip':'x'}}));
+ while(true){
+  const board=(await req(app,path+'/board')).data;stories++;
+  const all=await Promise.all([1,2,3].map(()=>hear(board.voice.url)));assert.ok(all.every(r=>r.status===200));assert.equal(made,stories);
+  assert.ok((await Promise.all(all.map(r=>r.arrayBuffer()))).every(b=>b.byteLength===4000));
+  const part=await app.fetch(new Request('https://pilot.example'+board.voice.url,{headers:{range:'bytes=0-1'}}));assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-1/4000');assert.equal((await part.arrayBuffer()).byteLength,2);
+  assert.equal((await hear(path+'/voice?id=guess')).status,404);
+  if(board.phase==='finished')break;
+  for(const t of [a,guest])await req(app,path+'/ready',{ready:true},t.token);
+  assert.equal((await req(app,path+'/resolve',{expectedRound:board.round},a.token)).status,200);
+ }
+ assert.equal(stories,7);
+ const none=coordinator();const g=await game(none.app);assert.equal((await req(none.app,g.path+'/board')).data.voice,null);
+});

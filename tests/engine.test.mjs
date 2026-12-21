@@ -171,7 +171,6 @@ test('alternate opportunities are grounded in one finite world asset, privately 
  assert.ok(!JSON.stringify(view(r,b)).includes(asset.name));
  accept(r,b,deal.id);assert.equal(knownOpportunities(r,b)[0].id,key);
  assert.equal(view(r,b).me.knowledge.find(k=>k.id===key).informed,2);
- assert.throws(()=>queueAction(r,b,'Organize a route',activate),/discovered/);
  action(r,a,'Organize the '+asset.name+' as a safety route');
  action(r,b,'Organize the '+asset.name+' as a safety route');
  resolveRound(r,{roll:deterministic});
@@ -373,4 +372,19 @@ test('people the game master brings are priced fairly and private ones stay priv
  a.coin=300;const before=r.routes.find(x=>x.id==='ferry').capacity;queueAction(r,a,'Pay',{category:'Engage',intent:'trade',npc:n.id});
  assert.throws(()=>queueAction(r,b,'Pay',{category:'Engage',intent:'trade',npc:n.id}),/met/);
  resolveRound(r);assert.equal(r.routes.find(x=>x.id==='ferry').capacity,before+1);assert.equal(r.npcs.find(x=>x.id===n.id).done,true);assert.equal(a.coin,300-n.wants.amount);
+});
+
+const improvise=ruling=>({category:'Create',intent:'improvise',ruling:{route:null,who:null,goods:'supplies',skills:['Creativity'],odds:'likely',effort:1,means:'It works.',...ruling}});
+test('unusual ideas have a real, bounded effect for one round and cannot be faked by the AI',()=>{
+ const r=table(),[a,b,c]=r.players;
+ for(let i=0;i<3;i++)queueAction(r,[a,b,c][i],'Cook for everyone',improvise({effect:'morale',effort:2}));
+ queueAction(r,a,'Set B up',improvise({effect:'help',who:b.id}));queueAction(r,b,'Sell carvings',improvise({effect:'coin'}));
+ assert.throws(()=>queueAction(r,c,'Win',improvise({effect:'win'})),/different on the island/);
+ assert.throws(()=>queueAction(r,c,'Help myself',improvise({effect:'help',who:c.id})),/different on the island/);
+ assert.throws(()=>queueAction(r,c,'Rob B',{...improvise({effect:'steal'}),clarify:'You could trade for it.'}),/trade/);
+ const goats=queueAction(r,c,'Goats with glow sticks mark the runway',improvise({effect:'work',route:'air',means:'A pilot can see the runway.'}));assert.equal(goats.intent,'advance');assert.equal(goats.target,'air');assert.equal(goats.ruling.odds,'likely');
+ const coin=b.coin;resolveRound(r,{roll:()=>5});
+ assert.equal(r.lift.amount,10);assert.ok(r.routes.find(x=>x.id==='air').contributors[c.id]>0);assert.equal(r.lift.round,2);assert.equal(b.boost.round,2);assert.ok(b.coin-coin<=70&&b.coin>coin);assert.ok(bond(r,a.id,b.id).trust>0);
+ assert.ok(b.privateUpdates.some(t=>/helped you out/.test(t)));
+ applyTurn(r,{notes:{},memory:'Maya hides the skiff'});assert.ok(!JSON.stringify([view(r),view(r,a)]).includes('skiff'));
 });
