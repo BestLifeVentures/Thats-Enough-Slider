@@ -29,7 +29,7 @@ new_sqlite_classes = ["GameCoordinator"]
 
 [vars]
 MAX_PLAYTEST_ROOMS = "20"
-AI_MAX_CALLS = "160"
+AI_MAX_CALLS = "240"
 # AI runs through BLV's Supabase function `jive-ai`, which holds the real Claude and GPT keys, fixes the models and sizes,
 # logs the spend and tells the owner at every $5 a month (a notice, never a stop). No provider key ever lives here.
 AI_PROVIDER = "anthropic"

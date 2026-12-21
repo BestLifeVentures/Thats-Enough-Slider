@@ -1,7 +1,8 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall } from './ai.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
+import { applyTurn } from './master.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,sceneChunks,decodePng,keysFor,sceneView } from './scene.mjs';
 
@@ -115,13 +116,17 @@ export class GameCoordinator{
  }
  // The story is written in the background and never holds up the round; the plain story shows until it lands.
  async tell(r,vaults){
-   const snapshot=this.reserve(r);await this.sceneFor(r,vaults);
+   // Two calls: the game master answers each player and may move the island, then the narrator tells it.
+   const masterView=r.phase==='connect'?this.reserve(r):null,snapshot=this.reserve(r);await this.sceneFor(r,vaults);
    if(snapshot){
      const marker=snapshot.story.length;
-     const task=narrate(snapshot,this.env).then(story=>this.locked(async()=>{
-       let current;try{current=await this.loadRoom(snapshot.code)}catch{return}
-       if(current.story.length!==marker||current.phase!==snapshot.phase||current.round!==snapshot.round)return;
-       if(story!==current.story[marker-1])(current.narrations??=[]).push(story);current.story[marker-1]=story;await this.persist(current);
+     const current=async()=>{let c;try{c=await this.loadRoom(snapshot.code)}catch{return null}return c.story.length===marker&&c.phase===snapshot.phase&&c.round===snapshot.round?c:null};
+     const turn=masterView?direct(masterView,this.env).then(raw=>this.locked(async()=>{
+       const c=await current();if(!c||!raw)return null;applyTurn(c,raw);await this.persist(c);return structuredClone(c);
+     })).catch(e=>{console.warn('Game master skipped:',e.message);return null}):Promise.resolve(null);
+     const task=turn.then(seen=>narrate(seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
+       const c=await current();if(!c)return;
+       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;await this.persist(c);
      })).catch(e=>console.warn('Hosted narration fallback:',e.message));
      this.ctx.waitUntil?.(task);
    }

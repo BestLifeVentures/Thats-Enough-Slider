@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,fail } from './engine.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled } from './ai.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
+import { applyTurn } from './master.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,decodePng,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
@@ -40,7 +41,9 @@ async function advance(room){
 }
 // Optional enhancement, not required to advance game. Never overwrite a newer round.
 async function tell(room){
-   const marker=room.story.length;try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
+   const marker=room.story.length,round=room.round;
+   try{const raw=await direct(room);if(raw&&room.round===round&&room.story.length===marker){applyTurn(room,raw);save()}}catch(e){console.warn('Game master skipped:',e.message)}
+   try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
 }
 function expire(room){if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{

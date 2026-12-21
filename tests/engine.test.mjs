@@ -347,3 +347,30 @@ test('work on a completed route does not consume coin',()=>{
  const before=a.coin;action(r,a,'Help advance ferry; spend 10 Coin');resolveRound(r,{roll:deterministic});
  assert.equal(a.coin,before);
 });
+
+import { applyTurn,cleanPerson,ideaLimit } from '../src/master.mjs';
+import { bond,noteBroken,noteKept,standing,teamBonus } from '../src/bonds.mjs';
+const table=()=>{const r=createRoom({code:'ABCDEF',hostName:'A',duration:45});for(const n of ['B','C'])addPlayer(r,n);r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);return r};
+const invent=(name='Barn raft')=>({category:'Create',intent:'invent',scope:2,spend:0,method:'inventive',idea:{name,about:'A raft lashed from barn beams.',way:'sea',places:9}});
+test('a broken promise ends trust until it is made good, and a kept one builds it',()=>{
+ const r=table(),[a,b]=r.players;noteKept(r,a.id,b.id);noteKept(r,b.id,a.id);assert.equal(bond(r,a.id,b.id).trust,2);assert.ok(teamBonus(r,a.id,b.id)>4);
+ noteBroken(r,b.id,a.id);assert.equal(teamBonus(r,a.id,b.id),0);assert.ok(standing(r,b).points<0);assert.equal(standing(r,a).owed.length,0);
+ noteKept(r,b.id,a.id);assert.equal(bond(r,a.id,b.id).wronged,null);assert.equal(standing(r,b).points,0);assert.ok(teamBonus(r,a.id,b.id)>0);
+});
+test('players can invent a way out: small, unfinished and limited in number',()=>{
+ const r=table(),p=r.players[0];queueAction(r,p,'Build a raft',invent());resolveRound(r,{roll:()=>10});
+ const mine=r.routes.find(x=>x.invented);assert.equal(mine.capacity,1);assert.ok(mine.progress<mine.required);
+ let made=1;for(const q of r.players){try{queueAction(r,q,'Another',invent('Plan '+q.name));made++}catch{}}assert.equal(made,ideaLimit(3));
+ assert.throws(()=>queueAction(r,p,'Teleport',{...invent(),idea:null,clarify:'Not here.'}),/Not here/);
+});
+test('people the game master brings are priced fairly and private ones stay private',()=>{
+ const r=table(),[a,b]=r.players;
+ assert.equal(cleanPerson(r,{role:'Ox',interest:'free stuff'}),null);
+ applyTurn(r,{notes:{[a.id]:'You hear the pump turning over again in the dark.',nobody:'x'},newcomer:{role:'Net mender',interest:'Nets that hold in weather',route:'ferry',wants:{kind:'coin',amount:-5},gives:{kind:'place',amount:50},onlyFor:a.id},turn:{route:'air',effect:'win',text:'The plane is ready for everyone now.'}});
+ const n=r.npcs.at(-1);assert.equal(n.gives.amount,1);assert.ok(n.wants.amount>=80);
+ assert.ok(view(r,a).npcs.some(x=>x.id===n.id));for(const other of [view(r,b),view(r)]){assert.ok(!JSON.stringify(other).includes('Net mender'));assert.ok(!JSON.stringify(other).includes('pump turning'))}
+ assert.ok(!r.world.conditions.some(c=>/plane is ready/.test(c.text)));
+ a.coin=300;const before=r.routes.find(x=>x.id==='ferry').capacity;queueAction(r,a,'Pay',{category:'Engage',intent:'trade',npc:n.id});
+ assert.throws(()=>queueAction(r,b,'Pay',{category:'Engage',intent:'trade',npc:n.id}),/met/);
+ resolveRound(r);assert.equal(r.routes.find(x=>x.id==='ferry').capacity,before+1);assert.equal(r.npcs.find(x=>x.id===n.id).done,true);assert.equal(a.coin,300-n.wants.amount);
+});

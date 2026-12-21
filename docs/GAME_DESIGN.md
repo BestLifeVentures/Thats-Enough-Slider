@@ -119,3 +119,14 @@ Round image optional; generate asynchronously from resolved public world state/p
 - **Narrator** gets character names, who helped, places, and its last two passages. Never raw player text, deals or secrets. `AI_NARRATOR_MODEL` picks its model; sorting actions stays on `AI_MODEL`.
 - **Look:** white scribbles, glossy black shapes, one crescent of color each (`public/styles.css`).
 - **Still not possible:** a player cannot invent a brand-new way out. Four are fixed, three of six hidden ones can be discovered.
+
+## Changes 2026-12-21, second pass (Miles: Tit for Tat, a game master, NPCs, own ideas, less white)
+
+- **Trust (`src/bonds.mjs`).** Start friendly, answer a broken promise, forgive once it is made good, be easy to read: what won Axelrod's tournaments. Keeping a promise or working side by side builds trust, which raises the odds beside that person (+4 to +13). Breaking one drops it to zero until the breaker makes good. An honest attempt that fails is not a broken promise. End score: +3 per trusted partner (at most 3), -4 per person still let down.
+- **Game master (`direct` in `src/ai.mjs`, `src/master.mjs`).** One call before the narrator each round. It answers every player privately, may bring a new islander with wants and something to give, and may make one way out easier or harder. The engine checks and prices all of it; the AI can never hand out a win.
+- **Own ideas.** `invent`: a player's own way out, small (at most a third of the table), 2 AP, must be worked for. Limit 2 + players/4 a game. Impossible ones get a question back.
+- **Trades.** `trade`: give an islander what they want, get what they offer. One deal each. People found by one player stay private to that player.
+- **Fit.** A submitted action says "Suits you" or "A stretch for you". Never the odds.
+- **Narrator.** 35 to 50 words, plain and direct.
+- **Look.** Dark cards, white text, darker gray scribbles. This replaces the white look.
+- **Simulated (200 games each, 6 players):** no mistakes 96% of tables get everyone out; 15% mistakes 38%; 30% mistakes 11%. A lone cheat beats people who always forgive (56 to 51) but not people who answer it (55 to 55); in a mixed table the cheat gets 41 and a pure taker 9 against about 53.
