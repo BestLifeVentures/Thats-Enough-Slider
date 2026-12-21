@@ -1,0 +1,38 @@
+import { createHmac,timingSafeEqual } from 'node:crypto';
+// BLV ID. The phone proves who it is once, with a one-time code from bestlifeventures.com, and then holds a signed note:
+// { p: BLV profile, n: name, e: expiry }. It is not a BLV session and opens nothing else.
+const DAYS=30*86400000;
+const key=env=>env.AI_API_KEY;
+const sign=(body,env)=>createHmac('sha256',key(env)).update('jive-blv-id|'+body).digest('base64url');
+export function issue(profile,name,env,now=Date.now()){const body=Buffer.from(JSON.stringify({p:profile,n:name,e:now+DAYS})).toString('base64url');return body+'.'+sign(body,env)}
+export function readId(token,env,now=Date.now()){
+ if(!key(env)||typeof token!=='string'||token.length>600)return null;
+ const [body,mac]=token.split('.');if(!body||!mac)return null;
+ const want=Buffer.from(sign(body,env)),got=Buffer.from(mac);if(want.length!==got.length||!timingSafeEqual(want,got))return null;
+ try{const o=JSON.parse(Buffer.from(body,'base64url').toString());return o.e>now?o:null}catch{return null}
+}
+async function call(op,body,env){
+ if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'BLV ID is not switched on here.'}};
+ const r=await fetch(env.BLV_ID_URL+'/'+op,{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify(body)});
+ return {status:r.status,data:await r.json().catch(()=>({error:'BLV ID is unavailable.'}))};
+}
+// What goes on the record, read from the game server's own answer to this player, never from what the phone says.
+export function claimFor(state,who){
+ const mine=state.players?.find(x=>x.id===state.me?.id);if(!mine)return null;
+ const claim={code:state.code,player_id:mine.id,profile_id:who.p,name:mine.name,character:mine.profile||null,rounds:state.rounds};
+ if(state.phase==='finished'&&Array.isArray(state.results))claim.results=state.results.map(x=>({player_id:x.playerId,character:x.profile,score:x.score,xp:x.xp,escaped:!!x.escaped,place:1+state.results.filter(y=>y.score>x.score).length}));
+ return claim;
+}
+// Answered beside the coordinator, so it works for a game already running and never holds one up.
+export async function identity(req,env,path,readState){
+ if(req.method==='POST'&&path==='/api/signin'){
+  const b=await req.json().catch(()=>({}));if(!/^[0-9a-f]{64}$/.test(b?.code||''))return {status:400,data:{error:'Try signing in again.'}};
+  const r=await call('signin',{code:b.code},env);return r.status===200?{status:200,data:{id:issue(r.data.profile_id,r.data.name,env),name:r.data.name}}:r;
+ }
+ const claim=req.method==='POST'&&/^\/api\/rooms\/([A-Fa-f0-9]{6})\/claim$/.exec(path),games=req.method==='GET'&&path==='/api/my-games';
+ if(!claim&&!games)return null;
+ const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
+ if(games)return call('games',{profile_id:who.p},env);
+ const seat=await readState(claim[1].toUpperCase());if(!seat.ok)return {status:seat.status,data:{error:'Your player session is invalid.'}};
+ const row=claimFor(await seat.json(),who);return row?call('claim',row,env):{status:400,data:{error:'No player here.'}};
+}

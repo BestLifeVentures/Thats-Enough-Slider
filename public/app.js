@@ -52,6 +52,55 @@ const qrBox=()=>'<div class="qrbox" data-qr role="img" aria-label="QR code to jo
 async function enter(op,body){
  busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};saveSession(body.name||body.hostName);state=response.state;render();scrollTo(0,0)}catch(e){notify(e.message)}finally{busy=false}
 }
+// BLV ID: one tap, and the games you play stay on your record. The phone keeps a signed note, never a BLV session.
+let blv=null,claimed='',claiming=false,claimAt=0,games=null;
+const signedOutAt=()=>Number((String(document.cookie||'').match(/(?:^|; )blv_out=(\d+)/)||[])[1])||0;
+try{blv=JSON.parse(localStorage.getItem('world-blv')||'null');if(blv&&blv.at<signedOutAt()){blv=null;localStorage.removeItem('world-blv')}}catch{}
+const blvPost=(path,body,token)=>fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(blv?{'X-BLV-Id':blv.id}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+const isSaved=()=>!!session&&claimed===session.token+':finished';
+function paintBlv(){
+ const b=document.querySelector('#blv');if(!b)return;b.hidden=!!boardCode;b.className=blv?'on':'';b.textContent=blv?'✓ '+blv.name.split(' ')[0]:'Sign in with BLV ID';
+ b.title=blv?'Your games are saved to your BLV ID':'';
+ if(blv)for(const i of document.querySelectorAll('[name=name],[name=hostName]'))if(!i.value)i.value=blv.name;
+}
+async function useCode(code,quiet){
+ try{const r=await blvPost('/api/signin',{code}),d=await r.json();if(!r.ok)throw new Error(d.error);
+  blv={id:d.id,name:d.name,at:Date.now()};localStorage.setItem('world-blv',JSON.stringify(blv));claimed='';games=null;paintBlv();void drawGames();void claim(true);if(!quiet)notify('Signed in as '+d.name+'.');
+ }catch(e){if(!quiet)notify(e.message||'Sign-in did not work. Try again.')}
+}
+function signIn(){location.href='https://bestlifeventures.com/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
+// Puts this seat on the signed-in person's record: once while playing, once more when the game is finished.
+async function claim(now){
+ if(!blv||!session||!state?.me||boardCode||claiming)return;const want=session.token+(state.phase==='finished'?':finished':':playing');
+ if(claimed===want||!now&&Date.now()-claimAt<8000)return;claiming=true;claimAt=Date.now();
+ try{const r=await blvPost('/api/rooms/'+session.code+'/claim',{},session.token),d=await r.json();
+  if(r.status===401&&/BLV ID/.test(d.error||'')){blv=null;localStorage.removeItem('world-blv');paintBlv()}
+  else if(r.ok&&d.ok){claimed=want;games=null}
+  else if(r.ok){claimed=want+':no';notify(d.why==='other_seat'?'You already have another player in this game on your record.':'This player is already on someone else’s record.')}
+ }catch{}finally{claiming=false}
+ if(state?.phase==='finished')render();
+}
+const recordCard=()=>boardCode?'':'<section class="card stack"><h2>Your record</h2>'+(!blv?'<p class="muted">Sign in and this game stays on your BLV ID.</p>'+button('Sign in with BLV ID','blv',''):isSaved()?'<p>Saved to your BLV ID, '+esc(blv.name)+'.</p>':claimed.endsWith(':no')?'<p class="muted">This game is not on your record.</p>':'<p class="muted">Saving to your BLV ID…</p>')+'</section>';
+async function drawGames(){
+ if(!blv||state||boardCode)return;if(!games)try{const r=await blvPost('/api/my-games');if(!r.ok)return;games=(await r.json()).games}catch{return}
+ const box=document.querySelector('[data-games]');if(!box||!games?.length)return;
+ box.innerHTML='<section class="card"><h2>Your games</h2>'+games.map(g=>'<div class="line row"><div><strong>'+esc(g.character_name||'Player')+'</strong><br><small>'+new Date(g.finished_at).toLocaleDateString()+' · '+(g.escaped?'Reached safety':'Did not reach safety')+'</small></div><div style="text-align:right"><strong>#'+g.place+' of '+g.players+'</strong><br><small>'+fmt(g.score)+' pts</small></div></div>').join('')+'</section>';
+}
+// Signed in on another BLV page already? Ask quietly in a hidden frame; nobody is moved or prompted.
+function askHub(){
+ const tried=Number(sessionStorage.getItem('world-hub'))||0;
+ if(blv||boardCode||location.protocol!=='https:'||!String(location.hostname).endsWith('.bestlifeventures.com')||window.self!==window.top||Date.now()-tried<1800000)return;
+ sessionStorage.setItem('world-hub',Date.now());
+ const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:absolute;width:0;height:0;border:0;visibility:hidden';
+ const done=()=>{clearTimeout(t);removeEventListener('message',on);f.remove()},t=setTimeout(done,7000);
+ const on=e=>{if(e.origin!=='https://bestlifeventures.com'||e.source!==f.contentWindow||e.data?.type!=='blv-sso')return;done();if(e.data.blv_code)void useCode(e.data.blv_code,true)};
+ addEventListener('message',on);f.src='https://bestlifeventures.com/sso?frame=1&origin='+encodeURIComponent(location.origin);document.body.appendChild(f);
+}
+function startBlv(){
+ const u=new URLSearchParams(location.search),code=u.get('blv_code'),said=u.get('blv_sso');
+ if(code||said){u.delete('blv_code');u.delete('blv_sso');history.replaceState(null,'','/'+(u.size?'?'+u:''));sessionStorage.setItem('world-hub',Date.now())}
+ paintBlv();if(code)void useCode(code);else askHub();
+}
 function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 // The real narrator when the server has one; the device's own voice only when it does not.
 const voiceOn=()=>!sound.paused&&!sound.ended||deviceVoice;
@@ -73,7 +122,7 @@ function landing(){
  return html`<div class="stack"><section class="hero island"><div class="eyebrow">A game about people</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Different lives. One shared destination. Negotiate, act and discover what changes when you work together.</p></section>
  ${backCard()}<div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · stronger characters get harder goals</label><label class="check"><input type="checkbox" name="christmas"> Christmas characters · Santa and Elf</label><label class="check"><input type="checkbox" name="fast"> Test mode · host can end a round early</label><button class="btn">Create room</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
- <p class="footer">Private test. Characters and rules may still change.</p></div>`;
+ <div data-games></div><p class="footer">Private test. Characters and rules may still change.</p></div>`;
 }
 function lobby(){
  const mine=state.players.find(p=>p.id===me()?.id),selected=me()?.character;
@@ -84,14 +133,14 @@ function lobby(){
  ${state.vault?.length?'<div class="stack"><h3>Continue a life</h3>'+state.vault.map(v=>'<div class="card flat stack"><div class="row"><div class="person-line">'+portrait(v.portrait,v.name)+'<div><strong>'+esc(v.name)+'</strong><br><small>Level '+v.level+' · '+fmt(v.wealth)+' wealth</small></div></div>'+button(me()?.variationId===v.id?'Selected':'Continue','continue',me()?.variationId===v.id?'':'secondary','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>'+button('Retire and restart','retire','ghost','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>').join('')+'</div>':''}<h3>Start a new life</h3><div class="character-grid">${named.map(card).join('')}</div>${guests.length?'<details class="extra-profiles" '+(state.players.length>6&&!state.christmas?'open':'')+'><summary>Extra-seat playtest guests</summary><div class="character-grid">'+guests.map(card).join('')+'</div></details>':''}
  ${selected?'<section class="card flat stack"><div class="row"><h3>'+esc(selected.name)+'</h3>'+pill(fmt(selected.startingCoin)+' base Coin')+'</div><p>'+esc(selected.background)+'</p><small>Development opportunity: '+esc(selected.development||'')+'</small></section>':''}
  ${label('Ambition',opt('ambition',[['Steady','Steady · easier personal goal'],['Balanced','Balanced'],['Ambitious','Ambitious · harder personal goal']],me()?.ambition||'Balanced'))}
- </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong>'+pill(p.profile?esc(p.profile):'Choosing')+'</div>').join('')}${isHost()&&state.players.length<12?button('Add a practice player','bot','ghost'):''}${isHost()&&state.players.length<3?'<small>You need at least 3. Practice players are run by the game, so you can try it alone.</small>':''}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
+ </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong>'+pill(p.profile?esc(p.profile):'Choosing')+'</div>').join('')}${isHost()?button(state.christmas?'Remove Santa and Elf':'Add Santa and Elf','christmas','ghost'):''}${isHost()&&state.players.length<12?button('Add a practice player','bot','ghost'):''}${isHost()&&state.players.length<3?'<small>You need at least 3. Practice players are run by the game, so you can try it alone.</small>':''}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
  ${button('Leave this device session','leave','ghost')}</div>${previewModal()}`;
 }
 function previewModal(){
  const r=state.roster?.find(x=>x.id===preview),a=details[preview];if(!r||!a)return '';
  const mine=me()?.fixtureId===r.id||state.players.find(p=>p.id===me()?.id)?.fixtureId===r.id,taken=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length>=(state.christmas?2:1);
  const row=(t,list)=>'<div class="line"><small>'+t+'</small><div class="row wrap" style="justify-content:flex-start;margin-top:6px">'+list.map(x=>pill(esc(x))).join('')+'</div></div>';
- return '<div class="modal-shade" data-act="closepreview"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(r.name)+'"><div class="public-hero">'+portrait(r.portrait,r.name,'public-portrait')+'<div><h2>'+esc(r.name)+'</h2><small>Starts with '+fmt(a.coin)+' Coin</small></div></div><p>'+esc(a.background)+'</p>'+row('Best at',a.strengths)+row('By nature',a.nature)+row('Cares most about',a.cares)+row('Works best by',a.styles)+'<div class="line"><small>Room to grow</small><p style="margin:6px 0 0">'+esc(a.development)+'</p></div><div class="preview-actions">'+button(mine?'Keep '+esc(r.name):taken?'Taken':'Choose '+esc(r.name),mine?'closepreview':'choose','','data-id="'+r.id+'" '+(taken&&!mine?'disabled':''))+button('Back','closepreview','ghost')+'</div></div>';
+ return '<div class="modal-shade" data-act="closepreview"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(r.name)+'"><div class="public-hero">'+portrait(r.portrait,r.name,'public-portrait')+'<div><h2>'+esc(r.name)+'</h2><small>Starts with '+fmt(a.coin)+' Coin</small></div></div><p>'+esc(a.background)+'</p>'+(a.charts?'<div class="chart-tabs">'+['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')+'</div>'+radar(a.charts[chart]):'')+row('Best at',a.strengths)+row('By nature',a.nature)+row('Cares most about',a.cares)+row('Works best by',a.styles)+'<div class="line"><small>Room to grow</small><p style="margin:6px 0 0">'+esc(a.development)+'</p></div><div class="preview-actions">'+button(mine?'Keep '+esc(r.name):taken?'Taken':'Choose '+esc(r.name),mine?'closepreview':'choose','','data-id="'+r.id+'" '+(taken&&!mine?'disabled':''))+button('Back','closepreview','ghost')+'</div></div>';
 }
 function worldBoard(){
  const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
@@ -155,7 +204,7 @@ function actions(){
  <section class="card"><h2>Submitted this round</h2>${p.actions.length?p.actions.map(a=>'<div class="line stack"><div class="row"><strong>'+esc(a.category)+' · '+a.ap+' AP</strong>'+button('Cancel','cancel','ghost','data-id="'+a.id+'"')+'</div><p>'+esc(a.text)+'</p>'+(a.fit==='suits'?pill('Suits you','good'):a.fit==='stretch'?pill('A stretch for you','gold'):'')+'<small>'+(a.ruling?.means?'If it works: '+esc(a.ruling.means):a.idea?'If it works: '+esc(a.idea.about):esc(a.intent)+' · '+esc(state.routes.find(r=>r.id===a.target)?.name||a.target||a.attribute||''))+(a.method?' · '+esc(a.method)+' approach':'')+(a.spend?' · '+a.spend+' Coin authorized':'')+(a.resourceUse?' · Up to '+fmt(a.resourceUse.quantity)+' '+esc(a.resourceUse.resource)+' authorized':'')+'</small></div>').join(''):'<p class="muted">No actions submitted.</p>'}</section></div>`;
 }
 function results(){
- const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Everyone keeps '+Math.round(r[0].teamMultiplier*100)+'% of their XP','good')}${button(voiceLabel(),'narrate','ghost')}</div></section><section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+(x.impact>1?' · +'+Math.round((x.impact-1)*100)+'% for helping':'')+(x.partners?.length?' · trusted by '+x.partners.map(esc).join(', '):'')+'</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
+ const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Everyone keeps '+Math.round(r[0].teamMultiplier*100)+'% of their XP','good')}${button(voiceLabel(),'narrate','ghost')}</div></section>${recordCard()}<section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+(x.impact>1?' · +'+Math.round((x.impact-1)*100)+'% for helping':'')+(x.partners?.length?' · trusted by '+x.partners.map(esc).join(', '):'')+'</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
 }
 function standingPanel(p){
  const s=p.standing;if(!s)return '';
@@ -166,11 +215,12 @@ function publicModal(){
 }
 function render(){
  needsRender=false;
+ const read=document.querySelector('.preview')?.scrollTop;if(read)void Promise.resolve().then(()=>{const box=document.querySelector('.preview');if(box)box.scrollTop=read});
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
- if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();return;}
+ if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();paintBlv();void drawGames();return;}
  if(state.phase==='finished'){el.innerHTML=results();return;}
  if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero join-screen"><div><div class="eyebrow">Join the game</div><h1>'+state.code+'</h1><p>Point your phone camera at the code, or go to '+esc(location.host)+' and type '+state.code+'.</p>'+state.players.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> <small>'+esc(p.profile||'Choosing a character')+'</small></div>').join('')+'</div>'+qrBox()+'</div>':lobby();void drawQr();return;}
  if(boardCode){el.innerHTML=worldBoard();return;}
@@ -204,6 +254,7 @@ el.addEventListener('click',async e=>{
  if(a==='closepublic'){selectedPublic=null;render();return}
  if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
  if(a==='back')return comeBack();
+ if(a==='blv')return signIn();
  if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
  if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
@@ -214,6 +265,7 @@ el.addEventListener('click',async e=>{
  if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
  if(a==='start')return mutate('start');
  if(a==='resolve')return mutate('resolve');
+ if(a==='christmas')return mutate('christmas',{on:!state.christmas});
  if(a==='bot')return mutate('bot');
  if(a==='ready')return mutate('ready',{ready:!me().ready});
  if(a==='plan')return mutate('plan',{route:k});
@@ -237,8 +289,9 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;followStory();needsRender=needsRender||newer;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
+ state=next;followStory();void claim();needsRender=needsRender||newer;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
  }catch(e){if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
-render();void poll();
+document.querySelector('#blv')?.addEventListener('click',()=>blv?notify('Signed in as '+blv.name+'. Your games are saved to your BLV ID.'):signIn());
+render();startBlv();void poll();

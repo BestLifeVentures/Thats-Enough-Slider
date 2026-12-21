@@ -148,3 +148,16 @@ test('one person can play a whole game with practice players, and each story is 
  assert.equal(stories,7);
  const none=coordinator();const g=await game(none.app);assert.equal((await req(none.app,g.path+'/board')).data.voice,null);
 });
+
+test('the host can bring in Santa and the Elf after the room is open; nobody else can',async()=>{
+ const {app}=coordinator();const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE})).data,path='/api/rooms/'+a.code,b=(await req(app,path+'/join',{name:'B'})).data;
+ assert.equal((await req(app,path+'/christmas',{on:true},b.token)).status,403);
+ const on=await req(app,path+'/christmas',{on:true},a.token);assert.equal(on.status,200);assert.ok(on.data.roster.some(x=>x.name==='Santa'));
+ assert.equal((await req(app,path+'/select',{fixtureId:'christmas-0',ambition:'Balanced'},b.token)).status,200);
+ assert.equal((await req(app,path+'/christmas',{on:false},a.token)).status,409);
+});
+test('a newer front restarts an idle room server, never one with a game running',async()=>{
+ const make=async play=>{const storage=new Storage();let stops=0;const app=new GameCoordinator({storage,waitUntil(){},abort(){stops++}},{...env,VERSION:{id:'old'}});if(play)await game(app);else await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE});
+  const ping=()=>app.fetch(new Request('https://x.test/api/health',{headers:{'x-game-version':'new'}}));await ping();assert.equal(stops,0);app.born=0;await ping();await app.tail;return stops};
+ assert.equal(await make(false),1);assert.equal(await make(true),0);
+});

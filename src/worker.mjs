@@ -1,5 +1,6 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
+import { identity } from './identity.mjs';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
@@ -42,7 +43,7 @@ function publicView(r){return {...view(r),sceneImage:sceneView(r)}}
 // serializes room, vault and settlement writes, including cross-room life ownership.
 // No provider network call is permitted to hold the lock.
 export class GameCoordinator{
- constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map()}
+ constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map();this.born=Date.now()}
  locked(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result}
  limit(req,bucket,max){
    const now=Date.now(),minute=Math.floor(now/60000),ip=req.headers.get('cf-connecting-ip')||'local';
@@ -172,6 +173,14 @@ export class GameCoordinator{
      await this.nextAlarm(await this.index())
    });
  }
+ // Phones check in every second or so, which can keep this object on the previous version long after a deploy. When a newer
+ // front asks and no game is being played, it lets itself be restarted. Rooms are in storage, so nothing is lost.
+ async refresh(req){
+   const want=req.headers.get('x-game-version'),mine=this.env.VERSION?.id;
+   if(!want||!mine||want===mine||Date.now()-this.born<60000||!this.ctx.abort)return;
+   if(Object.values(await this.index()).some(x=>x.phase==='connect'))return;
+   this.born=Date.now();this.locked(async()=>this.ctx.abort('new version'));
+ }
  async request(req){
    const url=new URL(req.url),path=url.pathname;
    if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),mode:'hosted-playtest'});
@@ -239,6 +248,7 @@ export class GameCoordinator{
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults))}
        case 'propose':answerBot(r,propose(r,p,b));break;
        case 'accept':accept(r,p,b.id);break;
@@ -252,7 +262,7 @@ export class GameCoordinator{
      await this.persist(r);return json(200,this.privateView(r,p,vaults))
    })
  }
- async fetch(req){try{return await this.request(req)}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
+ async fetch(req){try{const res=await this.request(req);await this.refresh(req);return res}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
 }
 export default {
  async fetch(req,env){
@@ -260,7 +270,12 @@ export default {
    if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
    // Answered here, not by the coordinator: a busy coordinator can keep running the previous version after a deploy.
    if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries(availableProfiles(true).map(c=>[c.id,lobbyDetails(c)])));
-   const id=env.GAME.idFromName('private-playtest-v1');
-   return env.GAME.get(id).fetch(req)
+   const room=()=>env.GAME.get(env.GAME.idFromName('private-playtest-v1'));
+   try{
+     const known=await identity(req,env,path,code=>room().fetch(new Request(new URL('/api/rooms/'+code+'/state',req.url),{headers:{authorization:req.headers.get('authorization')||''}})));
+     if(known)return json(known.status,known.data);
+   }catch(e){console.warn('BLV ID:',e.message);return json(502,{error:'BLV ID is unavailable. Try again.'})}
+   const fresh=new Request(req);if(env.VERSION?.id)fresh.headers.set('x-game-version',env.VERSION.id);
+   return room().fetch(fresh)
  }
 };
