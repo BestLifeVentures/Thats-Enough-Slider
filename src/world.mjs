@@ -26,8 +26,16 @@ const CONDITIONS=[
 // development rather than allowing one early work burst to trivialize safety.
 export const apFor=n=>n<=4?4:n<=8?3:2;
 export function requiredReadiness(room,capacity,base,discovered=false){
- const n=room.players.length,share=n>=9?.45:n>=5?.29:.25;
+ const n=room.players.length,share=(n>=9?.5:n>=5?.45:.38)+(room.rounds-4)*.02;
  return Math.max(base,Math.round(capacity*apFor(n)*room.rounds*share*(discovered?.85:1)));
+}
+// A finished way out can still be stretched, slowly, to carry up to two more people.
+export const seatCost=route=>Math.max(3,Math.ceil(route.required/(route.baseCapacity??route.capacity)));
+export const canAddPlace=route=>(route.placesAdded??0)<2;
+export function addPlaceWork(route,amount){
+ route.baseCapacity??=route.capacity;route.placeWork=(route.placeWork??0)+amount;
+ if(route.placeWork<seatCost(route)||!canAddPlace(route))return 0;
+ route.placeWork-=seatCost(route);route.placesAdded=(route.placesAdded??0)+1;route.capacity++;return 1;
 }
 const copy=o=>structuredClone(o);
 function shuffled(items,rng){const a=[...items];for(let i=a.length-1;i>0;i--){const j=rng(0,i+1);[a[i],a[j]]=[a[j],a[i]];}return a}
@@ -58,11 +66,11 @@ export function adaptNextCondition(room,completedRound){
  // never change. Otherwise use the original seeded forecast for the round.
  const busy=ongoing.filter(r=>planned(r)>r.capacity).sort((a,b)=>(planned(b)-b.capacity)-(planned(a)-a.capacity)||a.id.localeCompare(b.id))[0];
  if(busy){
-   room.world.conditions[completedRound]={routeId:busy.id,source:busy.source??busy.id,delta:5,text:busy.name+' has more planned passengers than places. Coordination is more difficult this round.'};
+   room.world.conditions[completedRound]={routeId:busy.id,source:busy.source??busy.id,delta:5,text:'More people plan on the '+busy.name+' than it can hold, and the arguing makes work there harder this round.'};
    return;
  }
  const improved=ongoing.filter(r=>gain(r)>=2).sort((a,b)=>gain(b)-gain(a)||a.id.localeCompare(b.id))[0];
- if(improved)room.world.conditions[completedRound]={routeId:improved.id,source:improved.source??improved.id,delta:-4,text:'Verified progress at '+improved.name+' has simplified the remaining preparations this round.'};
+ if(improved)room.world.conditions[completedRound]={routeId:improved.id,source:improved.source??improved.id,delta:-4,text:'The good work on the '+improved.name+' makes the next jobs there easier this round.'};
 }
 const knowledgeId=a=>'opportunity-'+a.id;
 export function knownOpportunities(room,p){

@@ -126,13 +126,13 @@ test('only consented public promises affect reliability; attempting but failing 
  assert.equal(c.reputation.reliability,50);
 });
 
-test('public impact reflects actual route readiness gained, not attempted or redundant work',()=>{
+test('public impact reflects work that changed something, including making room on a finished route',()=>{
  const r=game(),[a,b]=r.players;
  r.routes[0].progress=r.routes[0].required-1;
  action(r,a,'Help repair ferry');resolveRound(r,{roll:deterministic});
  assert.equal(a.reputation.impact,50);
  action(r,b,'Help repair ferry');resolveRound(r,{roll:deterministic});
- assert.equal(b.reputation.impact,null);
+ assert.ok(b.reputation.impact>0);
 });
 
 test('NPC-observed payments stay local; reputation effects depend on the encounter and are bounded',async()=>{
@@ -331,9 +331,19 @@ test('readiness scales with route capacity, duration and table action capacity',
  assert.ok(requiredReadiness(large,8,5,true)<requiredReadiness(large,8,5));
  for(const route of small.routes)assert.ok(route.required>=4);
 });
-test('work on a completed route cannot farm successful actions or consume coin',()=>{
+test('extra work on a finished route adds at most two places, then is refused before time is spent',()=>{
+ const r=game(),a=r.players[0],route=r.routes[0];route.progress=route.required;
+ const places=route.capacity;let refused=false;
+ for(let i=0;i<40&&r.phase==='connect';i++){try{action(r,a,'Help advance ferry')}catch(e){assert.match(e.message,/finished and as full/);refused=true;break}r.round=1;resolveRound(r,{roll:deterministic})}
+ assert.ok(refused);assert.equal(route.capacity,places+2);
+});
+test('time is returned when a finished route has no more room to make',()=>{
+ const r=game(),a=r.players[0],route=r.routes[0];action(r,a,'Help advance ferry');const normal=a.ap;
+ route.progress=route.required;route.placesAdded=2;resolveRound(r,{roll:deterministic});
+ assert.equal(a.ap,normal+1);resolveRound(r,{roll:deterministic});assert.equal(a.ap,normal);
+});
+test('work on a completed route does not consume coin',()=>{
  const r=game(),a=r.players[0],route=r.routes[0];route.progress=route.required;
  const before=a.coin;action(r,a,'Help advance ferry; spend 10 Coin');resolveRound(r,{roll:deterministic});
- assert.equal(a.events.find(e=>e.type==='action').result,'unavailable');
- assert.equal(a.coin,before);assert.equal(route.contributors[a.id],undefined);
+ assert.equal(a.coin,before);
 });

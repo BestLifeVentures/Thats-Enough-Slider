@@ -35,9 +35,12 @@ async function advance(room){
  if(resolving.has(room.code)||room.phase!=='connect')return;
  resolving.add(room.code);
  try{resolveRound(room);finishLives(room,vaults);startScene(room);
-   // Optional enhancement, not required to advance game. Never overwrite a newer round.
-   const marker=room.story.length;try{const story=await narrate(room);if(room.story.length===marker){room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
+   await tell(room);
  }finally{resolving.delete(room.code)}
+}
+// Optional enhancement, not required to advance game. Never overwrite a newer round.
+async function tell(room){
+   const marker=room.story.length;try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
 }
 function expire(room){if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{
@@ -57,7 +60,7 @@ const server=createServer(async(req,res)=>{
     if(b.expectedRound!==undefined&&b.expectedRound!==room.round)return respond(res,409,{error:'The round has changed. Review the new scene and try again.'});
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
-      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);break;
+      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);void tell(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
       case 'propose':propose(room,p,b);break;
       case 'accept':accept(room,p,b.id);break;
@@ -73,7 +76,7 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method!=='GET')return respond(res,404,{error:'Not found.'});
   const files={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
-  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:null);if(!file){res.writeHead(404);return res.end('Not found')}
+  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:{'/art/logo.webp':['art/logo.webp','image/webp'],'/art/scribble.jpg':['art/scribble.jpg','image/jpeg'],'/art/icon-512.png':['art/icon-512.png','image/png'],'/fonts/Fredoka-500-latin.woff2':['fonts/Fredoka-500-latin.woff2','font/woff2']}[path]);if(!file){res.writeHead(404);return res.end('Not found')}
   res.writeHead(200,{'Content-Type':file[1]+(file[1].startsWith('image/')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
  }catch(e){respond(res,400,{error:e.message||'Request failed.'})}
 });

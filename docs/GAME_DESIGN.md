@@ -110,3 +110,12 @@ Round image optional; generate asynchronously from resolved public world state/p
 - Prototype fun first: social conversation share, comprehension, replay desire, distinct character paths, causality.
 - Test high-concurrency proposal and AP races on actual cloud DB, engine exploits, fairness at mixed levels, NPC behavior, context cost, round pacing and accessibility for younger/older family members.
 - Actual real-time subscription, user account authorization, external provider adapters, secure server-side secrets, moderation for mixed ages, production deployment (not built/configured).
+
+## Changes 2026-12-21 (Miles: "way too easy", "improve the design to match the logo")
+
+- **Harder.** Each way out needs more work (`requiredReadiness` in `world.mjs`): 38% / 45% / 50% of the seat-adjusted time for 3-4 / 5-8 / 9-12 players, plus 4% per extra two rounds. Simulated with 250 games per table: a table that pulls together still gets everyone out; one where half only work on themselves saves about half; all-selfish saves nobody. This replaces the 25% / 29% / 45% figures above.
+- **No wasted turns.** Work on a finished way out makes room for more people (at most two extra places). After that the game refuses the action before any time is spent; time lost to others finishing first comes back next round. This replaces "no further readiness work on completed routes". Coin is never taken there.
+- **Selfish vs. helpful is unchanged, on purpose.** In the same simulations, players who mostly help and also look after themselves score best; pure takers score lowest; a table of takers fails.
+- **Narrator** gets character names, who helped, places, and its last two passages. Never raw player text, deals or secrets. `AI_NARRATOR_MODEL` picks its model; sorting actions stays on `AI_MODEL`.
+- **Look:** white scribbles, glossy black shapes, one crescent of color each (`public/styles.css`).
+- **Still not possible:** a player cannot invent a brand-new way out. Four are fixed, three of six hidden ones can be discovered.

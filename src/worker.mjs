@@ -111,13 +111,17 @@ export class GameCoordinator{
  }
  async resolved(r,vaults){
    resolveRound(r);finishLives(r,vaults);
+   return this.tell(r,vaults);
+ }
+ // The story is written in the background and never holds up the round; the plain story shows until it lands.
+ async tell(r,vaults){
    const snapshot=this.reserve(r);await this.sceneFor(r,vaults);
    if(snapshot){
      const marker=snapshot.story.length;
      const task=narrate(snapshot,this.env).then(story=>this.locked(async()=>{
        let current;try{current=await this.loadRoom(snapshot.code)}catch{return}
        if(current.story.length!==marker||current.phase!==snapshot.phase||current.round!==snapshot.round)return;
-       current.story[marker-1]=story;await this.persist(current);
+       if(story!==current.story[marker-1])(current.narrations??=[]).push(story);current.story[marker-1]=story;await this.persist(current);
      })).catch(e=>console.warn('Hosted narration fallback:',e.message));
      this.ctx.waitUntil?.(task);
    }
@@ -202,7 +206,7 @@ export class GameCoordinator{
      roundCheck(r,b);
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.sceneFor(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
        case 'propose':propose(r,p,b);break;
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;

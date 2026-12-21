@@ -34,6 +34,7 @@ AI_MAX_CALLS = "160"
 # logs the spend and tells the owner at every $5 a month (a notice, never a stop). No provider key ever lives here.
 AI_PROVIDER = "anthropic"
 AI_MODEL = "claude-haiku-5-5"
+AI_NARRATOR_MODEL = "claude-opus-5-6"
 AI_BASE_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-ai"
 IMAGE_ENABLED = "1"
 AI_IMAGE_MODEL = "gpt-image-2"
