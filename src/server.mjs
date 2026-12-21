@@ -1,18 +1,32 @@
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled } from './ai.mjs';
+import { imageEnabled } from './image.mjs';
+import { reserveScene,sameScene,renderScene,decodePng,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const stateFile=process.env.STATE_FILE||resolve(root,'data/rooms.json');
 const rooms=new Map();const resolving=new Set();let vaults={};
 try{const stored=JSON.parse(readFileSync(stateFile,'utf8'));vaults=stored.vaults||{};for(const r of (Array.isArray(stored)?stored:stored.rooms))rooms.set(r.code,r)}catch(e){if(e.code!=='ENOENT')console.warn('Could not read stored rooms:',e.message)}
 function save(){mkdirSync(dirname(stateFile),{recursive:true});writeFileSync(stateFile+'.tmp',JSON.stringify({rooms:[...rooms.values()],vaults}));renameSync(stateFile+'.tmp',stateFile)}
-function privateView(room,p){return {...view(room,p),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled()}}
+function privateView(room,p){return {...view(room,p),sceneImage:sceneView(room),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled()}}
 function respond(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
+const sceneFile=code=>resolve(dirname(stateFile),'scenes',code+'.png');
+function startScene(room){
+ const prior=room.sceneImage,job=reserveScene(room);save();
+ if(prior?.id!==room.sceneImage?.id)try{unlinkSync(sceneFile(room.code))}catch(e){if(e.code!=='ENOENT')console.warn('Scene cleanup fallback:',e.message)}
+ if(!job)return;
+ // Never wait for media; discard stale responses after round/phase changes.
+ void renderScene(job).then(b64=>{
+   if(!sameScene(room,job))return;
+   const file=sceneFile(room.code);mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',decodePng(b64));renameSync(file+'.tmp',file);
+   room.sceneImage.status='ready';save();
+ }).catch(e=>{console.warn('Scene illustration fallback:',e.message);if(sameScene(room,job)){room.sceneImage.status='unavailable';save()}})
+}
 function getRoom(code){const r=rooms.get(String(code).toUpperCase());if(!r)fail('Room not found. Check the room code.');return r}
 function auth(req,room){const token=(req.headers.authorization||'').replace(/^Bearer /,'');const p=room.players.find(x=>x.token===token);if(!p)fail('Your player session is invalid.');return p}
 function host(room,p){if(room.hostId!==p.id)fail('Only the host can do that.')}
@@ -20,7 +34,7 @@ async function body(req){let str='';for await(const chunk of req){str+=chunk.toS
 async function advance(room){
  if(resolving.has(room.code)||room.phase!=='connect')return;
  resolving.add(room.code);
- try{resolveRound(room);finishLives(room,vaults);save();
+ try{resolveRound(room);finishLives(room,vaults);startScene(room);
    // Optional enhancement, not required to advance game. Never overwrite a newer round.
    const marker=room.story.length;try{const story=await narrate(room);if(room.story.length===marker){room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
  }finally{resolving.delete(room.code)}
@@ -29,11 +43,12 @@ function expire(room){if(room.phase==='connect'&&Date.now()>=room.deadline)void 
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
-  if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),mode:'prototype'});
+  if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),images:imageEnabled(),mode:'prototype'});
   if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
   if(match){const room=getRoom(match[1]);const op=match[2]||'state';expire(room);
-    if(req.method==='GET'&&op==='board')return respond(res,200,{...view(room),ai:aiEnabled()});
+    if(req.method==='GET'&&op==='board')return respond(res,200,{...view(room),sceneImage:sceneView(room),ai:aiEnabled()});
+    if(req.method==='GET'&&op==='scene'){const info=sceneView(room),file=sceneFile(room.code);if(info?.status!=='ready'||String(info.round)!==url.searchParams.get('round')||!existsSync(file))return respond(res,404,{error:'Scene illustration unavailable.'});res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});return res.end(readFileSync(file));}
     if(req.method==='POST'&&op==='join'){const b=await body(req);const p=addPlayer(room,b.name);const account=accountFor(vaults,b.vaultToken);attach(p,account);save();return respond(res,201,{code:room.code,token:p.token,vaultToken:account.token,state:privateView(room,p)})}
     const p=auth(req,room);
     if(req.method==='GET'&&op==='state')return respond(res,200,privateView(room,p));
@@ -41,7 +56,7 @@ const server=createServer(async(req,res)=>{
     const b=await body(req);
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
-      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);break;
+      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
       case 'propose':propose(room,p,b);break;
       case 'accept':accept(room,p,b.id);break;

@@ -2,6 +2,8 @@ import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall } from './ai.mjs';
+import { imageEnabled } from './image.mjs';
+import { reserveScene,sameScene,renderScene,sceneChunks,decodePng,keysFor,sceneView } from './scene.mjs';
 
 const DAY=86_400_000, INDEX='room-index';
 const roomKey=code=>'room:'+code, vaultKey=id=>'vault:'+id, tokenKey=t=>'token:'+t;
@@ -31,7 +33,7 @@ async function readBody(req){
  if(!text)return {};
  try{const o=JSON.parse(text);if(!o||Array.isArray(o)||typeof o!=='object')reject(400,'Invalid request.');return o}catch(e){if(e instanceof HttpError)throw e;reject(400,'Invalid JSON.')}
 }
-function publicView(r){return view(r)}
+function publicView(r){return {...view(r),sceneImage:sceneView(r)}}
 // One small durable coordinator is intentional for the invite-only pilot: it
 // serializes room, vault and settlement writes, including cross-room life ownership.
 // No provider network call is permitted to hold the lock.
@@ -73,16 +75,43 @@ export class GameCoordinator{
  }
  async cleanup(){
    const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
-   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{await txn.delete(expired.map(roomKey));await txn.put(INDEX,index)})}
+   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{for(const c of expired){await txn.delete([roomKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
    await this.nextAlarm(index);return index;
  }
- privateView(r,p,vaults){return {...view(r,p),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
+ async sceneFor(r,vaults){
+   const prior=r.sceneImage,oldChunks=prior?.chunks??0;
+   const job=reserveScene(r,this.env);
+   await this.persist(r,vaults);
+   if(oldChunks>0&&r.sceneImage?.id!==prior.id)try{await this.storage.delete(keysFor(r.code,oldChunks))}catch(e){console.warn('Old scene cleanup failed:',e.message)}
+   if(!job)return;
+   // Background paid call: the durable reservation is saved before invocation.
+   // The round, timer, and negotiations are never blocked by image generation.
+   const task=renderScene(job,this.env).then(b64=>this.locked(async()=>{
+     let current;try{current=await this.loadRoom(r.code)}catch{return}
+     if(!sameScene(current,job))return;
+     const chunks=sceneChunks(r.code,b64);
+     current.sceneImage.status='ready';current.sceneImage.chunks=Object.keys(chunks).length;
+     await this.storage.put({...chunks,[roomKey(r.code)]:current});
+   })).catch(e=>{console.warn('Scene illustration fallback:',e.message);return this.locked(async()=>{
+     let current;try{current=await this.loadRoom(r.code)}catch{return}
+     if(sameScene(current,job)){current.sceneImage.status='unavailable';await this.storage.put(roomKey(r.code),current)}
+   })});
+   this.ctx.waitUntil?.(task);
+ }
+ async sceneResponse(r,round){
+   const info=sceneView(r);
+   if(info?.status!=='ready'||String(info.round)!==round)reject(404,'Scene illustration unavailable.');
+   const keys=keysFor(r.code,r.sceneImage.chunks),rows=await this.storage.get(keys);
+   const values=keys.map(k=>rows.get(k));if(!keys.length||values.some(x=>typeof x!=='string'))reject(404,'Scene illustration unavailable.');
+   return new Response(decodePng(values.join('')),{headers:{'content-type':'image/png','cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
+ }
  async resolved(r,vaults){
    resolveRound(r);finishLives(r,vaults);
-   const snapshot=this.reserve(r);await this.persist(r,vaults);
+   const snapshot=this.reserve(r);await this.sceneFor(r,vaults);
    if(snapshot){
      const marker=snapshot.story.length;
      const task=narrate(snapshot,this.env).then(story=>this.locked(async()=>{
@@ -111,7 +140,7 @@ export class GameCoordinator{
  }
  async request(req){
    const url=new URL(req.url),path=url.pathname;
-   if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),mode:'hosted-playtest'});
+   if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),mode:'hosted-playtest'});
    if(!requiredCode(this.env))reject(503,'Private playtest is not configured.');
    if(req.method==='POST'&&path==='/api/rooms'){
      this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
@@ -130,6 +159,7 @@ export class GameCoordinator{
    if(!match)reject(404,'Not found.');
    const code=match[1].toUpperCase(),op=match[2]||'state';
    if(req.method==='GET'&&op==='board')this.limit(req,'board',240);
+   if(req.method==='GET'&&op==='scene')this.limit(req,'scene',240);
    if(req.method==='POST'&&op==='join')this.limit(req,'join',40);
    const b=req.method==='POST'?await readBody(req):{};
    // Provider interpretation is performed against a snapshot outside the mutation lock.
@@ -155,6 +185,7 @@ export class GameCoordinator{
    }
    return this.locked(async()=>{
      const r=await this.loadRoom(code);
+     if(req.method==='GET'&&op==='scene')return this.sceneResponse(r,url.searchParams.get('round'));
      if(req.method==='GET'&&op==='board'){
        if(r.phase==='connect'&&Date.now()>=r.deadline)await this.expire(r,await this.loadVaults(r));
        return json(200,{...publicView(r),ai:aiEnabled(this.env)})
@@ -171,7 +202,7 @@ export class GameCoordinator{
      roundCheck(r,b);
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.sceneFor(r,vaults);return json(200,this.privateView(r,p,vaults));
        case 'propose':propose(r,p,b);break;
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;

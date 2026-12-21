@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 test('three browser-independent client sessions complete a full game through HTTP API',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'world-test-'));const port=32197;
- const child=spawn(process.execPath,['src/server.mjs'],{env:{...process.env,PORT:String(port),STATE_FILE:join(dir,'rooms.json'),AI_BASE_URL:'',AI_API_KEY:'',AI_MODEL:''},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['src/server.mjs'],{env:{...process.env,PORT:String(port),STATE_FILE:join(dir,'rooms.json'),AI_BASE_URL:'',AI_API_KEY:'',AI_MODEL:'',IMAGE_ENABLED:'0'},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  const base='http://127.0.0.1:'+port;
  async function req(path,method='GET',data,token){const res=await fetch(base+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});return {status:res.status,data:await res.json()}}

@@ -21,3 +21,6 @@
 .backstory p{font-size:14px;line-height:1.6;margin-top:12px;color:#d2dddd}
 .extra-profiles .character-grid{margin-top:10px}
 @media(max-width:650px){.character-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.character-hero{grid-template-columns:minmax(100px,142px) 1fr;gap:12px}.selector-caption{padding:8px}.character-hero .title-group h1{font-size:34px}}
+.round-scene{margin:0;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--panel)}
+.round-scene img{display:block;width:100%;max-height:420px;object-fit:cover;object-position:center}
+.round-scene figcaption{padding:8px 14px;color:var(--muted);font-size:12px}

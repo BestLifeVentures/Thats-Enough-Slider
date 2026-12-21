@@ -11,7 +11,7 @@ npm start
 
 Open http://localhost:3000. Host a room, share its code, and have 3–12 players join on their devices. On a LAN, use the host computer's local network address if permitted by the network/firewall. For development testing, use separate browser profiles/private windows or separate devices; the temporary character vault belongs to the browser. Enable **Development mode** to resolve rounds early. A shared screen is optional (open it from the lobby). Each player still has their own private view.
 
-There are no package dependencies. The server uses a local JSON store in `data/` (ignored by Git). This is a single-instance, trust-limited prototype, not a production deployment. Do not expose it directly to the public internet. No production Supabase or Cloudflare resources were created. A separate gated Cloudflare private-pilot Worker is included; see the deployment guide.
+There are no package dependencies. The server uses a local JSON store in `data/` (ignored by Git). This is a single-instance, trust-limited prototype, not a production deployment. Do not expose it directly to the public internet. No production Supabase resources were created in this workspace. The owner reported hosting and provider configuration completed separately; actual deployed URL/build and live API status have not yet been verified. A gated Cloudflare private-pilot Worker is included; see the deployment guide.
 
 ## What works
 
@@ -24,7 +24,7 @@ There are no package dependencies. The server uses a local JSON store in `data/`
 - Session-specific finite opportunities, private tradable discoveries, optional player-led route activation, action/resource reservations, finite NPC stock, and actual resource-assisted progress. World conditions respond to verified readiness gains and capacity pressure.
 - Execution approaches (practical, relational, analytical, organizing, inventive, prepared) change relevant attribute weighting without new player-facing stat categories.
 - Browser-scoped persistent test character vault, up to two lives per identity, explicit retirement, bounded progression, relationship history.
-- Optional AI classifier and public narration adapter. No provider credentials are included or required for the local mode.
+- Optional Claude Messages or compatible AI classifier and public narration, plus optional asynchronous per-round GPT image illustrations based only on verified public world facts. No provider credentials are included or required for local mode.
 
 ## Private hosted playtest (Cloudflare)
 
@@ -32,9 +32,9 @@ The Worker and Durable Object configuration are included. The private pilot uses
 
 ## Optional AI (not configured or benchmarked)
 
-Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes, server-owned alternate opportunities and action categories; it is not yet unrestricted generative world simulation. Use named targets in the local mode. Examples: "Investigate the Harbor ferry"; once a private opportunity arrives, "Organize the Service launch as a safety route" (if that opportunity exists in this session); "Help advance the Harbor ferry by talking to the crew; use 1 equipment". Coin amounts must be explicit, e.g. "offer 25 Coin".
+Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. For Claude, set AI_PROVIDER=anthropic, AI_API_KEY and AI_MODEL; the adapter defaults to Anthropic’s Messages API. Alternatively set the base URL, model and API key for a Chat Completions-compatible endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes, server-owned alternate opportunities and action categories; it is not yet unrestricted generative world simulation. Use named targets in the local mode. Examples: "Investigate the Harbor ferry"; once a private opportunity arrives, "Organize the Service launch as a safety route" (if that opportunity exists in this session); "Help advance the Harbor ferry by talking to the crew; use 1 equipment". Coin amounts must be explicit, e.g. "offer 25 Coin".
 
-Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare account deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The named eight-character roster, lifestyle portraits and initial story/attribute baselines are now playable; extra-seat guests, balancing, UX and financial formulas remain pilot content. Skins tied to developed characteristics are planned, not implemented.
+Optional scene art uses the owner-configured OpenAI-compatible image adapter: set IMAGE_ENABLED=1, OPENAI_API_KEY and AI_IMAGE_MODEL on the server, IMAGE_QUALITY=low by default, IMAGE_MAX_CALLS=6 (maximum 8). Only one attempt per active round, never a retry from a client; unavailable or late art does not stop play. Images use public facts and are not authority for game decisions. No actual paid API call or cost verified in development. ElevenLabs narration, provider-specific transcription, and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The named eight-character roster, lifestyle portraits and initial story/attribute baselines are now playable; extra-seat guests, balancing, UX and financial formulas remain pilot content. Skins tied to developed characteristics are planned, not implemented.
 
 ## Project map
 
@@ -44,7 +44,8 @@ Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific t
 - `src/approach.mjs` — bounded execution method and attribute weighting
 - `src/reputation.mjs` — public perception, observer-scoped evidence and provisional NPC response
 - `src/vault.mjs` — local persistence and character variation history
-- `src/ai.mjs` — optional provider adapter with explicit AI boundaries
+- `src/ai.mjs` — optional Claude or compatible provider adapter with explicit AI boundaries
+- `src/image.mjs`, `src/scene.mjs` — server-only provider and bounded asynchronous scene illustration
 - `src/server.mjs` — single-process HTTP API, authentication tokens, timers
 - `src/worker.mjs` and `wrangler.toml` — gated private-pilot Cloudflare runtime and configuration
 - `public/` — responsive playtest interface

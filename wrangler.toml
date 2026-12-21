@@ -3,6 +3,8 @@ name = "world-001-playtest"
 main = "src/worker.mjs"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
+# Preserve provider settings configured by the owner in the dashboard.
+keep_vars = true
 
 [assets]
 directory = "./public"
@@ -21,4 +23,6 @@ new_sqlite_classes = ["GameCoordinator"]
 MAX_PLAYTEST_ROOMS = "20"
 AI_MAX_CALLS = "160"
 # PLAYTEST_ACCESS_CODE and optional AI_API_KEY must be added as Worker secrets.
-# AI_BASE_URL and AI_MODEL must be configured only after choosing/testing a provider.
+# AI_PROVIDER=anthropic and AI_MODEL can be set in the dashboard.
+# OPENAI_API_KEY (secret), IMAGE_ENABLED=1, AI_IMAGE_MODEL, IMAGE_QUALITY=low enable world art.
+# IMAGE_MAX_CALLS is optional (default 6, hard maximum 8 per game).

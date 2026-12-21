@@ -1,5 +1,11 @@
 # Copy to .dev.vars for LOCAL wrangler dev only. Never commit real secrets.
 PLAYTEST_ACCESS_CODE=replace-with-private-code
+# AI_PROVIDER=anthropic
 # AI_BASE_URL=
 # AI_MODEL=
 # AI_API_KEY=
+# IMAGE_ENABLED=1
+# OPENAI_API_KEY=
+# AI_IMAGE_MODEL=
+# IMAGE_QUALITY=low
+# IMAGE_MAX_CALLS=6

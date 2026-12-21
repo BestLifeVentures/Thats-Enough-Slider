@@ -33,3 +33,13 @@ test('private template uses real charts and images; public dialog omits private 
  const modal=vm.runInContext('selectedPublic=publicPlayer;publicModal()',ctx);
  assert.match(modal,/art\/characters\/santa.webp/);assert.match(modal,/Reputation/);assert.doesNotMatch(modal,/520|gift-drive|Communication|Connection|Development opportunity/);
 });
+
+test('round illustration appears on public world only when current image is ready',()=>{
+ const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const {update}=harness(),state={...view(r,r.players[0]),vault:[]};
+ assert.doesNotMatch(update({...state,sceneImage:{status:'pending',round:1}}),/class="round-scene"/);
+ const current={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
+ assert.match(update({...state,sceneImage:current}),/class="round-scene"/);
+ assert.doesNotMatch(update({...state,sceneImage:current},'character'),/class="round-scene"/);
+});

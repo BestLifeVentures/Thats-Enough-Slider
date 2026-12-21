@@ -79,3 +79,46 @@ test('hosted access code never appears in public state and malformed input is re
  assert.ok(!JSON.stringify(state).includes(env.PLAYTEST_ACCESS_CODE));
  assert.equal((await req(app,path+'/act',{text:'x'.repeat(1001)},a.token)).status,400);
 });
+
+const tinyPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOrgAAAAASUVORK5CYII=';
+test('image generation is asynchronous, bounded, public-only and stale responses are discarded',async()=>{
+ const storage=new Storage(),jobs=[],calls=[],realFetch=globalThis.fetch;
+ const vars={...env,IMAGE_ENABLED:'1',OPENAI_API_KEY:'fake-test-key',AI_IMAGE_MODEL:'mock',IMAGE_MAX_CALLS:'2'};
+ const app=new GameCoordinator({storage,waitUntil(p){jobs.push(p)}},vars);
+ globalThis.fetch=(url,init)=>new Promise(resolve=>calls.push({url,body:JSON.parse(init.body),resolve}));
+ const ok=call=>call.resolve(new Response(JSON.stringify({data:[{b64_json:tinyPng}]}),{status:200}));
+ try{
+   const {a,b,c,path,start}=await game(app);
+   assert.equal(start.sceneImage.status,'pending');assert.equal(calls.length,1);
+   assert.equal(calls[0].url,'https://api.openai.com/v1/images/generations');
+   assert.match(calls[0].body.prompt,/public harbor/);assert.doesNotMatch(calls[0].body.prompt,/fake-test-key|Freedom|generational wealth|Private|Player B/);
+   assert.equal((await req(app,path+'/board')).data.sceneImage.status,'pending');
+   assert.equal((await app.fetch(new Request('https://pilot.example'+path+'/scene?round=1'))).status,404);
+   // A slow image must not prevent playing or moving to the next scene.
+   assert.equal((await req(app,path+'/act',{text:'Help advance the Harbor ferry',expectedRound:1},a.token)).status,200);
+   const second=await req(app,path+'/resolve',{expectedRound:1},a.token);assert.equal(second.status,200);assert.equal(second.data.round,2);assert.equal(calls.length,2);
+   assert.match(calls[1].body.prompt,/"round":2/);
+   ok(calls[0]);await jobs[0];assert.equal((await req(app,path+'/board')).data.sceneImage.status,'pending');
+   ok(calls[1]);await Promise.all(jobs);
+   const board=(await req(app,path+'/board')).data;
+   assert.equal(board.sceneImage.status,'ready');assert.equal(board.sceneImage.round,2);assert.ok(!JSON.stringify(board).includes(tinyPng));
+   const png=await app.fetch(new Request('https://pilot.example'+board.sceneImage.url));
+   assert.equal(png.status,200);assert.equal(png.headers.get('content-type'),'image/png');
+   assert.equal(Buffer.from(await png.arrayBuffer()).toString('base64'),tinyPng);
+   assert.equal((await req(app,path+'/resolve',{expectedRound:2},a.token)).status,200);
+   assert.equal(calls.length,2);assert.equal((await req(app,path+'/board')).data.sceneImage,null);
+   assert.equal((await app.fetch(new Request('https://pilot.example'+board.sceneImage.url))).status,404);
+   assert.equal((await storage.get('room:'+a.code)).imageCalls,2);assert.equal(await storage.get('scene:'+a.code+':0'),undefined);
+ }finally{globalThis.fetch=realFetch}
+});
+test('failed image provider never prevents multiplayer turn resolution',async()=>{
+ const storage=new Storage(),jobs=[],realFetch=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('{}',{status:503});
+ const app=new GameCoordinator({storage,waitUntil(p){jobs.push(p)}},{...env,IMAGE_ENABLED:'1',OPENAI_API_KEY:'fake-test-key',AI_IMAGE_MODEL:'mock',IMAGE_MAX_CALLS:'1'});
+ try{
+   const {a,path,start}=await game(app);assert.equal(start.sceneImage.status,'pending');
+   await Promise.all(jobs);assert.equal((await req(app,path+'/board')).data.sceneImage.status,'unavailable');
+   assert.equal((await req(app,path+'/resolve',{expectedRound:1},a.token)).status,200);
+   assert.equal((await req(app,path+'/board')).data.round,2);
+ }finally{globalThis.fetch=realFetch}
+});
