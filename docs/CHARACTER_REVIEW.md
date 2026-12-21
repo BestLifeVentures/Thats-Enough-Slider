@@ -1,10 +1,10 @@
 # Character collection — approval checkpoint
 
-**No final names, character artwork, biographies or individual skill assignments have been approved.** Prototype fixture labels A–F and guest fixtures exist exclusively to exercise mechanics. They are not characters to market or ship. The world title is The Last Departure; overarching brand/name remains open.
+**No final names, character artwork, biographies or individual skill assignments have been approved.** Prototype fixture labels A–F and guest fixtures exist exclusively to exercise mechanics. They are not characters to market or ship. The world title is The Last Departure; Jive-based names are being explored pending clearance. Miles selected **Santa concept A**, cinematic dimensional stylized realism, as the character-art direction. That selection does not approve a final Santa backstory, profile, or production asset.
 
 ## Review order
 
-1. Product name and visual identity (realistic, cinematic and inviting; not cartoon fantasy, grim horror, or conventional role-playing game). No copied proprietary art.
+1. Product name and overall visual identity (name pending clearance; character-art direction approved as concept A: premium cinematic realism with stylized animated character appeal, natural proportions and tactile detail; age-neutral and inviting, not cartoon fantasy, grim horror, anime, or conventional role-playing game). No copied proprietary art.
 2. Agree the character creation template; six sharply different starting circumstances that are plausible and relatable across ages.
 3. Review each character's working name, look, age/identity, upbringing and current reason for being abroad. Avoid reducing people to stereotypes; backgrounds shape starting profiles, not inevitable behaviors.
 4. Approve score charts, motivations, work styles, broad advantages and private negotiation factors; starting Coin/resources balanced for opportunity, not identical budget or stats.
