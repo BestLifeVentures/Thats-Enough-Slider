@@ -207,9 +207,10 @@ el.addEventListener('click',async e=>{
  if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
  if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
- if(a==='profile'){preview=k;render();return}
+ if(a==='profile'&&state.roster?.find(x=>x.id===k)?.about){preview=k;render();return} // no details from the server: a tap picks, as before
+
  if(a==='closepreview'){preview=null;render();return}
- if(a==='choose'){preview=null;if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
+ if(a==='choose'||a==='profile'){preview=null;if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
  if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
  if(a==='start')return mutate('start');
  if(a==='resolve')return mutate('resolve');
