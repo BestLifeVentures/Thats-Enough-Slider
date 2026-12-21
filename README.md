@@ -20,19 +20,23 @@ There are no package dependencies. The server uses a local JSON store in `data/`
 - Public world board and private character panel; three private attribute radar charts, expandable public Reputation (Wealth, Impact, Reliability), private discoveries, objective tracking and round updates.
 - Contextual NPC reactions to observed reputation; verified public contributions and mutually consented public agreement outcomes update perception without revealing private traits or financial balances. Public reputation persists per character life.
 - Coin offers, resource and information transfers, accepted effort commitments, conditional payment, editable pending proposals, first valid acceptance wins; server validates balances and AP.
-- Rules-based local action interpreter, limited route actions, deterministic validation and RNG, four safety routes, NPC preferences, final safety/score/XP/wealth.
+- Rules-based local action interpreter, deterministic validation/RNG, four baseline safety routes plus up to three discoverable alternate routes, NPC preferences, world conditions, final safety/score/XP/wealth.
+- Session-specific finite opportunities, private tradable discoveries, optional player-led route activation, action/resource reservations, finite NPC stock, and actual resource-assisted progress. World conditions respond to verified readiness gains and capacity pressure.
+- Execution approaches (practical, relational, analytical, organizing, inventive, prepared) change relevant attribute weighting without new player-facing stat categories.
 - Browser-scoped persistent test character vault, up to two lives per identity, explicit retirement, bounded progression, relationship history.
 - Optional AI classifier and public narration adapter. No provider credentials are included or required for the local mode.
 
 ## Optional AI (not configured or benchmarked)
 
-Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes and action categories; it is not yet unrestricted generative world simulation.
+Copy relevant variables from `.env.example` into a **server-side** environment. For Node 22+ use `node --env-file=.env src/server.mjs` or your deployment secret manager. Set the base URL, model, and API key for a compatible Chat Completions endpoint. The adapter expects JSON responses; incompatible responses fail safely. It classifies action submissions and drafts deals, can propose limited contacts, and narrates resolved public events. The engine remains authoritative. The local prototype without an AI provider is deliberately **limited** to known routes, server-owned alternate opportunities and action categories; it is not yet unrestricted generative world simulation. Use named targets in the local mode. Examples: "Investigate the Harbor ferry"; once a private opportunity arrives, "Organize the Service launch as a safety route" (if that opportunity exists in this session); "Help advance the Harbor ferry by talking to the crew; use 1 equipment". Coin amounts must be explicit, e.g. "offer 25 Coin".
 
 Gemini image generation (Nano Banana), ElevenLabs narration, provider-specific transcription, Cloudflare deployment and Supabase authentication/storage/realtime are deferred. Do not commit credentials. The test fixture roster, scenario balancing, prototype UX, and financial formulas are not permanent content.
 
 ## Project map
 
 - `src/engine.mjs` — rules, validation, event ledger, scoring, world state, views
+- `src/world.mjs` — session-specific finite assets, discoverable alternatives, conditions, stock and validated route activation
+- `src/approach.mjs` — bounded execution method and attribute weighting
 - `src/reputation.mjs` — public perception, observer-scoped evidence and provisional NPC response
 - `src/vault.mjs` — local persistence and character variation history
 - `src/ai.mjs` — optional provider adapter with explicit AI boundaries

@@ -152,3 +152,128 @@ test('NPC-observed payments stay local; reputation effects depend on the encount
  a.reputation={wealth:100,impact:100,reliability:100};
  assert.ok(reputationModifier(a,captain,'contact')<=8);
 });
+
+test('alternate opportunities are grounded in one finite world asset, privately discoverable and transferable',async()=>{
+ const {knownOpportunities}=await import('../src/world.mjs');
+ const r=game(),[a,b,c]=r.players;
+ const asset=r.world.candidates[0],source=r.routes.find(x=>x.id===asset.source);
+ const key='opportunity-'+asset.id;
+ const activate={category:'Create',intent:'activate',target:key,scope:1,spend:0};
+ assert.ok(!JSON.stringify(view(r)).includes(asset.name));
+ assert.throws(()=>queueAction(r,b,'Organize the '+asset.name,activate),/discovered/);
+ assert.throws(()=>setPlan(r,b,asset.id),/Unknown/);
+ action(r,a,'Investigate the '+source.name);resolveRound(r,{roll:deterministic});
+ // A source can have more than one alternate; first investigation finds the first candidate.
+ assert.ok(a.knowledge.some(k=>k.id===key));
+ assert.ok(!JSON.stringify(view(r,b)).includes(key));
+ assert.ok(!JSON.stringify(view(r)).includes(asset.name));
+ const deal=propose(r,a,{to:b.id,information:key});
+ assert.ok(!JSON.stringify(view(r,b)).includes(asset.name));
+ accept(r,b,deal.id);assert.equal(knownOpportunities(r,b)[0].id,key);
+ assert.equal(view(r,b).me.knowledge.find(k=>k.id===key).informed,2);
+ assert.throws(()=>queueAction(r,b,'Organize a route',activate),/discovered/);
+ action(r,a,'Organize the '+asset.name+' as a safety route');
+ action(r,b,'Organize the '+asset.name+' as a safety route');
+ resolveRound(r,{roll:deterministic});
+ const opened=r.routes.filter(x=>x.id===asset.id);
+ assert.equal(opened.length,1);assert.equal(opened[0].capacity,asset.capacity);
+ assert.equal(opened[0].required,asset.required);assert.equal(opened[0].progress,0);
+ assert.equal(r.ledger.filter(e=>e.type==='route-opened'&&e.route===asset.id).length,1);
+ assert.equal([...a.events,...b.events].filter(e=>e.target===key&&e.result==='unavailable').length,1);
+ assert.ok(view(r,c).routes.some(x=>x.id===asset.id));
+ assert.equal(knownOpportunities(r,a).length,0);
+ setPlan(r,c,asset.id);
+ action(r,c,'Help advance the '+asset.name);
+ resolveRound(r,{roll:deterministic});assert.ok(opened[0].progress>0);
+});
+
+test('session-world variation is reproducible with an injected random source and grounded conditions',async()=>{
+ const {initializeWorld,worldCondition,conditionDifficulty}=await import('../src/world.mjs');
+ const a=game(),b=game(),c=game();const low=(min,max)=>min,high=(min,max)=>max-1;
+ initializeWorld(a,low);initializeWorld(b,low);initializeWorld(c,high);
+ assert.deepEqual(a.world,b.world);
+ assert.notDeepEqual(a.world,c.world);
+ assert.equal(a.world.candidates.length,3);
+ assert.equal(new Set(a.world.candidates.map(x=>x.id)).size,3);
+ const event=worldCondition(a),affected=a.routes.find(r=>r.id===event.source);
+ assert.equal(conditionDifficulty(a,affected),event.delta);
+ assert.equal(conditionDifficulty(a,a.routes.find(r=>r.id!==event.source)),0);
+ assert.equal(view(a).condition,event.text);
+ assert.equal(view(a).world,undefined);
+ const ready=affected.progress=affected.required;
+ resolveRound(a,{roll:deterministic});
+ assert.equal(affected.progress,ready); // Conditions cannot silently undo completed work.
+ assert.equal(view(a).condition,worldCondition(a).text);
+});
+
+test('resource-assisted actions reserve actual assets; cannot promise or sell the same piece twice',()=>{
+ const r=game(),[a,b]=r.players;
+ a.inventory.equipment=2;r.routes[0].progress=0;r.routes[0].required=8;
+ const original=a.inventory.equipment;
+ const job=action(r,a,'Help repair the Harbor ferry; use 2 equipment');
+ assert.equal(job.resourceUse.quantity,2);
+ assert.throws(()=>action(r,a,'Help repair the Harbor ferry; use 1 equipment'),/committed/);
+ const deal=propose(r,a,{to:b.id,resource:'equipment',quantity:1});assert.throws(()=>accept(r,b,deal.id),/committed/);
+ cancelAction(r,a,job.id);accept(r,b,deal.id);
+ assert.equal(a.inventory.equipment,original-1);
+ action(r,a,'Help repair the Harbor ferry; use 1 equipment');
+ resolveRound(r,{roll:deterministic});
+ assert.equal(a.inventory.equipment,0);
+ assert.equal(r.ledger.filter(e=>e.type==='resource-use').reduce((sum,e)=>sum+e.quantity,0),1);
+ assert.ok(r.routes[0].progress>=2);
+});
+
+test('limited stock cannot be copied by simultaneous acquisitions or charge the unsuccessful player',()=>{
+ const r=game(),[a,b]=r.players;
+ const stock=r.world.stock.captain;stock.equipment=1;
+ r.npcs.find(n=>n.id==='captain').coinPreference=2;
+ const count=a.inventory.equipment+b.inventory.equipment,coins=a.coin+b.coin;
+ action(r,a,'Acquire equipment for Harbor ferry; offer 25 Coin');
+ action(r,b,'Acquire equipment for Harbor ferry; offer 25 Coin');
+ resolveRound(r,{roll:deterministic});
+ assert.equal(stock.equipment,0);
+ assert.equal(a.inventory.equipment+b.inventory.equipment,count+1);
+ assert.equal(a.coin+b.coin,coins-25);
+ assert.equal([...a.events,...b.events].filter(e=>e.intent==='acquire'&&e.result==='unavailable').length,1);
+ assert.equal(r.ledger.filter(e=>e.type==='resource-acquired').length,1);
+});
+
+test('resource spend is only applied to useful progress, not lost on failure or completed routes',()=>{
+ const r=game(),[a]=r.players;
+ a.inventory.equipment=2;
+ action(r,a,'Help advance the Harbor ferry; use 1 equipment');resolveRound(r,{roll:()=>99});
+ assert.equal(a.inventory.equipment,2);
+ r.routes[0].progress=r.routes[0].required;
+ action(r,a,'Help advance the Harbor ferry; use 1 equipment');resolveRound(r,{roll:deterministic});
+ assert.equal(a.inventory.equipment,2);
+});
+
+test('player-described approaches change relevant attributes without a free skill or invented default approach',async()=>{
+ const {weightedAttributeScore}=await import('../src/approach.mjs');
+ const r=game(),[a]=r.players;
+ const practical=action(r,a,'Help advance the Harbor ferry by repairing tools');
+ const relational=action(r,a,'Help advance the Harbor ferry by talking to the crew');
+ assert.equal(practical.method,'practical');assert.equal(relational.method,'relational');
+ const attrs=['Resourcefulness','Execution','Creativity'];
+ const value=k=>({...a.character.capabilities,...a.character.personality})[k];
+ assert.notEqual(weightedAttributeScore('advance',practical.method,attrs,value),weightedAttributeScore('advance',relational.method,attrs,value));
+ const unspecified=queueAction(r,a,'Help advance the ferry',{category:'Create',intent:'advance',target:'ferry',scope:1,method:'inventive',spend:0});
+ assert.equal(unspecified.method,null);
+});
+
+test('the next round responds to what the table actually did, without changing routes or deadlines',async()=>{
+ const {worldCondition,conditionDifficulty}=await import('../src/world.mjs');
+ const r=game(),[a,b,c]=r.players;const ferry=r.routes[0];
+ ferry.progress=0;ferry.required=8;ferry.capacity=1;
+ [a,b,c].forEach(p=>setPlan(r,p,'ferry'));
+ resolveRound(r,{roll:deterministic});
+ assert.equal(worldCondition(r).routeId,'ferry');
+ assert.equal(conditionDifficulty(r,ferry),5);
+ assert.equal(ferry.capacity,1);assert.equal(ferry.progress,0);
+ [b,c].forEach(p=>setPlan(r,p,'rescue'));r.routes[1].capacity=3;
+ action(r,a,'Help advance the Harbor ferry; substantial effort');
+ resolveRound(r,{roll:deterministic});
+ assert.equal(worldCondition(r).routeId,'ferry');
+ assert.equal(conditionDifficulty(r,ferry),-4);
+ assert.equal(ferry.capacity,1);assert.ok(ferry.progress>=2);
+});
