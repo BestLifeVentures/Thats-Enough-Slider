@@ -48,3 +48,6 @@ article.route-ready{box-shadow:var(--lift),inset 0 0 0 3px var(--green)}
 .join-screen{display:grid;gap:24px;align-items:center}
 .join-screen .qrbox{max-width:min(100%,300px);margin:0 auto}
 @media(min-width:760px){.hero.join-screen{grid-template-columns:minmax(0,1fr) min(44%,62vh)}.join-screen .qrbox{max-width:none}.join-screen h1{font-size:72px}.join-screen p,.join-screen .line{font-size:20px;max-width:none}}
+.hero.island{min-height:clamp(420px,62vw,560px);display:flex;flex-direction:column;justify-content:flex-start;background:linear-gradient(180deg,#0f1117d9 0,#0f111799 34%,#0f111700 60%),url(/art/island.webp) 50% 100%/cover no-repeat #1b1922}
+.hero.island>*{position:relative;text-shadow:0 1px 10px #000c}
+@media(max-width:759px){.hero.island{min-height:calc(180px + 62vw);background:linear-gradient(180deg,#1b1922 0,#1b192200 42%) 50% 100%/100% 64vw no-repeat,url(/art/island.webp) 50% 100%/100% auto no-repeat #1b1922}}
