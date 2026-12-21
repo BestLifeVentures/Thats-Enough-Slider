@@ -68,7 +68,7 @@ async function useCode(code,quiet){
   blv={id:d.id,name:d.name,at:Date.now()};localStorage.setItem('world-blv',JSON.stringify(blv));claimed='';games=null;paintBlv();void drawGames();void claim(true);if(!quiet)notify('Signed in as '+d.name+'.');
  }catch(e){if(!quiet)notify(e.message||'Sign-in did not work. Try again.')}
 }
-function signIn(){location.href='https://bestlifeventures.com/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
+function signIn(){location.href='https://bestlifeventures.com/play/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
 // Puts this seat on the signed-in person's record: once while playing, once more when the game is finished.
 async function claim(now){
  if(!blv||!session||!state?.me||boardCode||claiming)return;const want=session.token+(state.phase==='finished'?':finished':':playing');
