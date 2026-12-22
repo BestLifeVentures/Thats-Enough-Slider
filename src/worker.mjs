@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity } from './identity.mjs';
-import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -218,7 +218,9 @@ export class GameCoordinator{
      });
      const p=prep.snapshot.players.find(x=>x.id===prep.pid),before=prep.snapshot.aiCalls;
      const aiEnv=prep.useProvider?this.env:{...this.env,AI_MAX_CALLS:'0'};
-     const result=op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
+     // A quick move or a listed trade is already understood: no AI call, no waiting, and it costs what the button says.
+     const known=op!=='act'?null:b.npc?{category:'Engage',intent:'trade',npc:String(b.npc)}:b.quick===true&&opportunities(prep.snapshot,p).includes(text)?localInterpret(text,prep.snapshot,p):null;
+     const result=known?known:op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
      return this.locked(async()=>{
        const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
        const extra=prep.useProvider?prep.snapshot.aiCalls-before-1:0;if(extra>0){r.aiCalls+=extra;await this.persist(r)} // a ruling is a second call

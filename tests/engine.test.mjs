@@ -408,3 +408,8 @@ test('a deal finds the player by name, first name or character, and never guesse
  assert.equal(mentioned(people,'I will give kara 50 coin'),'2');assert.equal(mentioned(people,"Ellis's help for 20 coin"),'2');assert.equal(mentioned(people,'Pay Santa.'),'1');
  assert.equal(mentioned(people,'Jane and Kara both'),'');assert.equal(mentioned(people,'Janet might'),'');
 });
+test('every quick move is understood without the AI and costs the one point its button says',()=>{
+ for(let n=0;n<8;n++){const r=createRoom({code:'QUICK'+n,hostName:'A'});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+((i+n)%6),'Balanced'));startRoom(r);
+  for(const p of r.players)for(const t of view(r,p).me.opportunities){const a=queueAction(r,p,t,localInterpret(t,r,p));assert.equal(a.ap,1,t);assert.equal(view(r,p).me.actions.length,1);cancelAction(r,p,a.id)}
+ }
+});
