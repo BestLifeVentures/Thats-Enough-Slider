@@ -1,8 +1,8 @@
 import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { identity } from './identity.mjs';
+import { identity,readId } from './identity.mjs';
 import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
-import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
+import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
@@ -196,6 +196,18 @@ export class GameCoordinator{
        r.voice=cleanVoice(b.voice);const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
+     })
+   }
+   // Your characters: the ones on this phone, or, signed in, the ones on your BLV ID.
+   if(req.method==='POST'&&path==='/api/my-characters'){
+     this.limit(req,'characters',60);const b=await readBody(req),who=readId(req.headers.get('x-blv-id'),this.env);
+     return this.locked(async()=>{
+       const t=b.vaultToken,known=typeof t==='string'&&t.length>20&&t.length<=100?await this.storage.get(tokenKey(t)):null,saved=known?await this.storage.get(vaultKey(known)):null,local=saved?.token===t?saved:null;
+       if(!who)return json(200,{linked:false,characters:local&&!local.owner?cards(local):[]});
+       const link='blv-vault:'+who.p,id=await this.storage.get(link),linked=id?(id===local?.id?local:await this.storage.get(vaultKey(id))):null;
+       const a=vaultForPerson({},who.p,linked,local),writes={[link]:a.id};
+       for(const x of [a,local])if(x){writes[vaultKey(x.id)]=x;writes[tokenKey(x.token)]=x.id}
+       await this.storage.put(writes);return json(200,{linked:true,vaultToken:a.token,characters:cards(a)})
      })
    }
    const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);

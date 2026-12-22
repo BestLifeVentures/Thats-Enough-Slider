@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './engine.mjs';
-import { currentIdentity } from './characters.mjs';
+import { currentIdentity,availableProfiles } from './characters.mjs';
 import { publicReputation } from './reputation.mjs';
 // Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
 export function accountFor(vaults,token){
@@ -9,6 +9,20 @@ export function accountFor(vaults,token){
 }
 export function attach(p,account){p.accountId=account.id;p.variationId=null;p.retireId=null;p.sharedHistory=[];}
 export function owned(account){return account.variations.filter(v=>!v.retired).map(v=>({id:v.id,fixtureId:v.fixtureId,name:currentIdentity(v.character,v.fixtureId).name,portrait:currentIdentity(v.character,v.fixtureId).portrait,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
+// The owner's own cards: where each life stands, and every trait that has grown since it began.
+export function traitGrowth(before,after){return ['capabilities','personality','motivations'].flatMap(k=>Object.entries(after?.[k]||{}).filter(([t,v])=>Number.isFinite(before?.[k]?.[t])&&v>before[k][t]).map(([t,v])=>({trait:t,from:before[k][t],to:v}))).sort((a,b)=>(b.to-b.from)-(a.to-a.from))}
+export function cards(account){
+ const base=availableProfiles(true);
+ return (account?.variations||[]).filter(v=>!v.retired).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
+}
+// One BLV ID, one set of characters. `local` is what this phone was using. A phone's unclaimed characters move to the
+// person who signs in; characters that already belong to someone else are never touched.
+export function vaultForPerson(vaults,person,linked,local){
+ const mine=local&&(!local.owner||local.owner===person)?local:null;
+ if(!linked){const a=mine??accountFor(vaults,null);a.owner=person;return a}
+ if(mine&&mine.id!==linked.id&&!mine.variations.some(v=>v.activeRoom)){linked.variations.push(...mine.variations);Object.assign(linked.history,mine.history);mine.variations=[];mine.history={}}
+ return linked;
+}
 export function chooseVariation(account,p,body){
  p.variationId=null;p.retireId=null;
  if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=currentIdentity(v.character,v.fixtureId);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);}

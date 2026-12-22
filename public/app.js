@@ -87,8 +87,10 @@ async function enter(op,body){
 }
 // BLV ID: one tap, and the games you play stay on your record. The phone keeps a signed note, never a BLV session.
 let blv=null,claimed='',claiming=false,claimAt=0,games=null;
+// Signing out also takes that person's characters off this phone. They stay on the BLV ID.
+function forgetBlv(){blv=null;localStorage.removeItem('world-blv');if(localStorage.getItem('world-vault-owned')){vaultToken='';localStorage.removeItem('world-vault');localStorage.removeItem('world-vault-owned')}}
 const signedOutAt=()=>Number((String(document.cookie||'').match(/(?:^|; )blv_out=(\d+)/)||[])[1])||0;
-try{blv=JSON.parse(localStorage.getItem('world-blv')||'null');if(blv&&blv.at<signedOutAt()){blv=null;localStorage.removeItem('world-blv')}}catch{}
+try{blv=JSON.parse(localStorage.getItem('world-blv')||'null');if(blv&&blv.at<signedOutAt())forgetBlv()}catch{}
 const blvPost=(path,body,token)=>fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(blv?{'X-BLV-Id':blv.id}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
 const isSaved=()=>!!session&&claimed===session.token+':finished';
 function paintBlv(){
@@ -98,7 +100,7 @@ function paintBlv(){
 }
 async function useCode(code,quiet){
  try{const r=await blvPost('/api/signin',{code}),d=await r.json();if(!r.ok)throw new Error(d.error);
-  blv={id:d.id,name:d.name,at:Date.now()};localStorage.setItem('world-blv',JSON.stringify(blv));claimed='';games=null;paintBlv();void drawGames();void claim(true);if(!quiet)notify('Signed in as '+d.name+'.');
+  blv={id:d.id,name:d.name,at:Date.now()};localStorage.setItem('world-blv',JSON.stringify(blv));claimed='';games=null;myCards=null;paintBlv();void drawGames();void drawCards();void claim(true);if(!quiet)notify('Signed in as '+d.name+'.');
  }catch(e){if(!quiet)notify(e.message||'Sign-in did not work. Try again.')}
 }
 function signIn(){location.href='https://bestlifeventures.com/play/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
@@ -107,13 +109,21 @@ async function claim(now){
  if(!blv||!session||!state?.me||boardCode||claiming)return;const want=session.token+(state.phase==='finished'?':finished':':playing');
  if(claimed===want||!now&&Date.now()-claimAt<8000)return;claiming=true;claimAt=Date.now();
  try{const r=await blvPost('/api/rooms/'+session.code+'/claim',{},session.token),d=await r.json();
-  if(r.status===401&&/BLV ID/.test(d.error||'')){blv=null;localStorage.removeItem('world-blv');paintBlv()}
+  if(r.status===401&&/BLV ID/.test(d.error||'')){forgetBlv();paintBlv()}
   else if(r.ok&&d.ok){claimed=want;games=null}
   else if(r.ok){claimed=want+':no';notify(d.why==='other_seat'?'You already have another player in this game on your record.':'This player is already on someone else’s record.')}
  }catch{}finally{claiming=false}
  if(state?.phase==='finished')render();
 }
 const recordCard=()=>boardCode?'':'<section class="card stack"><h2>Your record</h2>'+(!blv?'<p class="muted">Sign in and this game stays on your BLV ID.</p>'+button('Sign in with BLV ID','blv',''):isSaved()?'<p>Saved to your BLV ID, '+esc(blv.name)+'.</p>':claimed.endsWith(':no')?'<p class="muted">This game is not on your record.</p>':'<p class="muted">Saving to your BLV ID…</p>')+'</section>';
+let myCards=null,cardsLinked=false,drawingCards=false;
+const grewList=list=>list?.length?'<div class="grew">'+list.map(g=>'<div><span>'+ic('up')+esc(g.trait)+'</span><strong><small>'+fmt(g.from)+'</small> '+fmt(g.to)+'</strong></div>').join('')+'</div>':'<p class="muted">No trait changes yet.</p>';
+async function drawCards(){
+ if(state||boardCode||drawingCards||!vaultToken&&!blv)return;
+ if(!myCards){drawingCards=true;try{const r=await blvPost('/api/my-characters',{vaultToken});if(!r.ok)return;const d=await r.json();if(blv&&!d.linked){forgetBlv();paintBlv()}myCards=d.characters;cardsLinked=d.linked;if(d.linked){vaultToken=d.vaultToken;localStorage.setItem('world-vault',vaultToken);localStorage.setItem('world-vault-owned','1')}}catch{return}finally{drawingCards=false}}
+ const box=document.querySelector('[data-cards]');if(!box||state||!myCards?.length)return;
+ box.innerHTML='<section class="stack" id="your-characters"><h2>Your characters</h2>'+(cardsLinked?'':'<p class="muted">Saved on this phone only. Sign in to keep them on your BLV ID.</p>')+'<div class="grid">'+myCards.map(c=>'<article class="card life">'+portrait(c.portrait,c.name,'life-face')+'<div class="stack"><div class="row"><h3>'+esc(c.name)+'</h3><strong>Level '+c.level+'</strong></div><div><div class="progress"><span style="width:'+Math.min(100,c.xp/c.next*100)+'%"></span></div><small>'+fmt(c.xp)+' of '+fmt(c.next)+' XP to level '+(c.level+1)+'</small></div><small>'+ic('coin')+' '+fmt(c.wealth)+' Coin saved'+(c.active?' · In a game now':'')+'</small></div><div class="life-grew"><small>Grown since the start</small>'+grewList(c.grew)+'</div></article>').join('')+'</div></section>';
+}
 async function drawGames(){
  if(!blv||state||boardCode)return;if(!games)try{const r=await blvPost('/api/my-games');if(!r.ok)return;games=(await r.json()).games}catch{return}
  const box=document.querySelector('[data-games]');if(!box||!games?.length)return;
@@ -155,7 +165,7 @@ function landing(){
  return html`<div class="stack"><section class="hero island"><div class="eyebrow">A game about people</div><h1>The Last<br>Departure.</h1><p>A storm broke the island. Another one is coming. Talk, trade and work together to get off before it hits.</p></section>
  ${backCard()}<div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · stronger characters get harder goals</label><label class="check"><input type="checkbox" name="christmas"> Christmas characters · Santa and Elf</label><label class="check"><input type="checkbox" name="fast"> Quick test · 2-minute rounds</label><button class="btn">Create room</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
- <div data-games></div><p class="footer">Private test. Characters and rules may still change.</p></div>`;
+ <div data-cards></div><div data-games></div><p class="footer">Private test. Characters and rules may still change.</p></div>`;
 }
 function lobby(){
  const mine=state.players.find(p=>p.id===me()?.id),selected=me()?.character;
@@ -341,7 +351,7 @@ function actions(){
  <section class="card stack">${sec('flag','Quick moves for '+esc(p.character.name))}<div class="moves">${p.moves.map(m=>'<button type="button" class="quick" data-act="suggest" data-text="'+esc(m.text)+'">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+cost(1)+'</button>').join('')}</div></section>`}</div>`;
 }
 function results(){
- const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Everyone keeps '+Math.round(r[0].teamMultiplier*100)+'% of their XP','good')}${button(voiceLabel(),'narrate','ghost')}</div></section>${recordCard()}${me()&&state.last?'<section class="card stack"><h2>The last round</h2>'+whatHappened()+'</section>':''}<section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+(x.impact>1?' · +'+Math.round((x.impact-1)*100)+'% for helping':'')+(x.partners?.length?' · trusted by '+x.partners.map(esc).join(', '):'')+'</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
+ const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Everyone keeps '+Math.round(r[0].teamMultiplier*100)+'% of their XP','good')}${button(voiceLabel(),'narrate','ghost')}</div></section>${recordCard()}${me()&&state.last?'<section class="card stack"><h2>The last round</h2>'+whatHappened()+'</section>':''}<section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+(x.impact>1?' · +'+Math.round((x.impact-1)*100)+'% for helping':'')+(x.partners?.length?' · trusted by '+x.partners.map(esc).join(', '):'')+'</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>How ${esc(me().character.name)} changed</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>XP earned</small><div class="stat">+${fmt(r.find(x=>x.playerId===me().id)?.xp||0)}</div></div><div><small>Coin saved</small><div class="stat">${fmt(me().wealth)}</div></div></div>${grewList(me().grew)}<p class="muted">Find your characters on the first screen, and pick one again in your next game.</p></section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
 }
 function standingPanel(p){
  const s=p.standing;if(!s)return '';
@@ -357,7 +367,8 @@ function draw(){
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
  document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
- if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();paintBlv();void drawGames();return;}
+ if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();paintBlv();void drawGames();void drawCards();return;}
+ myCards=null;
  if(state.phase!=='connect')endMic(false);
  if(state.phase==='finished'){el.innerHTML=results();return;}
  if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero join-screen"><div><div class="eyebrow">Join the game</div><h1>'+state.code+'</h1><p>Point your phone camera at the code, or go to '+esc(location.host)+' and type '+state.code+'.</p>'+state.players.map(p=>'<div class="line"><strong>'+esc(p.name)+'</strong> <small>'+esc(p.profile||'Choosing a character')+'</small></div>').join('')+'</div>'+qrBox()+'</div>':lobby();void drawQr();return;}

@@ -173,3 +173,18 @@ test('the host can remove a stale player in the lobby only; the seat stops worki
  assert.equal((await req(app,path+'/select',{fixtureId:'core-3',ambition:'Ambitious'},now.token)).status,200);
  const g=await game(app);assert.equal((await req(app,g.path+'/remove',{id:g.b.state.me.id},g.a.token)).status,400);
 });
+
+test('characters follow the BLV ID, show what grew, and never cross between people',async()=>{
+ const {issue}=await import('../src/identity.mjs'),vars={...env,AI_API_KEY:'k'},{app,storage}=coordinator(new Storage(),vars);
+ const ask=async(vaultToken,id)=>{const r=await app.fetch(new Request('https://pilot.example/api/my-characters',{method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':'t',...(id?{'x-blv-id':id}:{})},body:JSON.stringify({vaultToken})}));return {status:r.status,data:await r.json()}};
+ const g=await game(app),miles=issue('p-miles','Miles',vars),jane=issue('p-jane','Jane',vars);
+ for(let n=1;n<=g.start.rounds;n++){for(let i=0;i<3;i++)await req(app,g.path+'/act',{text:'Practice Composure',expectedRound:n},g.a.token);const x=await req(app,g.path+'/resolve',{expectedRound:n},g.a.token);assert.equal(x.status,200);if(x.data.phase==='finished'){assert.ok(x.data.me.grew.some(t=>t.trait==='Composure'&&t.to>t.from))}}
+ const anon=await ask(g.a.vaultToken);assert.equal(anon.data.characters.length,1);assert.equal(anon.data.linked,false);assert.ok(anon.data.characters[0].grew.some(t=>t.trait==='Composure'&&t.to>t.from));
+ const mine=await ask(g.a.vaultToken,miles);assert.equal(mine.data.characters.length,1);assert.equal(mine.data.vaultToken,g.a.vaultToken);
+ const other=await ask('',miles);assert.deepEqual(other.data.characters,mine.data.characters); // a new phone, same person
+ const wrong=await ask(g.a.vaultToken,jane);assert.equal(wrong.data.characters.length,0);assert.notEqual(wrong.data.vaultToken,g.a.vaultToken); // same phone, another person
+ assert.equal((await ask(g.a.vaultToken)).data.characters.length,0); // signed out: an owned set is not shown
+ const merged=await ask(g.b.vaultToken,miles);assert.equal(merged.data.characters.length,2);assert.equal(merged.data.vaultToken,mine.data.vaultToken);
+ assert.equal((await ask(g.b.vaultToken,miles)).data.characters.length,2); // asking again never doubles them
+ assert.equal((await ask(g.a.vaultToken,'forged.note')).data.linked,false);assert.ok(storage);
+});
