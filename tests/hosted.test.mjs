@@ -188,3 +188,39 @@ test('characters follow the BLV ID, show what grew, and never cross between peop
  assert.equal((await ask(g.b.vaultToken,miles)).data.characters.length,2); // asking again never doubles them
  assert.equal((await ask(g.a.vaultToken,'forged.note')).data.linked,false);assert.ok(storage);
 });
+
+test('a game started on a screen seats nobody, the first phone leads, and the screen only sees the shared view',async()=>{
+ const {app}=coordinator(),made=await req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,screen:true});
+ assert.equal(made.status,201);const {code,screenToken}=made.data,path='/api/rooms/'+code;assert.ok(screenToken);
+ const board=(await req(app,path+'/board')).data;assert.equal(board.players.length,0);assert.ok(!JSON.stringify(board).includes(screenToken));
+ const seats=[];for(const name of ['A','B','C'])seats.push((await req(app,path+'/join',{name})).data);
+ assert.equal((await req(app,path+'/board')).data.hostId,seats[0].state.me.id);assert.ok(!JSON.stringify(seats).includes(screenToken));
+ const act=(op,body={},token=screenToken)=>req(app,path+'/'+op,{expectedRound:0,...body},token);
+ assert.equal((await act('start')).status,400);
+ assert.equal((await act('remove',{id:seats[0].state.me.id})).status,200);assert.equal((await req(app,path+'/board')).data.hostId,seats[1].state.me.id);
+ assert.equal((await act('remove',{id:seats[1].state.me.id},seats[1].token)).status,400); // a phone still cannot remove its own host seat
+ seats[0]=(await req(app,path+'/join',{name:'A2'})).data;
+ for(const [i,s] of seats.entries())assert.equal((await act('select',{fixtureId:'core-'+i,ambition:'Balanced'},s.token)).status,200);
+ const start=await act('start');assert.equal(start.status,200);assert.equal(start.data.round,1);assert.equal(start.data.me,undefined);
+ for(const op of ['act','ready','plan','propose','select','state'])assert.notEqual((await act(op,{expectedRound:1,text:'x'})).status,200,op);
+ const end=await act('resolve',{expectedRound:1});assert.equal(end.status,200);assert.equal(end.data.me,undefined);
+ assert.notEqual((await act('resolve',{expectedRound:2},'wrong')).status,200);
+});
+test('a past game on the record brings its character to the BLV ID; a phone cannot claim one by naming it',async()=>{
+ const {issue}=await import('../src/identity.mjs'),{default:front}=await import('../src/worker.mjs'),vars={...env,AI_API_KEY:'k'},{app}=coordinator(new Storage(),vars),g=await game(app);let end;
+ for(let n=1;n<=g.start.rounds;n++)end=await req(app,g.path+'/resolve',{expectedRound:n},g.a.token);
+ const row=end.data.results.find(x=>x.playerId===end.data.me.id),own=JSON.stringify([{room_code:g.a.code,character_name:row.profile,score:row.score,xp:row.xp}]),id=issue('p-1','M',vars);
+ const ask=headers=>new Request('https://pilot.example/api/my-characters',{method:'POST',headers:{'content-type':'application/json','x-blv-id':id,...headers},body:'{}'});
+ const spoof=await (await front.fetch(ask({'x-own-games':own}),{...vars,GAME:{idFromName:()=>1,get:()=>app}})).json();assert.equal(spoof.characters.length,0);
+ const real=await (await app.fetch(ask({'x-own-games':own}))).json();assert.equal(real.characters.length,1);assert.ok(real.characters[0].charts.capabilities);
+});
+
+test('finished games free their spot, and a stale lobby gives way when every spot is taken',async()=>{
+ const storage=new Storage(),{app}=coordinator(storage),make=()=>req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,screen:true}),codes=[];
+ for(let i=0;i<4;i++)codes.push((await make()).data.code);assert.equal((await make()).status,503);
+ const key=[...storage.data.keys()].find(k=>{const v=storage.data.get(k);return v&&v[codes[0]]?.phase});
+ const edit=fn=>{const v=structuredClone(storage.data.get(key));fn(v);storage.data.set(key,v)};
+ edit(v=>{v[codes[0]].phase='finished'});assert.equal((await make()).status,201);assert.equal((await make()).status,503);
+ edit(v=>{v[codes[2]].expiresAt-=7200000});assert.equal((await make()).status,201);
+ assert.equal((await req(app,'/api/rooms/'+codes[2]+'/board')).status,404);assert.equal((await req(app,'/api/rooms/'+codes[1]+'/board')).status,200);
+});

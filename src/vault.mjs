@@ -13,7 +13,7 @@ export function owned(account){return account.variations.filter(v=>!v.retired).m
 export function traitGrowth(before,after){return ['capabilities','personality','motivations'].flatMap(k=>Object.entries(after?.[k]||{}).filter(([t,v])=>Number.isFinite(before?.[k]?.[t])&&v>before[k][t]).map(([t,v])=>({trait:t,from:before[k][t],to:v}))).sort((a,b)=>(b.to-b.from)-(a.to-a.from))}
 export function cards(account){
  const base=availableProfiles(true);
- return (account?.variations||[]).filter(v=>!v.retired).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
+ return (account?.variations||[]).filter(v=>!v.retired).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
 }
 // One BLV ID, one set of characters. `local` is what this phone was using. A phone's unclaimed characters move to the
 // person who signs in; characters that already belong to someone else are never touched.

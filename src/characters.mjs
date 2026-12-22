@@ -1,4 +1,4 @@
-// Playtest content approved for initial gameplay testing; balance and art remain editable.
+// Content approved for the first games; balance and art remain editable.
 // Identity, age and heritage are never inputs to the resolution engine.
 export const CAPABILITIES=['Reasoning','Creativity','Communication','Resourcefulness','Discernment','Execution'];
 export const PERSONALITY=['Adaptability','Confidence','Patience','Trust','Assertiveness','Composure'];
@@ -18,13 +18,13 @@ function make(d){return {id:d.id,name:d.name,portrait:'/art/characters/'+d.slug+
 export function template(id){
  const d=entries.find(x=>x.id===id);if(d)return make(d);
  const guest=/^guest-([0-5])$/.exec(id??'');
- if(guest){const base=make(entries[Number(guest[1])]);return {...base,id,name:'Guest '+(Number(guest[1])+1),portrait:null,collection:'Guest',unapproved:true,background:'Temporary extra-seat playtest profile. This is not a permanent character.',development:'Explore how this life develops through your own choices.'}}
+ if(guest){const base=make(entries[Number(guest[1])]);return {...base,id,name:'Guest '+(Number(guest[1])+1),portrait:null,collection:'Guest',unapproved:true,background:'An extra seat for bigger tables.',development:'Explore how this life develops through your own choices.'}}
  return null;
 }
 export function availableProfiles(christmas=false){return [...entries.filter(d=>christmas||d.id.startsWith('core-')).map(d=>make(d)),...Array.from({length:6},(_,i)=>template('guest-'+i))]}
 // What a player may read before choosing: the story and the three charts. Shown on phones in the lobby, never on the shared screen.
 const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k])=>k);
-export const lobbyDetails=c=>({background:c.background,development:c.development,coin:c.startingCoin,styles:[...c.styles],strengths:top(c.capabilities,3),nature:top(c.personality,2),cares:top(c.motivations,2),charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations}});
+export const lobbyDetails=c=>({name:c.name,portrait:c.portrait??null,collection:c.collection,background:c.background,development:c.development,coin:c.startingCoin,styles:[...c.styles],strengths:top(c.capabilities,3),nature:top(c.personality,2),cares:top(c.motivations,2),charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations}});
 export function publicIdentity(c){return c?{id:c.id,name:c.name,portrait:c.portrait??null,collection:c.collection??'Guest',unapproved:!!c.unapproved}:null}
 // Replace only standard content metadata when a legacy test life is continued.
 // Preserve the trained attributes, work styles, level, prior wealth and history.

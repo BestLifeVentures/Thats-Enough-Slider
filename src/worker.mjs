@@ -19,7 +19,7 @@ const reject=(status,message)=>{throw new HttpError(status,message)};
 const requiredCode=env=>typeof env.PLAYTEST_ACCESS_CODE==='string'&&env.PLAYTEST_ACCESS_CODE.length>=8;
 const digest=text=>createHash('sha256').update(text).digest();
 function gate(env,value){
- if(!requiredCode(env))reject(503,'Private playtest is not configured.');
+ if(!requiredCode(env))reject(503,'Hosting is not switched on.');
  if(typeof value!=='string'||value.length>500||!timingSafeEqual(digest(value),digest(env.PLAYTEST_ACCESS_CODE)))reject(403,'The host access code is incorrect.');
 }
 function auth(req,r){
@@ -27,6 +27,8 @@ function auth(req,r){
  const p=header.startsWith('Bearer ')?r.players.find(x=>x.token===header.slice(7)):null;
  if(!p)reject(401,'Your player session is invalid.');return p;
 }
+// Set by the outer Worker from the BLV record, never by a phone.
+const ownGames=req=>{try{return JSON.parse(req.headers.get('x-own-games')||'[]')}catch{return []}};
 function host(r,p){if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
 function roundCheck(r,b){if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
 function description(b){if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)reject(400,'Describe your intent in 1–1000 characters.');return b.text}
@@ -78,11 +80,13 @@ export class GameCoordinator{
    // cannot persist separately. Alarm scheduling is also backed by request-time expiry.
    await this.storage.put(writes);await this.nextAlarm(index);
  }
+ async dropRooms(index,codes){for(const c of codes)delete index[c];await this.storage.transaction(async txn=>{for(const c of codes){await txn.delete([roomKey(c),voiceKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
  async cleanup(){
    const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
-   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{for(const c of expired){await txn.delete([roomKey(c),voiceKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
+   if(expired.length)await this.dropRooms(index,expired);
    await this.nextAlarm(index);return index;
  }
+ boardView(r){return {...publicView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
  privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
@@ -184,16 +188,20 @@ export class GameCoordinator{
  async request(req){
    const url=new URL(req.url),path=url.pathname;
    if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),mode:'hosted-playtest'});
-   if(!requiredCode(this.env))reject(503,'Private playtest is not configured.');
+   if(!requiredCode(this.env))reject(503,'Hosting is not switched on.');
    if(req.method==='POST'&&path==='/api/rooms'){
      this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
      return this.locked(async()=>{
        const index=await this.cleanup();
        const max=Math.min(50,Math.max(1,Number(this.env.MAX_PLAYTEST_ROOMS)||20));
-       if(Object.keys(index).length>=max)reject(503,'The private playtest room limit has been reached.');
+       // Finished games do not use a spot. When it is full, the oldest lobby nobody started within an hour gives up its own.
+       const open=()=>Object.values(index).filter(x=>x.phase!=='finished').length;
+       if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
+       if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
-       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast});
-       r.voice=cleanVoice(b.voice);const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true});
+       r.voice=cleanVoice(b.voice);if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
+       const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
      })
@@ -202,11 +210,13 @@ export class GameCoordinator{
    if(req.method==='POST'&&path==='/api/my-characters'){
      this.limit(req,'characters',60);const b=await readBody(req),who=readId(req.headers.get('x-blv-id'),this.env);
      return this.locked(async()=>{
-       const t=b.vaultToken,known=typeof t==='string'&&t.length>20&&t.length<=100?await this.storage.get(tokenKey(t)):null,saved=known?await this.storage.get(vaultKey(known)):null,local=saved?.token===t?saved:null;
+       const seen={},load=async id=>id?seen[id]??=await this.storage.get(vaultKey(id)):null;
+       const t=b.vaultToken,saved=typeof t==='string'&&t.length>20&&t.length<=100?await load(await this.storage.get(tokenKey(t))):null,local=saved?.token===t?saved:null;
        if(!who)return json(200,{linked:false,characters:local&&!local.owner?cards(local):[]});
-       const link='blv-vault:'+who.p,id=await this.storage.get(link),linked=id?(id===local?.id?local:await this.storage.get(vaultKey(id))):null;
-       const a=vaultForPerson({},who.p,linked,local),writes={[link]:a.id};
-       for(const x of [a,local])if(x){writes[vaultKey(x.id)]=x;writes[tokenKey(x.token)]=x.id}
+       // Games already on this person's record point to the characters they played, on whichever phone that was.
+       const found=[local];for(const g of ownGames(req)){const room=await this.storage.get(roomKey(g.room_code)),hits=(room?.results||[]).filter(x=>x.profile===g.character_name&&Math.abs(x.score-g.score)<.01&&x.xp===g.xp);if(hits.length===1)found.push(await load(room.players.find(x=>x.id===hits[0].playerId)?.accountId))}
+       const link='blv-vault:'+who.p;let a=await load(await this.storage.get(link));for(const l of found)a=vaultForPerson(seen,who.p,a??null,l??null);
+       const writes={[link]:a.id};for(const x of [a,...found])if(x){writes[vaultKey(x.id)]=x;writes[tokenKey(x.token)]=x.id}
        await this.storage.put(writes);return json(200,{linked:true,vaultToken:a.token,characters:cards(a)})
      })
    }
@@ -247,24 +257,28 @@ export class GameCoordinator{
      if(req.method==='GET'&&op==='scene')return this.sceneResponse(r,url.searchParams.get('round'));
      if(req.method==='GET'&&op==='board'){
        if(r.phase==='connect'&&Date.now()>=r.deadline)await this.expire(r,await this.loadVaults(r));
-       return json(200,{...publicView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)})
+       return json(200,this.boardView(r))
      }
      if(req.method==='POST'&&op==='join'){
        if(r.phase!=='lobby')reject(409,'This game has already started.');
        const vaults=await this.loadVaults(r),p=addPlayer(r,b.name),a=await this.getAccount(vaults,b.vaultToken);
        attach(p,a);await this.persist(r,vaults);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
      }
-     const p=auth(req,r),vaults=await this.loadVaults(r);
+     // The screen that started the game may run it (start, add, remove, end a round). It only ever gets the shared view.
+     const screen=!!r.screenToken&&req.headers.get('authorization')==='Bearer '+r.screenToken;
+     if(screen&&!['start','christmas','remove','bot','resolve'].includes(op))reject(403,'Do that on a phone.');
+     const p=screen?{id:r.hostId}:auth(req,r),vaults=await this.loadVaults(r);
+     const shown=()=>json(200,screen?this.boardView(r):this.privateView(r,p,vaults));
      await this.expire(r,vaults);
      if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
      if(req.method!=='POST')reject(404,'Not found.');
      roundCheck(r,b);
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
-       case 'remove':host(r,p);removePlayer(r,b.id);break;
-       case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return json(200,this.privateView(r,p,vaults))}
+       case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
+       case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
        case 'propose':answerBot(r,propose(r,p,b));break;
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;
@@ -272,10 +286,10 @@ export class GameCoordinator{
        case 'plan':setPlan(r,p,b.route);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
        case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;break;
-       case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();
        default:reject(404,'Not found.')
      }
-     await this.persist(r);return json(200,this.privateView(r,p,vaults))
+     await this.persist(r);return shown()
    })
  }
  async fetch(req){try{const res=await this.request(req);await this.refresh(req);return res}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
@@ -291,7 +305,9 @@ export default {
      const known=await identity(req,env,path,code=>room().fetch(new Request(new URL('/api/rooms/'+code+'/state',req.url),{headers:{authorization:req.headers.get('authorization')||''}})));
      if(known)return json(known.status,known.data);
    }catch(e){console.warn('BLV ID:',e.message);return json(502,{error:'BLV ID is unavailable. Try again.'})}
-   const fresh=new Request(req);if(env.VERSION?.id)fresh.headers.set('x-game-version',env.VERSION.id);
+   const fresh=new Request(req);fresh.headers.delete('x-own-games');
+   if(path==='/api/my-characters'&&readId(req.headers.get('x-blv-id'),env))try{const g=await identity(new Request(new URL('/api/my-games',req.url),{headers:{'x-blv-id':req.headers.get('x-blv-id')}}),env,'/api/my-games');if(g?.status===200)fresh.headers.set('x-own-games',JSON.stringify((g.data.games||[]).map(({room_code,character_name,score,xp})=>({room_code,character_name,score:Number(score),xp:Number(xp)}))))}catch(e){console.warn('BLV ID games:',e.message)}
+if(env.VERSION?.id)fresh.headers.set('x-game-version',env.VERSION.id);
    return room().fetch(fresh)
  }
 };

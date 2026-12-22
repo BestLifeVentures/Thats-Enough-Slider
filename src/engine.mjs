@@ -32,17 +32,18 @@ export const NPCS=[
  {id:'merchant',role:'Merchant',interest:'A fair exchange and future business'},
  {id:'mechanic',role:'Mechanic',interest:'Useful equipment and supplies'}
 ];
-export function createRoom({code,hostName,duration=45,balanced=true,christmas=false,fast=false,now=Date.now()}){
+export function createRoom({code,hostName,duration=45,balanced=true,christmas=false,fast=false,screen=false,now=Date.now()}){
  const minutes=[30,45,60].includes(Number(duration))?Number(duration):45;
  const host=makePlayer(hostName,'host');const rounds=minutes===30?4:minutes===60?8:6;
- return {code,hostId:host.id,phase:'lobby',players:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,createdAt:now,deadline:0,roundMs:fast?120000:Math.floor((minutes*60000-180000)/rounds),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
+ // Started on a TV or computer: nobody is seated yet, the first phone to join leads, and the screen has its own key.
+ return {code,hostId:screen?null:host.id,screenToken:screen?id()+id():null,phase:'lobby',players:screen?[]:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,createdAt:now,deadline:0,roundMs:fast?120000:Math.floor((minutes*60000-180000)/rounds),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
-export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);return p}
-export function removePlayer(room,id){
+export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);room.hostId??=p.id;return p}
+export function removePlayer(room,id,byScreen=false){
  if(room.phase!=='lobby')fail('Players can only be removed before the game starts.');
- if(id===room.hostId)fail('The host cannot be removed.');
- const i=room.players.findIndex(p=>p.id===id);if(i<0)fail('That player already left.');room.players.splice(i,1);
+ if(id===room.hostId&&!byScreen)fail('The host cannot be removed.');
+ const i=room.players.findIndex(p=>p.id===id);if(i<0)fail('That player already left.');room.players.splice(i,1);if(id===room.hostId)room.hostId=room.players.find(p=>!p.bot)?.id??null;
 }
 export function roster(room){return availableProfiles(room.christmas)}
 export function selectProfile(room,p,fixtureId,ambition){
