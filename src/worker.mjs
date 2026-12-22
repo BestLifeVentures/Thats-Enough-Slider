@@ -256,6 +256,7 @@ export class GameCoordinator{
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
+       case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
        case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;break;
        case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return json(200,this.privateView(r,p,vaults));
        default:reject(404,'Not found.')

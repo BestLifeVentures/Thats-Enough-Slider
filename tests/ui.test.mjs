@@ -49,7 +49,7 @@ test('players can plan directly from the World board while shared screens remain
  r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
  const {update}=harness();
  const html=update(view(r,r.players[0]));
- assert.match(html,/data-act="plan" data-id=ferry/);
+ assert.match(html,/data-act="plan" data-id="?ferry/);
  assert.match(html,/Choose this route/);
  r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/Your plan ✓/);
  assert.doesNotMatch(harness('?board=ABCDEF').update(view(r)),/data-act="plan"/);

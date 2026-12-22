@@ -351,6 +351,7 @@ test('work on a completed route does not consume coin',()=>{
 
 import { applyTurn,cleanPerson,ideaLimit } from '../src/master.mjs';
 import { bond,noteBroken,noteKept,standing,teamBonus } from '../src/bonds.mjs';
+import { mentioned } from '../src/ai.mjs';
 const table=()=>{const r=createRoom({code:'ABCDEF',hostName:'A',duration:45});for(const n of ['B','C'])addPlayer(r,n);r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);return r};
 const invent=(name='Barn raft')=>({category:'Create',intent:'invent',scope:2,spend:0,method:'inventive',idea:{name,about:'A raft lashed from barn beams.',way:'sea',places:9}});
 test('a broken promise ends trust until it is made good, and a kept one builds it',()=>{
@@ -389,4 +390,21 @@ test('unusual ideas have a real, bounded effect for one round and cannot be fake
  assert.equal(r.lift.amount,10);assert.ok(r.routes.find(x=>x.id==='air').contributors[c.id]>0);assert.equal(r.lift.round,2);assert.equal(b.boost.round,2);assert.ok(b.coin-coin<=70&&b.coin>coin);assert.ok(bond(r,a.id,b.id).trust>0);
  assert.ok(b.privateUpdates.some(t=>/helped you out/.test(t)));
  applyTurn(r,{notes:{},memory:'Maya hides the skiff'});assert.ok(!JSON.stringify([view(r),view(r,a)]).includes('skiff'));
+});
+test('each player sees what their action did and what moved; a private note is private until shared',()=>{
+ const r=createRoom({code:'RECAP1',hostName:'Miles'});addPlayer(r,'Jane');addPlayer(r,'Kara Morrow');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const [a,b,c]=r.players;queueAction(r,a,'Repair the ferry engine',{category:'Create',intent:'advance',target:'ferry',scope:1});
+ a.note='The captain is hiding a second key.';
+ assert.equal(view(r,b).sharedNotes.length,0);assert.ok(!JSON.stringify(view(r,b)).includes('second key'));assert.ok(!JSON.stringify(view(r)).includes('second key'));
+ a.noteShared=true;assert.match(view(r,b).sharedNotes[0].text,/second key/);
+ resolveRound(r,{roll:()=>1});
+ const did=view(r,a).me.lastActions[0];assert.equal(did.text,'Repair the ferry engine');assert.ok(did.detail);assert.ok(did.gain>0);assert.match(did.on,/ferry/i);
+ assert.equal(view(r,b).me.lastActions.length,0);const last=view(r,b).last;assert.equal(last.round,1);assert.ok(last.routes.find(x=>x.id==='ferry').to>last.routes.find(x=>x.id==='ferry').from);
+ assert.ok(!JSON.stringify(view(r,b)).includes('Repair the ferry engine'));assert.equal(view(r,a).me.noteShared,false);
+ for(const n of view(r,c).npcs)assert.ok(n.knownBy>=1&&n.knownBy<=3);
+});
+test('a deal finds the player by name, first name or character, and never guesses between two',()=>{
+ const people=[{id:'1',name:'Jane',character:'Santa'},{id:'2',name:'Kara Morrow',character:'Ellis'}];
+ assert.equal(mentioned(people,'I will give kara 50 coin'),'2');assert.equal(mentioned(people,"Ellis's help for 20 coin"),'2');assert.equal(mentioned(people,'Pay Santa.'),'1');
+ assert.equal(mentioned(people,'Jane and Kara both'),'');assert.equal(mentioned(people,'Janet might'),'');
 });
