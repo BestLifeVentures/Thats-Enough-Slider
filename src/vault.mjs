@@ -48,6 +48,11 @@ export function prepareLives(room,vaults){
 export function hydrateHistories(room,vaults){
  for(const p of room.players){p.sharedHistory=room.players.filter(x=>x.id!==p.id).map(x=>{const h=vaults[p.accountId].history[p.variationId+'|'+x.variationId];return h?{with:x.variationId,player:x.name,...h}:null}).filter(Boolean)}
 }
+// A game ended early changes nobody: characters are free again exactly as they were when it started.
+export function releaseLives(room,vaults){
+ for(const p of room.players){const a=vaults[p.accountId],v=a?.variations.find(x=>x.id===p.variationId);if(!v||v.activeRoom!==room.code)continue;
+  v.activeRoom=null;const old=p.retireId&&a.variations.find(x=>x.id===p.retireId);if(old){old.retired=false;a.variations=a.variations.filter(x=>x!==v)}}
+}
 export function finishLives(room,vaults){
  if(room.vaultSettled||room.phase!=='finished')return;
  for(const p of room.players){const a=vaults[p.accountId];const v=a?.variations.find(x=>x.id===p.variationId);if(!v)continue;

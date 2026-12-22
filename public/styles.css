@@ -126,3 +126,4 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .round-scene{position:relative}.round-scene.drawing img{opacity:.55;animation:draw 1.8s ease-in-out infinite alternate}@keyframes draw{to{opacity:.8}}@media(prefers-reduced-motion:reduce){.round-scene.drawing img{animation:none}}
 .deal-lines{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}#deal-in .modal{z-index:46}#deal-in .modal-shade{z-index:45}.links{justify-content:center;gap:26px}.sound-hint{text-align:center;color:#ffcf70}
 .preview-actions:has(>.links),.preview-actions:has(>[data-act=changedeal]){display:grid;gap:14px;justify-items:center}.preview-actions:has(>.links)>.btn,.preview-actions:has(>[data-act=changedeal])>.btn{width:100%}
+#paused .modal{z-index:61;text-align:center}#paused .modal-shade{z-index:60}.status .btn{padding:6px 12px;min-height:0}

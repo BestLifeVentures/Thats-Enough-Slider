@@ -2,7 +2,7 @@ import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
 import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
-import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
+import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
@@ -73,7 +73,7 @@ export class GameCoordinator{
  }
  async persist(r,vaults={}){
    const index=await this.index();
-   const prior=index[r.code];index[r.code]={phase:r.phase,deadline:r.deadline,expiresAt:r.phase==='connect'?null:prior?.phase===r.phase?prior.expiresAt:Date.now()+DAY};
+   const prior=index[r.code];index[r.code]={phase:r.phase,paused:!!r.paused,deadline:r.deadline,expiresAt:r.phase==='connect'?null:prior?.phase===r.phase?prior.expiresAt:Date.now()+DAY};
    const writes={[INDEX]:index,[roomKey(r.code)]:r};
    for(const a of Object.values(vaults)){writes[vaultKey(a.id)]=a;writes[tokenKey(a.token)]=a.id}
    // Multi-key put is atomic in Durable Object storage; room and life settlement
@@ -159,7 +159,10 @@ export class GameCoordinator{
    let bytes;try{bytes=await v.going}catch{reject(502,'The voice is unavailable.')}
    return wholeSound(bytes,range);
  }
+ // Ends a game early: nothing is scored and nobody's character changes.
+ async ended(r,vaults){r.phase='ended';r.paused=null;r.deadline=0;releaseLives(r,vaults);await this.persist(r,vaults)}
  async expire(r,vaults){
+   if(r.paused){if(Date.now()>=r.deadline)await this.ended(r,vaults);return r}
    if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
    return r
  }
@@ -179,7 +182,7 @@ export class GameCoordinator{
  async refresh(req){
    const want=req.headers.get('x-game-version'),mine=this.env.VERSION?.id;
    if(!want||!mine||want===mine||Date.now()-this.born<60000||!this.ctx.abort)return;
-   if(Object.values(await this.index()).some(x=>x.phase==='connect'))return;
+   if(Object.values(await this.index()).some(x=>x.phase==='connect'&&!x.paused))return;
    this.born=Date.now();this.locked(async()=>this.ctx.abort('new version'));
  }
  async request(req){
@@ -192,7 +195,7 @@ export class GameCoordinator{
        const index=await this.cleanup();
        const max=Math.min(50,Math.max(1,Number(this.env.MAX_PLAYTEST_ROOMS)||20));
        // Finished games do not use a spot. When it is full, the oldest lobby nobody started within an hour gives up its own.
-       const open=()=>Object.values(index).filter(x=>x.phase!=='finished').length;
+       const open=()=>Object.values(index).filter(x=>!['finished','ended'].includes(x.phase)).length;
        if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
@@ -231,7 +234,7 @@ export class GameCoordinator{
      const prep=await this.locked(async()=>{
        const r=await this.loadRoom(code),p=auth(req,r),vaults=await this.loadVaults(r);
        await this.expire(r,vaults);roundCheck(r,b);
-       if(r.phase!=='connect')reject(409,'The action window is not open.');
+       if(r.phase!=='connect')reject(409,'The action window is not open.');if(r.paused)reject(409,'The game is paused.');
        const reserved=this.reserve(r);if(reserved)await this.persist(r);
        return {snapshot:reserved??structuredClone(r),useProvider:!!reserved,round:r.round,pid:p.id}
      });
@@ -243,6 +246,7 @@ export class GameCoordinator{
      return this.locked(async()=>{
        const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
        const extra=prep.useProvider?prep.snapshot.aiCalls-before-1:0;if(extra>0){r.aiCalls+=extra;await this.persist(r)} // a ruling is a second call
+       if(r.paused)reject(409,'The game is paused.');
        if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
        if(op==='draft')return json(200,{draft:result});
        queueAction(r,current,text,result);await this.persist(r);
@@ -263,14 +267,20 @@ export class GameCoordinator{
      }
      // The screen that started the game may run it (start, add, remove, end a round). It only ever gets the shared view.
      const screen=!!r.screenToken&&req.headers.get('authorization')==='Bearer '+r.screenToken;
-     if(screen&&!['start','christmas','remove','bot','resolve'].includes(op))reject(403,'Do that on a phone.');
+     if(screen&&!['start','christmas','remove','bot','resolve','pause','resume','end'].includes(op))reject(403,'Do that on a phone.');
      const p=screen?{id:r.hostId}:auth(req,r),vaults=await this.loadVaults(r);
      const shown=()=>json(200,screen?this.boardView(r):this.privateView(r,p,vaults));
      await this.expire(r,vaults);
      if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
      if(req.method!=='POST')reject(404,'Not found.');
      roundCheck(r,b);
+     if(r.paused&&!['pause','resume','end','leave'].includes(op))reject(409,'The game is paused.');
      switch(op){
+       // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
+       case 'pause':if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
+       case 'resume':if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
+       case 'end':host(r,p);if(r.phase!=='connect')reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
+       case 'leave':{if(r.phase!=='connect')reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
@@ -282,7 +292,7 @@ export class GameCoordinator{
        case 'cancel':cancelAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
-       case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;break;
+       case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;
        case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();
        default:reject(404,'Not found.')
      }

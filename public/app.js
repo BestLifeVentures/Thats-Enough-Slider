@@ -43,6 +43,7 @@ const ICON={
  island:'<path class="f" d="M2.5 20c2.5-5 16.5-5 19 0z"/><path d="M11 16c0-3.5.5-5.5 2-8M13 8c-2.5-3-6-2.5-7.5.5M13 8c2.5-3 6-2.5 7.5.5M13 8c-.5-2-2-3.5-4-4M13 8c.5-2 2-3.5 4-4"/>',
  person:'<circle class="f" cx="12" cy="7.5" r="4"/><path class="f" d="M4 20.5c0-4.5 3.5-7 8-7s8 2.5 8 7z"/>',
  people:'<circle class="f" cx="9" cy="8" r="3.5"/><path class="f" d="M2.5 20c0-4 2.8-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2.2.9 3.5 3 3.5 5.7"/>',
+ pause:'<path d="M9 6v12M15 6v12"/>',
  wrench:'<path class="f" d="M20.5 7.2a5 5 0 0 1-6.7 5.5l-6.9 6.9a2 2 0 0 1-2.9-2.9l6.9-6.9a5 5 0 0 1 5.9-6.6l-2.9 2.9.6 2.6 2.6.6z"/>',
  bolt:'<path class="f" d="M13 2.5 4.5 14H11l-1 7.5L19 10h-6.5z"/>',
  coin:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/>',
@@ -109,7 +110,7 @@ async function useCode(code,quiet){
 function signIn(){location.href='https://bestlifeventures.com/play/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
 // Puts this seat on the signed-in person's record: once while playing, once more when the game is finished.
 async function claim(now){
- if(!blv||!session||!state?.me||boardCode||claiming)return;const want=session.token+(state.phase==='finished'?':finished':':playing');
+ if(!blv||!session||!state?.me||boardCode||claiming||state.phase==='ended')return;const want=session.token+(state.phase==='finished'?':finished':':playing');
  if(claimed===want||!now&&Date.now()-claimAt<8000)return;claiming=true;claimAt=Date.now();
  try{const r=await blvPost('/api/rooms/'+session.code+'/claim',{},session.token),d=await r.json();
   if(r.status===401&&/BLV ID/.test(d.error||'')){forgetBlv();paintBlv()}
@@ -167,7 +168,7 @@ function startBlv(){
  if(code||said){u.delete('blv_code');u.delete('blv_sso');history.replaceState(null,'','/'+(u.size?'?'+u:''));sessionStorage.setItem('world-hub',Date.now())}
  paintBlv();if(code)void useCode(code);else askHub();
 }
-function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+function clock(){const seconds=Math.max(0,Math.ceil((state?.paused?state.paused.left:state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 // The narrator speaks from recordings loaded whole before they play, so a slow connection never makes a stutter.
 // A browser only allows sound after a tap: until then the button says so, and the first tap anywhere turns it on.
 let playing=null,voiceLoading=false,blocked=false,unlocked=false,soundAt=0;const clips=new Map();
@@ -415,7 +416,7 @@ function dealLines(d){
 const laterDeals=new Set();
 function paintDeal(){
  if(!document.body)return;let n=document.querySelector('#deal-in');
- const d=state?.phase==='connect'&&me()?.character&&!introDue()&&!mic&&!document.querySelector('.modal.recap')?me().proposals.find(x=>x.to===me().id&&x.status==='pending'&&!laterDeals.has(x.id)):null;
+ const d=state?.phase==='connect'&&me()?.character&&!introDue()&&!state.paused&&!mic&&!document.querySelector('.modal.recap')?me().proposals.find(x=>x.to===me().id&&x.status==='pending'&&!laterDeals.has(x.id)):null;
  if(!d){n?.remove();return}if(n?.dataset.id===d.id)return;n?.remove();
  n=document.createElement('div');n.id='deal-in';n.dataset.id=d.id;document.body.append(n);
  n.innerHTML='<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="New deal"><div class="eyebrow">New deal</div><h2>'+esc(both(d.from))+' wants a deal</h2>'+dealLines(d)+(d.note?'<p class="muted">“'+esc(d.note)+'”</p>':'')+'<div class="preview-actions"><button type="button" class="btn" data-do="accept">Accept</button><div class="row links"><button type="button" class="link" data-do="later">Decide later</button><button type="button" class="link" data-do="decline">Decline</button></div></div></div>';
@@ -477,22 +478,39 @@ function standingPanel(p){
 function publicModal(){
  const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><div class="public-hero">${portrait(p.portrait,p.profile,'public-portrait')}<div><h2>${esc(p.profile)}</h2><small>Level ${p.level}</small></div></div><p>${esc(p.publicHistory)}</p>${reputationPanel(p.reputation)}</div>`;
 }
-function render(){draw();paintIntro();paintDeal()}
+// Paused: one screen over everything, on every phone and the shared screen, until someone starts it again.
+let ending=false;
+function paintPause(){
+ if(!document.body)return;let n=document.querySelector('#paused');const z=state?.phase==='connect'&&state.paused;
+ if(!z){n?.remove();ending=false;return}
+ if(!n){n=document.createElement('div');n.id='paused';document.body.append(n);endMic(false);quiet();
+  n.addEventListener('click',async e=>{const op=e.target.closest('[data-pause]')?.dataset.pause;if(!op||busy)return;
+   if(op==='ask'||op==='back'){ending=op==='ask';return paintPause()}
+   if(op==='leave'){if(await mutate('leave')){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render()}return}
+   stashDeal();if(boardCode)await screenDo(op);else await mutate(op);paintPause()})}
+ const runs=boardCode?!!screenKey:isHost(),may=!boardCode||!!screenKey,b=(op,t,main)=>'<button type="button" class="'+(main?'btn':'link')+'" data-pause="'+op+'">'+t+'</button>';
+ const html='<div class="modal-shade"></div><div class="modal stack" role="dialog" aria-modal="true" aria-label="Paused">'+(ending
+  ?'<h2>'+(runs?'End the game for everyone?':'Leave the game?')+'</h2><p class="muted">'+(runs?'No scores. Characters stay as they were before this game.':'The others play on. Your character stays in it and does nothing.')+'</p><div class="preview-actions">'+(runs?b('end','End the game',1):b('leave','Leave',1))+'<div class="row links">'+b('back','Go back')+'</div></div>'
+  :'<h2>Paused</h2><p class="muted">Round '+state.round+' of '+state.rounds+', '+clock()+' left.'+(z.by?' '+esc(z.by)+' paused it.':'')+'</p>'+(may?'<div class="preview-actions">'+b('resume','Keep playing',1)+'<div class="row links">'+b('ask',runs?'End the game':'Leave the game')+'</div></div>':'<p>Keep playing from any phone.</p>'))+'</div>';
+ if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}
+}
+function render(){draw();paintIntro();paintDeal();paintPause()}
 function draw(){
  needsRender=false;
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
- document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'';
+ document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase==='ended'?'Ended':state.phase):'';
  if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();paintBlv();void drawGames();void drawCards();return;}
  myCards=null;
  if(state.phase!=='connect')endMic(false);
  if(state.phase==='finished'){el.innerHTML=results();return;}
+ if(state.phase==='ended'){el.innerHTML='<section class="hero stack"><h1>Game ended.</h1><p>No scores. Every character is as it was before this game.</p><div class="row">'+button('New game','newgame','')+'</div></section>';return;}
  if(state.phase==='lobby'){el.innerHTML=boardCode?joinScreen():lobby();void drawQr();return;}
- if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+state.players.filter(p=>p.ready).length+' of '+state.players.length+' ready</strong>'+screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled')+'</div>':'');return;}
+ if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+state.players.filter(p=>p.ready).length+' of '+state.players.length+' ready</strong>'+button(ic('pause')+'Pause','pause','ghost')+screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled')+'</div>':'');return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World','island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act','bolt']];
- el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small><span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal()||dealCheck())+publicModal();
+ el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small>'+button(ic('pause')+'Pause','pause','ghost small')+'<span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal()||dealCheck())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
 // The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
@@ -571,6 +589,8 @@ el.addEventListener('click',async e=>{
  if(a==='chart'){chart=k;render();return}
  if(a==='public'){selectedPublic=k;render();return}
  if(a==='closepublic'){selectedPublic=null;render();return}
+ if(a==='pause'){stashDeal();return void(boardCode?screenDo('pause'):mutate('pause'))}
+ if(a==='newgame'){sessionStorage.removeItem('world-session');location.href='/';return}
  if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
  if(a==='back')return comeBack();
  if(a==='blv')return signIn();
@@ -618,10 +638,10 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;dealNews(before);followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else paintDeal();
+ state=next;dealNews(before);if(!state.paused)followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
-setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
+setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&!state?.paused&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
 document.querySelector('#blv')?.addEventListener('click',()=>blv?notify('Signed in as '+blv.name+'. Your games are saved to your BLV ID.'):signIn());
 document.addEventListener?.('click',()=>{if(!unlocked&&(boardCode||hostWhere==='screen'||document.querySelector('#join')))unlock()},true);
 render();startBlv();void poll();

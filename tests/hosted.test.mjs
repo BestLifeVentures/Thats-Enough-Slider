@@ -226,3 +226,20 @@ test('finished games free their spot, and a stale lobby gives way when every spo
  edit(v=>{v[codes[2]].expiresAt-=7200000});assert.equal((await make()).status,201);
  assert.equal((await req(app,'/api/rooms/'+codes[2]+'/board')).status,404);assert.equal((await req(app,'/api/rooms/'+codes[1]+'/board')).status,200);
 });
+
+test('anyone can pause, nothing moves while paused, and ending early frees every character unchanged',async()=>{
+ const {app,storage}=coordinator(),{a,b,c,path}=await game(app),go=(op,body,t)=>req(app,path+'/'+op,{expectedRound:1,...body},t);
+ const before=(await req(app,path+'/state',undefined,b.token)).data;
+ assert.equal((await go('pause',{},'nobody')).status,401);
+ const p=(await go('pause',{},b.token)).data;assert.equal(p.paused.by,'B');assert.ok(p.paused.left<=before.deadline-Date.now()+2000);
+ for(const op of ['ready','resolve','act','propose'])assert.equal((await go(op,{ready:true,text:'look around'},a.token)).status,409);
+ await app.alarm();assert.equal((await req(app,path+'/board')).data.round,1);
+ const back=(await go('resume',{},c.token)).data;assert.equal(back.paused,null);assert.ok(Math.abs(back.deadline-Date.now()-p.paused.left)<2000);
+ assert.equal((await go('ready',{ready:true},a.token)).status,200);
+ // The host leaves: someone else leads, and nobody waits for the one who left.
+ const left=(await go('leave',{},a.token)).data;assert.notEqual(left.hostId,left.me.id);assert.equal(left.players[0].ready,true);
+ assert.equal((await go('end',{},c.token)).status,403);
+ const over=(await go('end',{},b.token)).data;assert.equal(over.phase,'ended');assert.equal(over.results,null);
+ for(const [k,v] of storage.data)if(v?.variations)assert.ok(v.variations.every(x=>!x.activeRoom&&x.level===1),k);
+ assert.equal((await go('resume',{},b.token)).data.phase,'ended');
+});
