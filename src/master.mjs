@@ -54,7 +54,8 @@ export function applyTurn(room,raw){
  if(raw.newcomer){const only=room.players.find(p=>p.id===raw.newcomer.onlyFor)??null;addPerson(room,raw.newcomer,only)}
  const memo=words(raw.memory,700);if(memo)room.memory=memo;
  const t=raw.turn,route=t&&room.routes.find(r=>r.id===t.route&&r.progress<r.required),text=words(t?.text,200);
- if(route&&text.length>10&&room.world?.conditions&&['easier','harder'].includes(t.effect))room.world.conditions[room.round-1]={routeId:route.id,source:route.source??route.id,delta:t.effect==='easier'?-6:6,text};
+ // A turn lands on the NEXT round. Phones have already shown this round's odds, and those never move once shown.
+ if(route&&text.length>10&&room.world?.conditions&&['easier','harder'].includes(t.effect)&&room.round<room.rounds)room.world.conditions[room.round]={routeId:route.id,source:route.source??route.id,delta:t.effect==='easier'?-6:6,text,fromMaster:true};
  return room;
 }
 // An unusual idea, ruled on by the game master: what it could change, how hard it is, and which skills it leans on.
