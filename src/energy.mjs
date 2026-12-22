@@ -1,0 +1,61 @@
+// Energy: one resource for everything a character does in a round. Every number that sets a cost lives in this file,
+// and every one is provisional. The AI never sees or sets a cost: it names the kind of action, the engine prices it.
+// Rules 1 = the old action points (2 to 4 a round by table size). A game keeps the rules it started with.
+export const RULES=2;
+export const defaultRules=()=>[1,2].includes(Number(globalThis.process?.env?.JIVE_RULES))?Number(globalThis.process.env.JIVE_RULES):RULES;
+export const energetic=room=>(room?.rules??1)>=2;
+export const ENERGY=100;
+// One job's worth of work on a way out. A bigger job is two or three of these, never cheaper per piece and never dearer,
+// so splitting one job into small ones or bundling small ones into a big one changes nothing.
+export const UNIT=21;
+export const COST={advance:UNIT,protect:UNIT,discover:18,contact:23,passage:23,acquire:20,activate:23,develop:20,trade:18,invent:2*UNIT,improvise:UNIT};
+const SCALES=['advance','improvise'];
+// The same action costs the same at every table. This is only used to size how much work a way out needs.
+// 4.75 keeps a game about as hard as it was before energy (measured: 4 is much easier, 5.5 nearly unwinnable).
+export const JOBS=4.75;
+// A simulation may try another size without touching the game:  JIVE_JOBS=5 node scripts/simulate.mjs
+export const jobs=()=>Number(globalThis.process?.env?.JIVE_JOBS)||JOBS;
+export const STYLES=['Setting','Constructing','Altering','Promoting','Delivering','Sustaining','Analyzing','Coordinating'];
+// A work style is how a job is done. Each character has a rating from 0 to 100 for all eight. A higher rating means the
+// job costs less energy; it never decides whether they may do it. 50 costs the listed price.
+export const STYLE_SWING=.15; // rating 100 costs 15% less, rating 0 costs 15% more
+export const STYLE_DOES={Setting:'Planning, directing, defining',Constructing:'Building, assembling, creating',Altering:'Repairing, modifying, improving',Promoting:'Persuading, attracting support',Delivering:'Completing, transporting, distributing',Sustaining:'Maintaining, preserving, replenishing',Analyzing:'Investigating, evaluating, comparing',Coordinating:'Organizing people and resources'};
+export const styleBand=r=>r>=80?'Very efficient':r>=62?'Efficient':r>=40?'Average':r>=25?'Less efficient':'Low efficiency';
+// Characters written before ratings existed name their two natural styles: those read as efficient, the rest as average.
+export function styleRatings(character){
+ const given=character?.workStyles??{};
+ return Object.fromEntries(STYLES.map(k=>[k,Number.isFinite(given[k])?Math.min(100,Math.max(0,given[k])):character?.styles?.includes(k)?75:50]));
+}
+export function styleSummary(character){
+ const r=Object.entries(styleRatings(character)).sort((a,b)=>b[1]-a[1]),low=s=>STYLE_DOES[s].split(',')[0].toLowerCase();
+ const top=r.filter(([,v])=>v>=62).slice(0,2),bottom=r.filter(([,v])=>v<40).slice(-2);
+ return (top.length?'You save the most energy on '+top.map(([k])=>low(k)).join(' and ')+'.':'No kind of work is cheaper for you yet.')+(bottom.length?' '+bottom.map(([k])=>low(k)).join(' and ').replace(/^./,c=>c.toUpperCase())+' cost you more.':'');
+}
+const BY_METHOD={practical:'Constructing',relational:'Promoting',analytical:'Analyzing',organizing:'Coordinating',inventive:'Altering',prepared:'Sustaining'};
+const BY_INTENT={advance:'Constructing',protect:'Sustaining',discover:'Analyzing',contact:'Promoting',passage:'Promoting',acquire:'Delivering',activate:'Coordinating',invent:'Setting',improvise:'Altering',trade:'Delivering'};
+// The styles that can honestly describe each kind of action. A style outside this list is ignored, whoever named it.
+const FITS={advance:['Constructing','Altering','Delivering','Coordinating','Sustaining','Setting'],protect:['Sustaining','Constructing','Analyzing','Coordinating'],discover:['Analyzing','Promoting','Altering','Setting'],contact:['Promoting','Coordinating','Analyzing'],passage:['Promoting','Coordinating','Analyzing'],acquire:['Delivering','Promoting','Coordinating'],activate:['Coordinating','Setting','Promoting','Constructing'],invent:['Setting','Altering','Constructing'],improvise:STYLES,trade:['Delivering','Promoting']};
+const WORDS=[['Delivering',/\b(?:haul|carry|deliver|bring|fetch|ferry (?:it|them)|move the)\b/],['Setting',/\b(?:set (?:a|the) (?:plan|goal|course|order)|decide|prioriti[sz]e|lay out)\b/],['Sustaining',/\b(?:maintain|keep (?:it|them|the)|look after|tend|guard|watch over)\b/],['Altering',/\b(?:modify|adapt|repurpose|convert|rework|rig)\b/]];
+// The style of an action: what the game master named if it fits, else how the player said they would do it, else the usual way.
+export function styleOf(intent,method,named,text=''){
+ if(intent==='develop'||!BY_INTENT[intent])return null;
+ const ok=s=>STYLES.includes(s)&&FITS[intent].includes(s);
+ if(ok(named))return named;
+ if(ok(BY_METHOD[method]))return BY_METHOD[method];
+ const said=WORDS.find(([s,re])=>ok(s)&&re.test(String(text).toLowerCase()))?.[0];
+ return said??BY_INTENT[intent];
+}
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+// What an action costs this character right now. Inputs are all bounded: the kind of action, its size (1 to 3), the work
+// style, the round's conditions on that way out (-1 easier, 0, +1 harder), and the character's own efficiency.
+// A defining skill may make everything a little cheaper (character.energy.all) or lift one style (character.energy[Style],
+// points added to that rating). Both are optional; nothing sets them yet.
+export function energyCost({intent,scope=1,style=null,character=null,condition=0,units=null}){
+ const size=units??(SCALES.includes(intent)?clamp(Math.round(scope)||1,1,3):1);
+ const base=(COST[intent]??UNIT)*size;
+ const rating=style?clamp(styleRatings(character)[style]+(Number(character?.energy?.[style])||0),0,100):50;
+ const how=1-STYLE_SWING*(rating-50)/50;
+ const all=clamp(Number(character?.energy?.all)||1,.8,1.2);
+ const world=1+.1*clamp(Math.sign(condition),-1,1);
+ return {cost:clamp(Math.round(base*how*all*world),5,ENERGY),style,rating,band:style?styleBand(rating):null,size};
+}

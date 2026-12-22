@@ -127,3 +127,8 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .deal-lines{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}#deal-in .modal{z-index:46}#deal-in .modal-shade{z-index:45}.links{justify-content:center;gap:26px}.sound-hint{text-align:center;color:#ffcf70}
 .preview-actions:has(>.links),.preview-actions:has(>[data-act=changedeal]){display:grid;gap:14px;justify-items:center}.preview-actions:has(>.links)>.btn,.preview-actions:has(>[data-act=changedeal])>.btn{width:100%}
 #paused .modal{z-index:61;text-align:center}#paused .modal-shade{z-index:60}.status .btn{padding:6px 12px;min-height:0}
+
+/* Energy as one bar (games on the energy rules), and the eight work-style bars on the character card. */
+.energy-bar{display:block;width:100%;min-width:90px;height:10px;border-radius:99px;background:#4a4658;overflow:hidden}.energy-bar i{display:block;height:100%;background:var(--yellow);border-radius:99px}.big-dots .energy-bar{height:18px}
+.workstyles{border-top:1px solid var(--border);padding-top:12px}.workstyles>strong{display:flex;align-items:center;gap:6px}.workstyles>strong .ic{width:18px;height:18px;color:var(--yellow)}
+.ws .row{justify-content:space-between}.ws-bar{height:9px;border-radius:99px;background:#4a4658;overflow:hidden;margin:4px 0}.ws-bar i{display:block;height:100%;border-radius:99px}

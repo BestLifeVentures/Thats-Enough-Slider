@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -249,7 +249,7 @@ export class GameCoordinator{
        if(r.paused)reject(409,'The game is paused.');
        if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
        if(op==='draft')return json(200,{draft:result});
-       queueAction(r,current,text,result);await this.persist(r);
+       if(b.preview===true)previewAction(r,current,text,result);else queueAction(r,current,text,result);await this.persist(r);
        return json(200,this.privateView(r,current,vaults))
      })
    }
@@ -290,6 +290,7 @@ export class GameCoordinator{
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
+       case 'commit':commitAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
        case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;

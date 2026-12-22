@@ -1,3 +1,4 @@
+process.env.JIVE_RULES='1'; // these check the rules that games started under before energy
 // One test for each of the eight problems the December 2026 audit found. Each fails on the code before the fix.
 import test from 'node:test';
 import assert from 'node:assert/strict';

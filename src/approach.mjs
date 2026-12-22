@@ -25,7 +25,7 @@ export function localMethod(text,intent){
  if(!approach)return null;
  const method=/talk|persuad|ask|listen|conversation|negotia|relationship|convinc/.test(approach)?'relational':
  /analy|review|record|calculat|inspect|check|research|observ/.test(approach)?'analytical':
- /coordinat|assign|organize|organise|schedule|delegate|team|plan/.test(approach)?'organizing':
+ /coordinat|assign|organi[sz]|schedule|delegate|team|plan/.test(approach)?'organizing':
  /improvis|invent|repurpos|creativ|alternative|experiment/.test(approach)?'inventive':
  /practic|repair|build|equipment|tool|construct|mechanic/.test(approach)?'practical':
  /careful|prepar|rehears|slow|safety|patient/.test(approach)?'prepared':null;
