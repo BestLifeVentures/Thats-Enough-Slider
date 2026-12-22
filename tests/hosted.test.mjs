@@ -134,13 +134,15 @@ test('one person can play a whole game with practice players, and each story is 
  let s=(await req(app,path+'/start',{},a.token)).data;assert.equal(s.players.length,6);assert.equal(s.players.filter(p=>p.ready).length,4);
  const bot=s.players.find(p=>/practice/.test(p.name));
  s=(await req(app,path+'/propose',{to:bot.id,kind:'commitment',coin:5,effort:1,undertaking:'ferry'},a.token)).data;assert.equal(s.me.proposals.at(-1).status,'accepted');
- let stories=0;const hear=u=>app.fetch(new Request('https://pilot.example'+u,{headers:{'cf-connecting-ip':'x'}}));
+ let stories=0,parts=4;const hear=u=>app.fetch(new Request('https://pilot.example'+u,{headers:{'cf-connecting-ip':'x'}}));
  while(true){
   const board=(await req(app,path+'/board')).data;stories++;
-  const all=await Promise.all([1,2,3].map(()=>hear(board.voice.url)));assert.ok(all.every(r=>r.status===200));assert.equal(made,stories);
+  parts+=board.voice.urls.length;const all=await Promise.all([...board.voice.urls,...board.voice.urls].map(u=>hear(u)));assert.ok(all.every(r=>r.status===200));
+  if(stories===1){assert.equal(board.intro.length,4);assert.ok((await Promise.all(board.intro.map(hear))).every(r=>r.status===200))}else assert.equal(board.intro,null);
+  assert.equal(made,parts);
   assert.ok((await Promise.all(all.map(r=>r.arrayBuffer()))).every(b=>b.byteLength===4000));
   const part=await app.fetch(new Request('https://pilot.example'+board.voice.url,{headers:{range:'bytes=0-1'}}));assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-1/4000');assert.equal((await part.arrayBuffer()).byteLength,2);
-  assert.equal((await hear(path+'/voice?id=guess')).status,404);
+  assert.equal((await hear(path+'/voice?id=guess')).status,404);assert.equal((await hear(board.voice.urls[0].replace('part=0','part=9'))).status,404);
   if(board.phase==='finished')break;
   for(const t of [a,guest])await req(app,path+'/ready',{ready:true},t.token);
   assert.equal((await req(app,path+'/resolve',{expectedRound:board.round},a.token)).status,200);

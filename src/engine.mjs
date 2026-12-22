@@ -174,7 +174,7 @@ export function normalizeAction(room,p,text,raw){
  if(use&&use.quantity>(p.inventory[use.resource]??0)-reservedResource(p,use.resource))fail('Those resources are already committed or unavailable.');
  const method=localMethod(text,raw.intent)??(/\b(?:by|using|through|via|with the help of)\b/i.test(text)?permittedMethod(raw.intent,raw.method):null);
  const acquireResource=raw.intent==='acquire'&&/\bequipment\b/i.test(text)?'equipment':raw.intent==='acquire'?'supplies':null;
- if(usedAP(p)+ap>p.ap)fail('Not enough AP. Remove an action or choose a smaller effort.');
+ if(usedAP(p)+ap>p.ap)fail('Not enough energy. Remove an action or pick something smaller.');
  if(spend>p.coin-heldCoin(room,p.id)-reservedActionCoin(p))fail('Not enough uncommitted Coin.');
  return {id:id(),text:safeText(text,1000),category,intent:raw.intent,target:activation?.id??target?.id??null,attribute,ap,scope,spend,resourceUse:use,acquireResource,method,approach:safeText(raw.approach||text),contactProposal:raw.contactProposal&&typeof raw.contactProposal==='object'&&['discover','contact'].includes(raw.intent)?{role:safeText(raw.contactProposal.role,60),interest:safeText(raw.contactProposal.interest,180),wants:raw.contactProposal.wants,gives:raw.contactProposal.gives}:null,status:'queued'};
 }
@@ -183,11 +183,11 @@ function inventAction(room,p,text,raw){
  const idea=cleanIdea(room,raw.idea);if(!idea)fail(safeText(raw.clarify,200)||'Say what it is, what it is made from, and how it gets people to safety.');
  if(inventedCount(room)+room.players.flatMap(x=>x.actions).filter(a=>a.idea).length>=ideaLimit(room.players.length))fail('The island cannot take on another new plan. Put your effort into one that has started.');
  if(p.actions.some(a=>a.idea))fail('One new plan at a time.');
- if(usedAP(p)+2>p.ap)fail('Starting something new takes 2 AP.');
+ if(usedAP(p)+2>p.ap)fail('Starting something new takes 2 energy.');
  return plain(text,{category:'Create',intent:'invent',ap:2,scope:2,idea,method:permittedMethod('activate',raw.method),target:idea.name});
 }
 function improviseAction(p,text,ruling){
- if(usedAP(p)+ruling.effort>p.ap)fail('That takes '+ruling.effort+' AP.');
+ if(usedAP(p)+ruling.effort>p.ap)fail('That takes '+ruling.effort+' energy.');
  return plain(text,{category:'Create',intent:'improvise',ap:ruling.effort,scope:ruling.effort,ruling});
 }
 // Lifts last one round and never stack past these limits, however good the idea.
@@ -203,7 +203,7 @@ function resolveImprovised(room,p,a,publicEvents,round){
 function tradeAction(room,p,text,raw){
  const n=room.npcs.find(x=>x.id===raw.npc&&x.wants&&knowsPerson(p,x));if(!n)fail(safeText(raw.clarify,200)||'Name someone you have met who is looking for a trade.');
  if(n.done)fail('The '+n.role.toLowerCase()+' has already made a deal.');
- const ap=n.wants.kind==='time'?n.wants.amount:1;if(usedAP(p)+ap>p.ap)fail('That takes '+ap+' AP.');
+ const ap=n.wants.kind==='time'?n.wants.amount:1;if(usedAP(p)+ap>p.ap)fail('That takes '+ap+' energy.');
  const spend=n.wants.kind==='coin'?n.wants.amount:0;if(spend>p.coin-heldCoin(room,p.id)-reservedActionCoin(p))fail('They want '+spend+' Coin, more than you have free.');
  const use=['equipment','supplies'].includes(n.wants.kind)?{resource:n.wants.kind,quantity:n.wants.amount}:null;
  if(use&&use.quantity>(p.inventory[use.resource]??0)-reservedResource(p,use.resource))fail('They want '+use.quantity+' '+use.resource+', more than you have free.');
@@ -212,7 +212,7 @@ function tradeAction(room,p,text,raw){
 function resolveTrade(room,p,a,publicEvents,round){
  const n=room.npcs.find(x=>x.id===a.npc),route=room.routes.find(r=>r.id===n?.route),g=n?.gives;
  const useless=!n||n.done||g.kind==='work'&&(!route||route.progress>=route.required)||g.kind==='place'&&!route;
- const back=why=>{p.refund=(p.refund??0)+a.ap;p.privateUpdates.push(why+' You keep what you offered and get the time back.');return 'unavailable'};
+ const back=why=>{p.refund=(p.refund??0)+a.ap;p.privateUpdates.push(why+' You keep what you offered and get your energy back.');return 'unavailable'};
  if(useless)return back('The '+(n?.role??'trade').toLowerCase()+' had nothing left to trade.');
  if(g.kind==='lead'&&!discoverOpportunity(room,p,route??room.routes[0])&&!room.routes.some(r=>discoverOpportunity(room,p,r)))return back('The '+n.role.toLowerCase()+' knew nothing you had not heard.');
  n.done=true;if(a.spend){p.coin-=a.spend;n.coin+=a.spend}if(a.resourceUse)p.inventory[a.resourceUse.resource]-=a.resourceUse.quantity;
@@ -302,7 +302,7 @@ export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/10
        p.privateUpdates.push('The '+route.name+' was already done, so your work went into making room for more people.');
        if(opened)publicEvents.push('There is room for '+opened+' more on the '+route.name+'.');
      }else if(!canAddPlace(route)||a.intent==='protect'){
-       result='unavailable';if(round<room.rounds){p.refund=(p.refund??0)+a.ap;p.privateUpdates.push('The '+route.name+' was already done. You get that time back next round.');}
+       result='unavailable';if(round<room.rounds){p.refund=(p.refund??0)+a.ap;p.privateUpdates.push('The '+route.name+' was already done. You get that energy back next round.');}
        else p.privateUpdates.push('The '+route.name+' was already done.');
      }
      amount=0;

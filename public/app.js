@@ -2,13 +2,13 @@ const el=document.querySelector('#app');
 const toast=document.querySelector('#toast');
 let session=JSON.parse(sessionStorage.getItem('world-session')||'null');let vaultToken=localStorage.getItem('world-vault')||'';
 const room=k=>{const c=(new URLSearchParams(location.search).get(k)||'').toUpperCase();return /^[A-F0-9]{6}$/.test(c)?c:null};
-const boardCode=room('board')||new URLSearchParams(location.search).get('board');
+let boardCode=room('board')||new URLSearchParams(location.search).get('board');
 let joinCode=room('join');
 // A phone that closed the page can come back as the same player instead of joining twice.
 let last=null;try{last=JSON.parse(localStorage.getItem('world-last')||'null')}catch{}
 if(joinCode&&session&&session.code!==joinCode)session=null;
-let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,askProblem='',mic=null,dealForm=null,selectedPublic=null,preview=null,details={},lastPoll=0,needsRender=false,autoVoice=false,heard=null,asking=false;
-const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};sound.onended=sound.onpause=()=>paintVoice();
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,askProblem='',mic=null,dealForm=null,selectedPublic=null,preview=null,details={},lastPoll=0,needsRender=false,autoVoice=true,heard=null,asking=false;
+const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};
 let deviceVoice=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n??0).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -43,6 +43,7 @@ const ICON={
  island:'<path class="f" d="M2.5 20c2.5-5 16.5-5 19 0z"/><path d="M11 16c0-3.5.5-5.5 2-8M13 8c-2.5-3-6-2.5-7.5.5M13 8c2.5-3 6-2.5 7.5.5M13 8c-.5-2-2-3.5-4-4M13 8c.5-2 2-3.5 4-4"/>',
  person:'<circle class="f" cx="12" cy="7.5" r="4"/><path class="f" d="M4 20.5c0-4.5 3.5-7 8-7s8 2.5 8 7z"/>',
  people:'<circle class="f" cx="9" cy="8" r="3.5"/><path class="f" d="M2.5 20c0-4 2.8-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2.2.9 3.5 3 3.5 5.7"/>',
+ wrench:'<path class="f" d="M20.5 7.2a5 5 0 0 1-6.7 5.5l-6.9 6.9a2 2 0 0 1-2.9-2.9l6.9-6.9a5 5 0 0 1 5.9-6.6l-2.9 2.9.6 2.6 2.6.6z"/>',
  bolt:'<path class="f" d="M13 2.5 4.5 14H11l-1 7.5L19 10h-6.5z"/>',
  coin:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/>',
  up:'<path d="M12 20V5M6 11l6-6 6 6"/>',back:'<path d="M4 9h10.5a5.8 5.8 0 0 1 0 11.5H9M8.5 4.5 4 9l4.5 4.5"/>',
@@ -59,7 +60,7 @@ const ICON={
 const ic=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICON[n]||ICON.star)+'</svg>';
 function notify(message){toast.textContent=message;toast.hidden=false;setTimeout(()=>toast.hidden=true,4200)}
 async function request(path,method='GET',payload,token=session?.token){
- const res=await fetch(path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
+ const res=await fetch(path,{method,signal:globalThis.AbortSignal?.timeout?.(method==='GET'?12000:60000),headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
 async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();return true;}catch(e){askProblem=op==='act'?e.message:'';if(op!=='act')notify(e.message);return false;}finally{busy=false}}
@@ -167,27 +168,45 @@ function startBlv(){
  paintBlv();if(code)void useCode(code);else askHub();
 }
 function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
-// The real narrator when the server has one; the device's own voice only when it does not.
-const voiceOn=()=>!sound.paused&&!sound.ended||deviceVoice;
-let voiceLoading=false;
-const voiceLabel=()=>voiceLoading?'Getting the narrator…':voiceOn()?'Stop':boardCode&&!autoVoice?'Turn on the narrator':'Read aloud';
+// The narrator speaks from recordings loaded whole before they play, so a slow connection never makes a stutter.
+// A browser only allows sound after a tap: until then the button says so, and the first tap anywhere turns it on.
+let playing=null,voiceLoading=false,blocked=false,unlocked=false,soundAt=0;const clips=new Map();
+function clip(url){
+ if(!clips.has(url)){const p=fetch(url).then(r=>{if(!r.ok)throw new Error('No voice');return r.blob()}).then(b=>URL.createObjectURL(b));p.catch(()=>clips.delete(url));clips.set(url,p);
+  if(clips.size>30){const [old,was]=clips.entries().next().value;clips.delete(old);was.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}}
+ return clips.get(url);
+}
+function hush_(){const p=playing;playing=null;p?.stop?.();sound.pause();if(deviceVoice)speechSynthesis.cancel();deviceVoice=false;voiceLoading=false}
+async function playClips(urls){
+ hush_();const run=playing={};voiceLoading=true;paintVoice();urls.forEach(u=>clip(u).catch(()=>{}));
+ try{for(const u of urls){
+  const src=await clip(u);if(playing!==run)return false;
+  const over=new Promise(done=>{run.stop=done;sound.onended=done;sound.onerror=done});sound.src=src;await sound.play();voiceLoading=false;paintVoice();await over;if(playing!==run)return false;
+ }playing=null;paintVoice();return true}
+ catch(e){if(playing===run){playing=null;voiceLoading=false}if(e.name==='NotAllowedError')blocked=true;paintVoice();if(e.name==='AbortError')return false;throw e}
+}
+const SILENT=()=>'data:audio/wav;base64,'+btoa('RIFF\xb4\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x90\x01\0\0'+'\x80'.repeat(400));
+function unlock(){if(unlocked||playing)return;unlocked=true;if(blocked)soundAt=Date.now();blocked=false;sound.onended=sound.onerror=null;sound.src=SILENT();sound.play().then(()=>followStory()).catch(e=>{if(e.name==='NotAllowedError')unlocked=false})}
+const voiceOn=()=>!!playing||deviceVoice;
+const voiceLabel=()=>boardCode?(blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
 function paintVoice(){document.querySelectorAll('[data-act=narrate]').forEach(b=>b.textContent=voiceLabel())}
-function quiet(){sound.pause();voiceLoading=false;autoVoice=false;if(deviceVoice)speechSynthesis.cancel();deviceVoice=false;paintVoice()}
+function quiet(){hush_();paintVoice()}
 function deviceRead(){if(!window.speechSynthesis)return notify('The voice is unavailable. Read it aloud.');const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>{deviceVoice=false;paintVoice()};deviceVoice=true;speechSynthesis.speak(u);paintVoice()}
 async function speak(){
- const url=state?.voice?.url;if(!url)return state?.voicePending?notify('The narrator is still writing. One moment.'):deviceRead();
- heard=url;voiceLoading=true;paintVoice();try{sound.src=url;await sound.play()}catch(e){if(e.name==='NotAllowedError'){autoVoice=false;heard=null}else if(e.name!=='AbortError')deviceRead()}voiceLoading=false;paintVoice();
+ const v=state?.voice;if(!v?.url)return state?.voicePending?notify('The narrator is still writing. One moment.'):deviceRead();
+ heard=v.url;try{await playClips(v.urls??[v.url])}catch{if(blocked)heard=null;else deviceRead()}
 }
-// The shared screen reads each new story by itself once someone has turned the narrator on.
-function followStory(){if(boardCode&&autoVoice&&state?.voice?.url&&state.voice.url!==heard)void speak()}
+// The shared screen reads each new story by itself, after the opening has been told.
+function followStory(){if(!boardCode||!autoVoice||blocked)return;state?.intro?.forEach(u=>clip(u).catch(()=>{}));if(state?.voice?.url&&state.voice.url!==heard&&!introDue())void speak()}
 const joinForm=()=>'<form id="join" class="card stack"><h2>'+(joinCode?'Join game '+joinCode:'Join a game')+'</h2>'+(joinCode?'<input type="hidden" name="code" value="'+joinCode+'">':label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required autocomplete="off" style="text-transform:uppercase">'))+label('Your name','<input name="name" placeholder="Name" required maxlength="30" autocomplete="given-name">')+'<button class="btn'+(joinCode?'':' secondary')+'">Join room</button>'+(joinCode?'':button('Show on this TV or laptop','tv','ghost'))+'</form>';
 const backCard=()=>last&&(!joinCode||last.code===joinCode)?'<section class="card stack"><h2>Back to game '+esc(last.code)+'</h2>'+button('Continue as '+esc(last.name||'yourself'),'back','')+'</section>':'';
 // Where a game runs. A TV or computer only shows it; a phone also plays.
 const WHERE=[['screen','tv','On this screen','TV or computer. Everyone joins by phone.'],['phone','phone','On my phone','I am playing too.']];
 let hostWhere=typeof innerWidth!=='undefined'&&innerWidth>=900?'screen':'phone';
 let screenKey='';try{const k=JSON.parse(localStorage.getItem('world-screen')||'null');if(k&&k.code===boardCode?.toUpperCase())screenKey=k.token}catch{}
+function openBoard(code,key=''){boardCode=code;screenKey=key;state=null;lastPoll=0;history.pushState(null,'','/?board='+code);render();paintBlv();scrollTo(0,0)}
 async function startOnScreen(body){
- busy=true;try{const d=await request('/api/rooms','POST',{...body,screen:true},null);localStorage.setItem('world-screen',JSON.stringify({code:d.code,token:d.screenToken}));location.href='/?board='+d.code}catch(e){notify(e.message)}finally{busy=false}
+ busy=true;try{const d=await request('/api/rooms','POST',{...body,screen:true},null);localStorage.setItem('world-screen',JSON.stringify({code:d.code,token:d.screenToken}));openBoard(d.code,d.screenToken)}catch(e){notify(e.message)}finally{busy=false}
 }
 async function screenDo(op,body={}){
  if(busy)return;busy=true;try{state=await request('/api/rooms/'+boardCode+'/'+op,'POST',{...body,expectedRound:state.round},screenKey);needsRender=true}catch(e){notify(e.message)}finally{busy=false}render();
@@ -196,7 +215,7 @@ const screenButton=(text,op,cls='secondary',extra='')=>button(text,'screen',cls,
 function joinScreen(){
  const ps=state.players,choosing=ps.filter(p=>!p.profile),ready=ps.length>=3&&!choosing.length;
  return '<div class="hero join-screen"><div class="stack"><div><div class="eyebrow">Join the game</div><h1>'+state.code+'</h1><p>Point your phone camera at the code, or go to '+esc(location.host)+' and type '+state.code+'.</p></div><div>'+ps.map(p=>'<div class="line row"><div><strong>'+esc(p.name)+'</strong> <small>'+esc(p.profile||'Choosing a character')+'</small></div>'+(screenKey?screenButton('Remove','remove','ghost small','data-id="'+p.id+'" aria-label="Remove '+esc(p.name)+'"'):'')+'</div>').join('')+'</div>'
- +(screenKey?'<div class="row wrap">'+screenButton('Start game','start','',ready?'':'disabled')+(ps.length<12?screenButton('Add a practice player','bot','ghost'):'')+'</div>':'')
+ +(screenKey?'<div class="row wrap">'+screenButton('Start game','start','',ready?'':'disabled')+(ps.length<12?screenButton('Add a practice player','bot','ghost'):'')+'</div>':'')+'<div class="row">'+button(voiceLabel(),'narrate','ghost small')+'</div>'
  +'<p class="muted">'+(ps.length<3?(ps.length?3-ps.length+' more to start.':'Waiting for phones. You need at least 3 players.'):choosing.length?'Waiting for '+choosing.map(p=>esc(p.name)).join(', ')+' to choose a character.':screenKey?'Everyone is ready.':'Ready to start.')+'</p></div>'+qrBox()+'</div>';
 }
 function landing(){
@@ -248,15 +267,21 @@ const tile=(name,mark='')=>'<span class="tile c-'+name+'">'+ic(name)+(mark?'<b>'
 const ODDS={good:'Good odds',even:'Even odds',long:'Long shot',sure:'Sure thing'};
 // Why a move suits this character: the trait it leans on, and the odds.
 const reads=m=>'<span class="reads '+esc(m.odds||'')+'">'+(m.odds?ODDS[m.odds]:'')+(m.uses?'<small>'+(m.fit==='suits'?'Plays to your '+esc(m.uses):m.fit==='stretch'?esc(m.uses)+' is not your thing':'Uses '+esc(m.uses))+'</small>':'')+'</span>';
-const dots=(left,total,small)=>'<span class="dots'+(small?' small':'')+'" role="img" aria-label="'+left+' of '+total+' action points">'+Array.from({length:total},(_,i)=>'<i class="'+(i<left?'on':'')+'"></i>').join('')+'</span>';
-const cost=n=>'<span class="cost" aria-label="Costs '+n+' action point'+(n===1?'':'s')+'">−'+n+'<i></i></span>';
+const dots=(left,total,small)=>'<span class="dots'+(small?' small':'')+'" role="img" aria-label="'+left+' of '+total+' energy">'+Array.from({length:total},(_,i)=>'<i class="'+(i<left?'on':'')+'">'+ic('bolt')+'</i>').join('')+'</span>';
+const cost=n=>'<span class="cost" aria-label="Costs '+n+' energy">−'+n+ic('bolt')+'</span>';
+const GOODS={supplies:'box',equipment:'wrench'};
+// What is left to spend this round: everything already promised to an action is taken off.
+function purse(){
+ const p=me(),spent=p.actions.reduce((n,a)=>n+(a.spend||0),0),free=k=>(p.inventory[k]||0)-p.actions.reduce((n,a)=>n+(a.resourceUse?.resource===k?a.resourceUse.quantity:0),0);
+ return '<div class="purse">'+[['bolt','Energy',p.ap+'<small>/'+(p.ap+usedPoints())+'</small>'],['coin','Coin',fmt(p.coin-spent)],['box','Supplies',fmt(free('supplies'))],['wrench','Equipment',fmt(free('equipment'))]].map(([i,t,v])=>'<div class="k-'+i+'">'+ic(i)+'<div><strong>'+v+'</strong><small>'+t+'</small></div></div>').join('')+'</div>';
+}
 const usedPoints=()=>me().actions.reduce((n,a)=>n+a.ap,0);
 const chip=(t,cls='',icon='')=>'<span class="got '+cls+'">'+(icon?ic(icon):'')+esc(t)+'</span>';
 // The long sentences stay under Details; a chip says the same thing in a few words.
 const SHORT=[[/^([A-Z][A-Za-z]+) \+(\d+)$/,m=>[''+m[1],'','up']],[/^You learned: /,()=>['New secret','new','key']],[/^Discovered a new private opportunity: (.+)\.$/,m=>['Found '+m[1],'new','flag']],
- [/^You earned (\d+) Coin/,m=>['+'+m[1],'new','coin']],[/^You came away with (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new','box']],[/^Acquired (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new','box']],[/^Used (\d+) (\w+)/,m=>['−'+m[1]+' '+m[2],'','box']],
+ [/^You earned (\d+) Coin/,m=>['+'+m[1],'new','coin']],[/^You came away with (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new',GOODS[m[2]]||'box']],[/^Acquired (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new',GOODS[m[2]]||'box']],[/^Used (\d+) (\w+)/,m=>['−'+m[1]+' '+m[2],'',GOODS[m[2]]||'box']],
  [/^(\d+) Coin accepted/,m=>['−'+m[1],'','coin']],[/^Everyone works better/,()=>['Team boost','new','bolt']],[/^You set (.+) up well/,m=>['Boosted '+m[1],'new','bolt']],[/^(.+) helped you out/,m=>[''+m[1]+' helped you','new','bolt']],
- [/kept the deal: (.+)\.$/,m=>[''+m[1],'new','swap']],[/^Your idea holds up: ([^.]+)\./,m=>['Opened '+m[1],'new','bulb']],[/^Your effort opened ([^.]+)\./,m=>['Opened '+m[1],'new','door']],[/time back/,()=>['Points back','','back']],[/^A setback/,()=>['Setback','bad','warn']],
+ [/kept the deal: (.+)\.$/,m=>[''+m[1],'new','swap']],[/^Your idea holds up: ([^.]+)\./,m=>['Opened '+m[1],'new','bulb']],[/^Your effort opened ([^.]+)\./,m=>['Opened '+m[1],'new','door']],[/energy back/,()=>['Energy back','','back']],[/^A setback/,()=>['Setback','bad','warn']],
  [/nothing new\.$/,()=>['Nothing new','']],[/^Nothing changed/,()=>['No change','']],[/^(The .+) knows you now/,m=>['Met t'+m[1].slice(1),'new','talk']],[/^Action skipped: Coin/,()=>['Not enough Coin','bad']],[/no longer available locally/,()=>['All gone','bad']],[/already done, so your work/,()=>['Making room','new','people']],
  [/^Agreement fulfilled/,()=>['Deal kept','new','swap']],[/^Agreement attempted/,()=>['Deal tried','','swap']],[/^Agreement broken/,()=>['Deal broken','bad','cross']]];
 // The part a trait played. Only said when it is true: a strong trait on a win, a weak one on a miss, luck otherwise.
@@ -273,7 +298,7 @@ function whatHappened(){
 }
 // The last chance to choose. Without a way out picked, a player is left behind even when there is room.
 const noWayOut=()=>state.phase==='connect'&&state.round>=state.rounds&&!me()?.plan;let warnedWay='';
-const steps=()=>'<div class="steps">'+[['talk','Talk','Out loud, at the table. Make deals.'],['bolt','Act','Spend your action points on what your character does.'],['ring','Pick a way out','It has to be finished, with room for you.'],['check','Tap Ready','Then see what happened.']].map(([n,t,d])=>tile(n)+'<div><strong>'+t+'</strong><small>'+d+'</small></div>').join('')+'</div>';
+const steps=()=>'<div class="steps">'+[['talk','Talk','Out loud, at the table. Make deals.'],['bolt','Act','Spend your energy on what your character does.'],['ring','Pick a way out','It has to be finished, with room for you.'],['check','Tap Ready','Then see what happened.']].map(([n,t,d])=>tile(n)+'<div><strong>'+t+'</strong><small>'+d+'</small></div>').join('')+'</div>';
 // The opening: who you are, what broke, why it is urgent. Lives outside the page so a refresh never restarts it.
 let introAt=0,introNext=0;const introKey=()=>'world-intro-'+state.code+(boardCode?'-tv':'');
 const numberWord=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'][n]||n;
@@ -286,17 +311,25 @@ function introScenes(){
   '<div class="say mid"><h1>'+numberWord(state.routes.length)+' ways off. None of them work.</h1><p>Fix one together. Seats are limited, so not everyone may fit.</p><div class="outs">'+state.routes.map(r=>tile(wayName(r))+'<div><strong>'+esc(r.name)+'</strong><small>Room for '+r.capacity+' of '+state.players.length+'</small></div>').join('')+'</div></div>',
   '<div class="say mid"><h1>'+numberWord(state.rounds)+' rounds until the storm.</h1>'+steps()+'<p>Get off, or get left behind. The more people who make it, the better everyone does.</p></div>'];
 }
+const introDue=()=>state?.phase==='connect'&&state.round===1&&(me()?.character||boardCode)&&!sessionStorage.getItem(introKey());
+// On the shared screen each scene stays up until the narrator has finished it.
+function tellScene(at){
+ const url=boardCode&&autoVoice&&!blocked&&state.intro?.[at];if(!url)return;
+ introNext=Date.now()+40000;const next=ms=>{if(introAt===at)introNext=Date.now()+ms};
+ playClips([url]).then(done=>next(done?700:5000)).catch(()=>{next(9000);const h=document.querySelector('#intro .sound-hint');if(h&&blocked)h.hidden=false});
+}
 function paintIntro(){
  if(!document.body)return;let n=document.querySelector('#intro');
- const on=state?.phase==='connect'&&state.round===1&&(me()?.character||boardCode)&&!sessionStorage.getItem(introKey());
+ const on=introDue();
  if(!on){if(n)n.remove();introAt=0;return}
  if(n&&n.dataset.at===String(introAt))return;
- if(!n){n=document.createElement('div');n.id='intro';document.body.append(n);n.addEventListener('click',e=>{if(e.target.closest('[data-skip]'))introAt=99;else if(boardCode||e.target.closest('[data-next]'))introAt++;else return;nextIntro()})}
+ if(!n){n=document.createElement('div');n.id='intro';document.body.append(n);n.addEventListener('click',e=>{if(boardCode&&Date.now()-soundAt<500){n.querySelector('.sound-hint').hidden=true;return tellScene(introAt)}if(e.target.closest('[data-skip]'))introAt=99;else if(boardCode||e.target.closest('[data-next]'))introAt++;else return;nextIntro()})}
  const all=introScenes();n.dataset.at=introAt;introNext=Date.now()+9000;
- n.innerHTML='<div class="scene" role="dialog" aria-modal="true" aria-label="The story so far">'+all[introAt]+'<div class="intro-foot"><span class="bars">'+all.map((_,i)=>'<i class="'+(i<=introAt?'on':'')+'"></i>').join('')+'</span>'+(boardCode?'':button(introAt===all.length-1?'Begin':'Next','','',' data-next'))+(introAt<all.length-1&&!boardCode?'<button type="button" class="link" data-skip>Skip</button>':'')+'</div></div>';
+ n.innerHTML='<div class="scene" role="dialog" aria-modal="true" aria-label="The story so far">'+all[introAt]+'<div class="intro-foot"><span class="bars">'+all.map((_,i)=>'<i class="'+(i<=introAt?'on':'')+'"></i>').join('')+'</span>'+(boardCode?'':button(introAt===all.length-1?'Begin':'Next','','',' data-next'))+(introAt<all.length-1&&!boardCode?'<button type="button" class="link" data-skip>Skip</button>':'')+(boardCode?'<small class="sound-hint" '+(blocked?'':'hidden')+'>Tap the screen for sound</small>':'')+'</div></div>';
+ tellScene(introAt);
 }
 function nextIntro(){
- if(introAt>3){sessionStorage.setItem(introKey(),'1');if(!boardCode){recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen)}render()}
+ if(introAt>3){if(boardCode)hush_();sessionStorage.setItem(introKey(),'1');if(!boardCode){recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen)}render()}
  paintIntro();
 }
 function recapModal(){
@@ -311,7 +344,13 @@ function npcModal(){
  return '<div class="modal-shade" data-act="closenpc"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Make this deal"><h2>'+esc(n.role)+'</h2><p class="muted">'+esc(n.interest)+'</p><div class="line"><small>You give</small><br><strong>'+esc(n.wants)+'</strong></div><div class="line"><small>You get</small><br><strong>'+esc(n.gives)+'</strong></div><div class="row"><span>'+cost(n.cost||1)+'</span>'+dots(me().ap,me().ap+usedPoints())+'</div>'+(askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':'')+'<div class="preview-actions">'+button(asking?'Working it out…':'Make the deal','npcyes','',asking?'disabled':'')+button('Not now','closenpc','ghost')+'</div></div>';
 }
 const knows=(n,of)=>(n>=of?ic('people'):ic('lock'))+(n>=of?'Everyone knows this':n<=1?'Only you know this':n+' of '+of+' know this');
-const scene=()=>state.sceneImage?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(state.sceneImage.url)?'<figure class="round-scene"><img src="'+esc(state.sceneImage.url)+'" alt="Illustration of the island in this round"><figcaption>Scene illustration · decisions use the world facts above.</figcaption></figure>':'';
+// The picture takes a while to draw. Until the new one is fully here, the last one (or the island) stays up.
+let art={src:'/art/island.webp',url:''};
+function loadArt(){
+ const s=state?.sceneImage,url=s?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(s.url)?s.url:'';if(!url||art.url===url||art.getting===url)return;art.getting=url;
+ fetch(url).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{const src=URL.createObjectURL(b),i=new Image();i.src=src;return (i.decode?.()??Promise.resolve()).catch(()=>{}).then(()=>{const old=art.src;art={src,url};document.querySelectorAll('.round-scene img').forEach(x=>x.src=src);document.querySelectorAll('.round-scene').forEach(x=>x.classList.remove('drawing'));if(old.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(old),3000)})}).catch(()=>{art.getting=''});
+}
+const scene=()=>{const s=state.sceneImage;if(!s||s.status==='unavailable'&&!art.url)return '';if(typeof fetch==='function')loadArt();return '<figure class="round-scene'+(s.status==='pending'||s.status==='ready'&&art.url!==s.url?' drawing':'')+'"><img src="'+esc(art.src)+'" alt="The island this round"></figure>'};
 // The phone's World: the story, your message, then one line per way out, person and player. Tap a line for the rest.
 const stormIn=()=>{const n=state.rounds-state.round;return ic('storm')+(n>0?'The storm hits in '+(n+1)+' rounds':'Last round before the storm')};
 const canLeave=(seats,of)=>seats>=of?'Room for everyone to leave':seats?seats+' of '+of+' can leave':'Nobody can leave yet';
@@ -331,7 +370,7 @@ function worldBoard(){
  const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
  return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Round ${state.round} of ${state.rounds}</div><h1>${stormIn()}</h1></div>${boardCode?'<div class="clock" data-clock>'+clock()+'</div>':''}</div><p class="story">${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(canLeave(progress,state.players.length),progress>=state.players.length?'good':'gold')}${button(voiceLabel(),'narrate',boardCode&&!autoVoice?'':'ghost')}</div></section>
  ${!boardCode&&me()?.note?'<section class="card stack private-note"><div class="eyebrow">Only you see this</div><p class="story">'+esc(me().note)+'</p></section>':''}
- ${state.sceneImage?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(state.sceneImage.url)?'<figure class="round-scene"><img src="'+esc(state.sceneImage.url)+'" alt="Illustration of the island in this round"><figcaption>Scene illustration · decisions use the world facts above.</figcaption></figure>':''}
+ ${scene()}
  ${state.last?'<section class="card stack"><h2>Round '+state.last.round+' results</h2>'+whatHappened()+'</section>':''}
  <section class="stack"><div class="row"><h2>Paths to safety</h2><small>${boardCode?'What is ready, and how many fit':me()?.plan?'Change your plan any time':'Choose your safety plan below'}</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p>${r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.invented?' A player\'s own idea.':r.dynamic?' Discovered by the table.':'')+'</small>':''}<div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress>=r.required?(r.placeCost?'Extra work makes room: '+(r.placeWork||0)+'/'+r.placeCost:'Done'):r.progress+' of '+r.required+' work done'}</small><small>${r.planned} going · room for ${r.capacity}</small></div>${!boardCode&&me()?button(me().plan===r.id?'Your plan':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id='+esc(r.id)):''}</article>`).join('')}</div></section>
  <div class="split"><section class="card"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><div class="person-line">'+portrait(p.portrait,p.profile)+'<div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div></div>'+(boardCode?pill(p.ready?'Ready':'Talking'):button('Public profile','public','ghost','data-id="'+p.id+'"'))+'</div>').join('')}</section><section class="card"><h2>Known people</h2>${state.npcs.map(n=>'<div class="line"><strong>'+esc(n.role)+'</strong>'+(n.private?' '+pill('Only you know','gold'):'')+'<br><small>'+esc(n.interest)+'</small>'+(n.wants?'<br><small>'+(n.done?'Has made a deal.':'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.')+'</small>'+(!n.done&&!boardCode&&me()?button('Make this deal','deal-npc','ghost','data-text="Give the '+esc(n.role.toLowerCase())+' '+esc(n.wants)+'"'):''):'')+(n.stock?'<br><small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join('')}</section></div></div>`;
@@ -352,7 +391,7 @@ function reputationPanel(values){
 const GOOD_FOR={Reasoning:'finding things out, protecting work',Creativity:'repairs, new ideas',Communication:'winning people over, getting supplies',Discernment:'finding things out, reading people',Resourcefulness:'repairs, getting supplies',Execution:'repairs, organizing',Confidence:'winning people over',Composure:'protecting work',Adaptability:'protecting work'};
 const CHART_SAYS={capabilities:'The higher it is, the more often that kind of job works.',personality:'Helps with some jobs, and with ideas of your own.',motivations:'What you care about most is worth the most points.'};
 function character(){
- const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="character-hero">${portrait(c.portrait,c.name,'hero-portrait')}<div class="title-group"><small>Your character</small><h1>${esc(c.name)}</h1><small>Level ${p.level} · ${esc(p.ambition)} ambition · ${fmt(p.wealth)} wealth</small>${c.unapproved?pill('Extra-seat profile'):''}</div></div><div class="grid three stats"><div class="card flat"><small>Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>Equipment</small><div class="stat">${fmt(p.inventory.equipment)}</div></div><div class="card flat"><small>Supplies</small><div class="stat">${fmt(p.inventory.supplies)}</div></div></div><div class="chart-tabs">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<p class="muted center">${CHART_SAYS[chart]}</p>${fold('traits','<strong>What each one does</strong>','',Object.entries(c[chart]).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="trait"><div class="row"><strong>'+esc(k)+'</strong><strong>'+v+'</strong></div><small>'+(chart==='motivations'?esc(p.objectives.find(o=>o.id===k)?.label||'')+' · '+(p.objectives.find(o=>o.id===k)?.points??0)+' points':'Good for '+(GOOD_FOR[k]||'ideas of your own'))+'</small></div>').join(''))}<div class="row wrap"><small>Natural work styles</small><span>${esc(c.styles.join(', '))}</span></div><details class="backstory"><summary>Backstory</summary><p>${esc(c.background)}</p><p><strong>Development opportunity</strong><br>${esc(c.development||'Explore how this life develops.')}</p></details></section>
+ const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="character-hero">${portrait(c.portrait,c.name,'hero-portrait')}<div class="title-group"><small>Your character</small><h1>${esc(c.name)}</h1><small>Level ${p.level} · ${esc(p.ambition)} ambition · ${fmt(p.wealth)} wealth</small>${c.unapproved?pill('Extra-seat profile'):''}</div></div><div class="grid three stats"><div class="card flat"><small>${ic('coin')} Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>${ic('wrench')} Equipment</small><div class="stat">${fmt(p.inventory.equipment)}</div></div><div class="card flat"><small>${ic('box')} Supplies</small><div class="stat">${fmt(p.inventory.supplies)}</div></div></div><div class="chart-tabs">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<p class="muted center">${CHART_SAYS[chart]}</p>${fold('traits','<strong>What each one does</strong>','',Object.entries(c[chart]).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="trait"><div class="row"><strong>'+esc(k)+'</strong><strong>'+v+'</strong></div><small>'+(chart==='motivations'?esc(p.objectives.find(o=>o.id===k)?.label||'')+' · '+(p.objectives.find(o=>o.id===k)?.points??0)+' points':'Good for '+(GOOD_FOR[k]||'ideas of your own'))+'</small></div>').join(''))}<div class="row wrap"><small>Natural work styles</small><span>${esc(c.styles.join(', '))}</span></div><details class="backstory"><summary>Backstory</summary><p>${esc(c.background)}</p><p><strong>Development opportunity</strong><br>${esc(c.development||'Explore how this life develops.')}</p></details></section>
  ${fold('goals','<strong>'+ic('target')+'Your objectives</strong>',pill(p.objectives.filter(o=>o.done).length+' of '+p.objectives.length+' done'),p.objectives.map(o=>'<div class="line objective"><span class="dot '+(o.done?'done':'')+'"></span><div class="desc">'+esc(o.label)+'</div><strong>'+o.points+' pts</strong></div>').join(''))}
  ${p.standing?fold('word','<strong>'+ic('shield')+'Your word</strong>',pill((p.standing.points>0?'+':'')+p.standing.points+' pts',p.standing.points<0?'gold':'good'),standingPanel(p)):''}
  <section class="card">${reputationPanel(state.players.find(x=>x.id===p.id)?.reputation)}</section>
@@ -360,32 +399,71 @@ function character(){
  ${p.sharedHistory?.length?'<section class="card"><h2>Shared experiences</h2>'+p.sharedHistory.map(h=>'<div class="line"><strong>'+esc(h.player)+'</strong><p>'+h.experiences+' shared experiences · '+h.fulfilled+' verified fulfilled agreements · '+h.broken+' broken promises</p></div>').join('')+'</section>':''}
  ${state.last?button('See last round\'s results','recap','ghost'):''}</div>`;
 }
+// A deal in plain words, for the person sending it, the person getting it and the list.
+const both=id=>{const p=state.players.find(x=>x.id===id);return p?p.name+(p.profile&&p.profile!==p.name?' ('+p.profile+')':''):'Someone'};
+const DEAL={pending:'Waiting',accepted:'Agreed',declined:'Declined',withdrawn:'Taken back',expired:'Ran out of time',superseded:'Changed',conflicted:'Replaced'};
+function dealLines(d){
+ const n=id=>id===me().id?'You':(state.players.find(x=>x.id===id)?.name.split(' ')[0]??'They'),v=(id,one,you)=>n(id)+' '+(id===me().id?you:one),out=[],way=state.routes.find(r=>r.id===d.undertaking)?.name;
+ if(+d.effort)out.push(['bolt',v(d.to,'spends','spend')+' '+d.effort+' energy on '+(way||'a way out')]);
+ if(+d.coin)out.push(['coin',v(d.from,'pays','pay')+' '+fmt(+d.coin)+' Coin'+(d.kind==='conditional'?', only if the work succeeds':'')]);
+ if(+d.requestCoin)out.push(['coin',v(d.to,'pays','pay')+' '+fmt(+d.requestCoin)+' Coin']);
+ if(+d.quantity&&d.resource)out.push([GOODS[d.resource]||'box',v(d.from,'gives','give')+' '+d.quantity+' '+d.resource]);
+ if(d.information)out.push(['key',v(d.from,'shares','share')+' a secret']);
+ return '<div class="deal-lines">'+out.map(([i,t])=>tile(i)+'<strong>'+esc(t)+'</strong>').join('')+'</div>';
+}
+// A new deal comes up on the phone by itself, whatever screen is open and even while typing.
+const laterDeals=new Set();
+function paintDeal(){
+ if(!document.body)return;let n=document.querySelector('#deal-in');
+ const d=state?.phase==='connect'&&me()?.character&&!introDue()&&!mic&&!document.querySelector('.modal.recap')?me().proposals.find(x=>x.to===me().id&&x.status==='pending'&&!laterDeals.has(x.id)):null;
+ if(!d){n?.remove();return}if(n?.dataset.id===d.id)return;n?.remove();
+ n=document.createElement('div');n.id='deal-in';n.dataset.id=d.id;document.body.append(n);
+ n.innerHTML='<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="New deal"><div class="eyebrow">New deal</div><h2>'+esc(both(d.from))+' wants a deal</h2>'+dealLines(d)+(d.note?'<p class="muted">“'+esc(d.note)+'”</p>':'')+'<div class="preview-actions"><button type="button" class="btn" data-do="accept">Accept</button><div class="row links"><button type="button" class="link" data-do="later">Decide later</button><button type="button" class="link" data-do="decline">Decline</button></div></div></div>';
+ n.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||busy)return;const op=b.dataset.do;if(op==='later'){laterDeals.add(d.id);paintDeal();return notify('It is waiting under Deals until the round ends.')}
+  stashDeal();if(await mutate(op,{id:d.id}))notify(op==='accept'?'Deal made with '+both(d.from)+'.':'Declined.');else laterDeals.add(d.id);paintDeal()});
+}
+// Tells the sender what became of it.
+function dealNews(before){
+ if(!before?.me||!state?.me)return;for(const d of state.me.proposals){const was=before.me.proposals.find(x=>x.id===d.id)?.status;
+  if(d.from===me().id&&was==='pending'&&d.status!=='pending'){const say={accepted:' accepted your deal.',declined:' declined your deal.',expired:' did not answer in time. Your deal is gone.'}[d.status];if(say)notify(both(d.to)+say)}}
+}
+const hasTerms=d=>+d.coin||+d.requestCoin||+d.effort||+d.quantity&&d.resource||d.information;
+// One button: reads the sentence if nothing is filled in, checks it, then shows it in plain words before it goes.
+async function checkDeal(){
+ stashDeal();if(!hasTerms(dealForm)&&dealForm.note?.trim())await draftDeal();
+ const d=dealForm;if(!d)return;const miss=m=>{folds.add('terms');render();notify(m)};
+ if(!d.to)return miss('Who is it for? Choose them in the list.');
+ if(!hasTerms(d))return miss('Say what changes hands: Coin, goods or energy.');
+ if(+d.effort&&!d.undertaking)return miss('Which way out should they work on?');
+ // How it is paid follows from what is in it, so nobody has to pick a deal type.
+ d.kind=!+d.effort?'immediate':+d.coin&&!+d.requestCoin&&!(+d.quantity&&d.resource)&&!d.information&&d.kind!=='commitment'?'conditional':'commitment';
+ if(!+d.effort)d.undertaking='';d.from=me().id;d.check=true;document.activeElement?.blur?.();render();
+}
+const dealCheck=()=>!dealForm?.check?'':'<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Send this deal"><h2>Send this to '+esc(both(dealForm.to))+'?</h2>'+dealLines(dealForm)+'<p class="muted">They have until the round ends to accept.</p><div class="preview-actions">'+button('Send it','senddeal','')+'<button type="button" class="link" data-act="changedeal">Change it</button></div></div>';
 function agreements(){
  const p=me();
  const deals=p.proposals.slice().reverse();
  return html`<div class="stack"><section class="card row"><div><h2>Deals</h2><small>Agree out loud, then send it.</small></div>${button('New deal','newdeal','')}</section>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
- const incoming=d.to===p.id,other=incoming?d.fromName:d.toName;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'} ${esc(other)}</small><h3>${esc(d.kind[0].toUpperCase()+d.kind.slice(1))} agreement</h3></div>${pill(esc(d.status),d.status==='accepted'?'good':'')}</div>
- ${d.coin?'<div class="row"><span>'+esc(d.fromName)+' pays</span><strong>'+fmt(d.coin)+' Coin</strong></div>':''}${d.requestCoin?'<div class="row"><span>'+esc(d.toName)+' pays</span><strong>'+fmt(d.requestCoin)+' Coin</strong></div>':''}${d.quantity?'<div>'+d.quantity+' '+esc(d.resource)+' transferred</div>':''}${d.information?'<div>Private information revealed upon acceptance.</div>':''}${d.effort?'<div>'+esc(d.toName)+' commits '+d.effort+' action point'+(d.effort===1?'':'s')+' to '+esc(state.routes.find(r=>r.id===d.undertaking)?.name||d.undertaking)+'.</div>':''}
- ${d.coin&&d.effort?'<small>Payment '+(d.refund?'only on verified success':'upfront; no automatic refund')+'</small>':''}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
+ const incoming=d.to===p.id;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'}</small><h3>${esc(both(incoming?d.from:d.to))}</h3></div>${pill(DEAL[d.status]||esc(d.status),d.status==='accepted'?'good':'')}</div>
+ ${dealLines(d)}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
  ${d.status==='pending'&&state.phase==='connect'?'<div class="grid">'+(incoming?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+button('Edit','editdeal','secondary','data-id="'+d.id+'"'))+'</div>':''}</section>`
  }).join(''):'<div class="card empty">No agreements yet. Start with a conversation.</div>'}</div>`;
 }
 function dealEditor(){
  const d=dealForm;const p=me(); const people=state.players.filter(x=>x.id!==p.id);
  return html`<form id="deal" class="card stack"><div class="row"><h3>${d.replace?'Edit proposal':'New proposal'}</h3>${button('Close','closedeal','ghost')}</div>
- <label>Say the deal, with their name<textarea id="deal-text" placeholder="I'll pay Austin 150 Coin if he works on the ferry.">${esc(d.note||'')}</textarea></label><div class="grid duo">${button(ic('mic')+'Talk','speakdeal','ghost')}${button('Fill in the terms','draftdeal','secondary')}</div>
- ${label('Recipient',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,x.name])],d.to||''))}
- <details class="fold" data-fold="terms" ${folds.has('terms')||d.coin||d.requestCoin||d.effort||d.quantity||d.information?'open':''}><summary><strong>Terms</strong><small>Coin, goods, work</small></summary><div class="stack">${label('Agreement type',opt('kind',[['immediate','Immediate exchange'],['commitment','Upfront payment + effort promise'],['conditional','Payment on successful effort']],d.kind||'immediate'))}
- <div class="grid">${label('Coin you offer','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Coin you request','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}</div>
+ <label>Say the deal, with their name<textarea id="deal-text" placeholder="I'll pay Austin 150 Coin if he works on the ferry.">${esc(d.note||'')}</textarea></label><div class="grid duo">${button(ic('mic')+'Talk','speakdeal','ghost')}${button('Fill it in','draftdeal','ghost')}</div>
+ ${label('Who is it for?',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,both(x.id)])],d.to||''))}
+ <details class="fold" data-fold="terms" ${folds.has('terms')||d.coin||d.requestCoin||d.effort||d.quantity||d.information?'open':''}><summary><strong>Terms</strong><small>Coin, goods, work</small></summary><div class="stack">${+d.effort&&+d.coin?label('When do you pay?',opt('kind',[['conditional','Only if the work succeeds'],['commitment','Right away, trusting them']],d.kind||'conditional')):''}<div class="grid">${label('Coin you offer','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Coin you request','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}</div>
  ${label('Information you offer',opt('information',[[ '', 'None'],...p.knowledge.map(k=>[k.id,k.title])],d.information||''))}
  <div class="grid">${label('Resource you offer',opt('resource',[['','None'],['equipment','Equipment'],['supplies','Supplies']],d.resource||''))}${label('Quantity','<input type="number" name="quantity" min="0" max="20" value="'+esc(d.quantity||0)+'">')}</div>
- <div class="grid">${label('Their action points',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label('Effort target',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div></div></details>
- <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><small>Conditional offers currently support Coin for successful route effort. Read and check the terms before sending.</small><button class="btn">Send proposal</button></form>`;
+ <div class="grid">${label('Their energy',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label('Energy goes to',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div></div></details>
+ <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><button class="btn">Next</button></form>`;
 }
 function actions(){
  const p=me(),used=usedPoints(),total=p.ap+used,out=!p.ap;
- const row=a=>'<div class="move">'+tile(doName(a))+'<div><p>'+esc(a.text)+'</p><div class="chips">'+reads(a)+(a.spend?chip('−'+a.spend+' Coin','','coin'):'')+(a.resourceUse?chip('−'+fmt(a.resourceUse.quantity)+' '+a.resourceUse.resource,'','box'):'')+'</div>'+(a.ruling?.means||a.idea?'<small>If it works: '+esc(a.ruling?.means||a.idea.about)+'</small>':'')+'</div>'+cost(a.ap)+'<button type="button" class="undo" data-act="cancel" data-id="'+esc(a.id)+'" aria-label="Take this back">'+ic('cross')+'</button></div>';
- return html`<div class="stack"><section class="card stack">${sec('bolt','Your round','<strong>'+p.ap+' of '+total+' left</strong>')}<div class="big-dots">${dots(p.ap,total)}</div>${p.actions.length?p.actions.map(row).join(''):'<p class="muted">Nothing yet. Pick a move or say your own.</p>'}${out?'<p class="notice good">All points spent. Tap Ready.</p>':''}</section>
+ const row=a=>'<div class="move">'+tile(doName(a))+'<div><p>'+esc(a.text)+'</p><div class="chips">'+reads(a)+(a.spend?chip('−'+a.spend+' Coin','','coin'):'')+(a.resourceUse?chip('−'+fmt(a.resourceUse.quantity)+' '+a.resourceUse.resource,'',GOODS[a.resourceUse.resource]||'box'):'')+'</div>'+(a.ruling?.means||a.idea?'<small>If it works: '+esc(a.ruling?.means||a.idea.about)+'</small>':'')+'</div>'+cost(a.ap)+'<button type="button" class="undo" data-act="cancel" data-id="'+esc(a.id)+'" aria-label="Take this back">'+ic('cross')+'</button></div>';
+ return html`<div class="stack"><section class="card stack">${sec('bolt','Your round','<strong>'+p.ap+' of '+total+' energy left</strong>')}<div class="big-dots">${dots(p.ap,total)}</div>${p.actions.length?p.actions.map(row).join(''):'<p class="muted">Nothing yet. Pick a move or say your own.</p>'}${out?'<p class="notice good">All points spent. Tap Ready.</p>':''}</section>
  ${out?'':html`<section class="card stack">${sec('bulb','Your own idea')}<form id="action" class="stack"><textarea name="text" id="action-text" aria-label="What do you do?" placeholder="What do you do, and how?" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<div class="grid duo">${button(ic('mic')+'Talk','speakact','ghost')}<button class="btn" ${asking?'disabled':''}>${asking?'Working it out…':'Add it'}</button></div></form><div class="sizes"><span>Small ${cost(1)}</span><span>Big ${cost(2)}</span><span>Huge ${cost(3)}</span></div>${state.ai?'':'<small>The AI is off right now, so name a way out or a trait.</small>'}</section>
  <section class="card stack">${sec('flag','Quick moves for '+esc(p.character.name))}<div class="moves">${p.moves.map(m=>'<button type="button" class="quick" data-act="suggest" data-text="'+esc(m.text)+'">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+cost(1)+'</button>').join('')}</div></section>`}</div>`;
 }
@@ -399,7 +477,7 @@ function standingPanel(p){
 function publicModal(){
  const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><div class="public-hero">${portrait(p.portrait,p.profile,'public-portrait')}<div><h2>${esc(p.profile)}</h2><small>Level ${p.level}</small></div></div><p>${esc(p.publicHistory)}</p>${reputationPanel(p.reputation)}</div>`;
 }
-function render(){draw();paintIntro()}
+function render(){draw();paintIntro();paintDeal()}
 function draw(){
  needsRender=false;
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
@@ -414,7 +492,7 @@ function draw(){
  if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+state.players.filter(p=>p.ready).length+' of '+state.players.length+' ready</strong>'+screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled')+'</div>':'');return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World','island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act','bolt']];
- el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small>'+dots(me().ap,me().ap+usedPoints())+'<span class="clock" data-clock>'+clock()+'</span></div></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal())+publicModal();
+ el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small><span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal()||dealCheck())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
 // The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
@@ -474,7 +552,7 @@ el.addEventListener('submit',async e=>{
   if(added){actionDraft='';const box=document.querySelector('#action-text');if(box)box.value=''}
   render();if(added){scrollTo({top:0,behavior:'smooth'})}return;
  }
- if(f.id==='deal'){stashDeal();const send={...dealForm};dealForm=null;const sent=await mutate('propose',send);if(!sent){dealForm=send;render()}return;}
+ if(f.id==='deal')return void checkDeal();
 });
 el.addEventListener('input',e=>{
  if(e.target.id==='deal-text'){const who=namedIn(e.target.value),pick=document.querySelector('#deal [name=to]');if(who&&pick)pick.value=who}
@@ -484,6 +562,8 @@ el.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,k=b.dataset.id;
  if(busy)return;
  if(a==='tab'){stashDeal();askProblem='';tab=k;render();scrollTo(0,0);return}
+ if(a==='changedeal'){dealForm.check=false;render();return}
+ if(a==='senddeal'){const {check,from,...send}=dealForm,to=both(send.to);dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
  if(a==='screen')return screenDo(b.dataset.op,k?{id:k}:{});
  if(a==='where'){hostWhere=k;for(const x of document.querySelectorAll('[data-act=where]'))x.setAttribute('aria-pressed',x.dataset.id===k);document.querySelector('[data-hostname]').hidden=k==='screen';document.querySelector('[data-go]').textContent=k==='screen'?'Show the QR code':'Create game';return}
  if(a==='characters'){document.querySelector('[data-cards]')?.scrollIntoView({behavior:'smooth'});return}
@@ -494,7 +574,7 @@ el.addEventListener('click',async e=>{
  if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
  if(a==='back')return comeBack();
  if(a==='blv')return signIn();
- if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');location.href='/?board='+c;return}
+ if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');openBoard(c);return}
  if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
  if(a==='profile'){if(!details[k])try{details=await request('/api/characters')}catch{}if(details[k]){preview=k;render();return}} // no details: a tap picks, as before
@@ -528,7 +608,7 @@ el.addEventListener('click',async e=>{
  if(a==='speakact')return speech('#action-text');
  if(a==='speakdeal')return speech('#deal-text');
  if(a==='draftdeal')return draftDeal();
- if(a==='narrate'){if(voiceOn())return quiet();autoVoice=true;return void speak()}
+ if(a==='narrate'){if(boardCode){if(blocked){blocked=false;return followStory()}autoVoice=!autoVoice;if(!autoVoice)return quiet();heard=null;paintVoice();return followStory()}if(voiceOn())return quiet();return void speak()}
 });
 async function poll(){
  if(busy||(!session&&!boardCode))return;const now=Date.now();if(now-lastPoll<1200)return;lastPoll=now;
@@ -538,9 +618,10 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;followStory();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
+ state=next;dealNews(before);followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else paintDeal();
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
 document.querySelector('#blv')?.addEventListener('click',()=>blv?notify('Signed in as '+blv.name+'. Your games are saved to your BLV ID.'):signIn());
+document.addEventListener?.('click',()=>{if(!unlocked&&(boardCode||hostWhere==='screen'||document.querySelector('#join')))unlock()},true);
 render();startBlv();void poll();

@@ -1,4 +1,4 @@
-import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
+import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
 import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
@@ -6,9 +6,9 @@ import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLiv
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
-import { voiceKey,cleanVoice,voiceView,voiceEnabled,storyDone,storyChanging,startRecording,liveSound,wholeSound } from './voice.mjs';
+import { cleanVoice,voiceView,introView,voiceEnabled,voiceJob,voiceKeys,storyDone,storyChanging,record,wholeSound } from './voice.mjs';
 import { imageEnabled } from './image.mjs';
-import { reserveScene,sameScene,renderScene,sceneChunks,decodePng,keysFor,sceneView } from './scene.mjs';
+import { reserveScene,sameScene,renderScene,sceneChunks,decodeImage,keysFor,sceneView } from './scene.mjs';
 
 const DAY=86_400_000, INDEX='room-index';
 const roomKey=code=>'room:'+code, vaultKey=id=>'vault:'+id, tokenKey=t=>'token:'+t;
@@ -80,14 +80,14 @@ export class GameCoordinator{
    // cannot persist separately. Alarm scheduling is also backed by request-time expiry.
    await this.storage.put(writes);await this.nextAlarm(index);
  }
- async dropRooms(index,codes){for(const c of codes)delete index[c];await this.storage.transaction(async txn=>{for(const c of codes){await txn.delete([roomKey(c),voiceKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
+ async dropRooms(index,codes){for(const c of codes)delete index[c];await this.storage.transaction(async txn=>{for(const c of codes){await txn.delete([roomKey(c),...voiceKeys(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
  async cleanup(){
    const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
    if(expired.length)await this.dropRooms(index,expired);
    await this.nextAlarm(index);return index;
  }
- boardView(r){return {...publicView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
- privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ boardView(r){return {...publicView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
+ privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
@@ -116,7 +116,7 @@ export class GameCoordinator{
    if(info?.status!=='ready'||String(info.round)!==round)reject(404,'Scene illustration unavailable.');
    const keys=keysFor(r.code,r.sceneImage.chunks),rows=await this.storage.get(keys);
    const values=keys.map(k=>rows.get(k));if(!keys.length||values.some(x=>typeof x!=='string'))reject(404,'Scene illustration unavailable.');
-   return new Response(decodePng(values.join('')),{headers:{'content-type':'image/png','cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
+   const {bytes,type}=decodeImage(values.join(''));return new Response(bytes,{headers:{'content-type':type,'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
  }
  async resolved(r,vaults){
    seatBots(r);resolveRound(r);finishLives(r,vaults);playBots(r);
@@ -140,27 +140,24 @@ export class GameCoordinator{
    }
    return r;
  }
- // Recording begins as soon as the story is final, so most screens find it finished.
- warm(r){if(voiceEnabled(this.env)&&r.voiceId)this.ctx.waitUntil?.(this.voice(r.code,r.voiceId).then(v=>v.rec?.whole).catch(()=>{}))}
- voice(code,id){return this.locked(async()=>{
-   const r=await this.loadRoom(code);if(!voiceEnabled(this.env)||!id||r.voiceId!==id)reject(404,'No narration yet.');
-   const saved=await this.storage.get(voiceKey(code));if(saved?.id===id)return {bytes:saved.bytes};
-   const going=(this.voicing??=new Map()).get(id);if(going)return {rec:going};
-   if(r.voiceTries>=3)reject(404,'No narration.');
-   r.voiceTries++;await this.storage.put(roomKey(code),r); // counted before it is paid for, so failures are bounded too
-   const rec=startRecording(r.story.at(-1),r.voice,this.env);this.voicing.set(id,rec);
-   const kept=rec.whole.then(bytes=>this.locked(async()=>{
-     const c=await this.loadRoom(code).catch(()=>null);if(c?.voiceId===id)await this.storage.put(voiceKey(code),{id,bytes});
-   })).catch(e=>console.warn('Voice failed:',e.message)).finally(()=>this.voicing.delete(id));
-   this.ctx.waitUntil?.(kept);return {rec};
+ // Recording begins as soon as the words are final, so most screens find it finished.
+ warm(r,id=r.voiceId){const n=voiceEnabled(this.env)?voiceJob(r,id)?.lines.length??0:0;for(let i=0;i<n;i++)this.ctx.waitUntil?.(this.voice(r.code,id,i).then(v=>v.going).catch(()=>{}))}
+ voice(code,id,part){return this.locked(async()=>{
+   const r=await this.loadRoom(code),job=voiceEnabled(this.env)?voiceJob(r,id):null,text=job?.lines[part];if(!text)reject(404,'No narration yet.');
+   const key=job.key+part,saved=await this.storage.get(key);if(saved?.id===id)return {bytes:saved.bytes};
+   const name=id+':'+part,going=(this.voicing??=new Map()).get(name);if(going)return {going};
+   if((r[job.tries]??0)>=job.cap)reject(404,'No narration.');
+   r[job.tries]=(r[job.tries]??0)+1;await this.storage.put(roomKey(code),r); // counted before it is paid for, so failures are bounded too
+   const rec=record(text,r.voice,this.env);this.voicing.set(name,rec);
+   const kept=rec.then(bytes=>this.locked(async()=>{
+     const c=await this.loadRoom(code).catch(()=>null);if(c&&voiceJob(c,id))await this.storage.put(key,{id,bytes});
+   })).catch(e=>console.warn('Voice failed:',e.message)).finally(()=>this.voicing.delete(name));
+   this.ctx.waitUntil?.(kept);return {going:rec};
  })}
- async voiceResponse(code,id,range){
-   const v=await this.voice(code,id);if(v.bytes)return wholeSound(v.bytes,range);
-   try{
-     if(range&&range!=='bytes=0-')return wholeSound(await v.rec.whole,range);
-     if(await v.rec.started())return liveSound(v.rec);
-   }catch{}
-   reject(502,'The voice is unavailable.');
+ async voiceResponse(code,id,part,range){
+   const v=await this.voice(code,id,part);if(v.bytes)return wholeSound(v.bytes,range);
+   let bytes;try{bytes=await v.going}catch{reject(502,'The voice is unavailable.')}
+   return wholeSound(bytes,range);
  }
  async expire(r,vaults){
    if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
@@ -200,7 +197,7 @@ export class GameCoordinator{
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
        const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true});
-       r.voice=cleanVoice(b.voice);if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
+       r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
@@ -225,7 +222,7 @@ export class GameCoordinator{
    const code=match[1].toUpperCase(),op=match[2]||'state';
    if(req.method==='GET'&&op==='board')this.limit(req,'board',240);
    if(req.method==='GET'&&op==='scene')this.limit(req,'scene',240);
-   if(req.method==='GET'&&op==='voice'){this.limit(req,'voice',60);return this.voiceResponse(code,url.searchParams.get('id'),req.headers.get('range'))}
+   if(req.method==='GET'&&op==='voice'){this.limit(req,'voice',150);return this.voiceResponse(code,url.searchParams.get('id'),Number(url.searchParams.get('part')??0),req.headers.get('range'))}
    if(req.method==='POST'&&op==='join')this.limit(req,'join',40);
    const b=req.method==='POST'?await readBody(req):{};
    // Provider interpretation is performed against a snapshot outside the mutation lock.
@@ -262,7 +259,7 @@ export class GameCoordinator{
      if(req.method==='POST'&&op==='join'){
        if(r.phase!=='lobby')reject(409,'This game has already started.');
        const vaults=await this.loadVaults(r),p=addPlayer(r,b.name),a=await this.getAccount(vaults,b.vaultToken);
-       attach(p,a);await this.persist(r,vaults);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
+       attach(p,a);await this.persist(r,vaults);if(r.players.length===3)this.warm(r,r.introId);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
      }
      // The screen that started the game may run it (start, add, remove, end a round). It only ever gets the shared view.
      const screen=!!r.screenToken&&req.headers.get('authorization')==='Bearer '+r.screenToken;
@@ -275,7 +272,7 @@ export class GameCoordinator{
      roundCheck(r,b);
      switch(op){
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);return shown();
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
        case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}

@@ -21,15 +21,16 @@ export function reserveScene(room,env=process.env){
  return {id,round:room.round,prompt:'Landscape 3:2 cinematic environmental illustration for The Last Departure, a realistic fictional inhabited island after a severe storm. Show the current public harbor/coast situation and the visible consequences of verified events. Use the same believable island architecture and coastal palette, human-scale, family-friendly, no graphic injuries, no fantasy. Do not add a new usable escape route, new resources, NPC identity, rescue arrival or a guaranteed outcome. No player portraits, text, numbers, labels or UI. The artwork is illustrative only. Public scene facts: '+JSON.stringify(publicFacts)};
 }
 export const sameScene=(room,job)=>room.phase==='connect'&&room.round===job.round&&room.sceneImage?.id===job.id&&room.sceneImage.status==='pending';
-export function decodePng(b64){
+export function decodeImage(b64){
  if(typeof b64!=='string'||!b64.length||b64.length>MAX_IMAGE_B64||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64))throw Error('Invalid or oversized scene image.');
  const bytes=Buffer.from(b64,'base64');
- if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Scene image was not PNG.');
- return bytes;
+ const type=bytes.length<24?'':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':'';
+ if(!type)throw Error('Scene image was not a PNG or JPEG.');
+ return {bytes,type};
 }
 export async function renderScene(job,env=process.env){
  const b64=await generateImage(job.prompt,env,{size:'1536x1024'});
- decodePng(b64);return b64;
+ decodeImage(b64);return b64;
 }
 export const keysFor=(code,count=0)=>Array.from({length:Math.max(0,Math.min(12,count))},(_,i)=>'scene:'+code+':'+i);
 export function sceneChunks(code,b64){

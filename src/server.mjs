@@ -8,7 +8,7 @@ import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
-import { reserveScene,sameScene,renderScene,decodePng,sceneView } from './scene.mjs';
+import { reserveScene,sameScene,renderScene,decodeImage,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const stateFile=process.env.STATE_FILE||resolve(root,'data/rooms.json');
@@ -25,7 +25,7 @@ function startScene(room){
  // Never wait for media; discard stale responses after round/phase changes.
  void renderScene(job).then(b64=>{
    if(!sameScene(room,job))return;
-   const file=sceneFile(room.code);mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',decodePng(b64));renameSync(file+'.tmp',file);
+   const file=sceneFile(room.code);mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',decodeImage(b64).bytes);renameSync(file+'.tmp',file);
    room.sceneImage.status='ready';save();
  }).catch(e=>{console.warn('Scene illustration fallback:',e.message);if(sameScene(room,job)){room.sceneImage.status='unavailable';save()}})
 }

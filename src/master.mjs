@@ -41,7 +41,7 @@ export function addPerson(room,raw,p=null){
  room.npcs.push(n);return n;
 }
 export const knowsPerson=(p,n)=>n.visible||(n.knownTo??[]).includes(p.id)||p.knowledge.some(k=>k.id===n.id);
-const thing=(k,n)=>k==='coin'?n+' Coin':k==='time'?(n>1?'two jobs':'one job')+' done for them ('+n+' AP)':n+' '+k;
+const thing=(k,n)=>k==='coin'?n+' Coin':k==='time'?(n>1?'two jobs':'one job')+' done for them ('+n+' energy)':n+' '+k;
 export const wantsText=n=>n.wants?thing(n.wants.kind,n.wants.amount):null;
 export function givesText(room,n){
  if(!n.gives)return null;const r=room.routes.find(x=>x.id===n.route)?.name;

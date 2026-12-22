@@ -62,7 +62,7 @@ test('AP enforced, queued actions may be canceled, explicit spend required',()=>
  assert.throws(()=>queueAction(r,p,'Repair ferry',{category:'Create',intent:'advance',target:'ferry',scope:1,spend:100}),/exact Coin/);
  const a=action(r,p,'Help repair ferry');cancelAction(r,p,a.id);assert.equal(view(r,p).me.ap,4);
  for(let i=0;i<4;i++)action(r,p,'Learn Reasoning');
- assert.throws(()=>action(r,p,'Practice Adaptability'),/AP/);
+ assert.throws(()=>action(r,p,'Practice Adaptability'),/energy/);
 });
 test('no elimination before final round, fewer safe impacts only XP, wealth may go negative',()=>{
  const r=game();const [a,b,c]=r.players;
