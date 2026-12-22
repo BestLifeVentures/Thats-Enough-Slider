@@ -35,7 +35,7 @@ export const NPCS=[
 export function createRoom({code,hostName,duration=45,balanced=true,christmas=false,fast=false,now=Date.now()}){
  const minutes=[30,45,60].includes(Number(duration))?Number(duration):45;
  const host=makePlayer(hostName,'host');const rounds=minutes===30?4:minutes===60?8:6;
- return {code,hostId:host.id,phase:'lobby',players:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,createdAt:now,deadline:0,roundMs:fast?120000:Math.floor((minutes*60000-180000)/rounds),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm has damaged an inhabited island’s infrastructure. You must reach safety before the next storm.'],updates:[],aiCalls:0,results:null};
+ return {code,hostId:host.id,phase:'lobby',players:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,createdAt:now,deadline:0,roundMs:fast?120000:Math.floor((minutes*60000-180000)/rounds),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
 export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);return p}
@@ -55,12 +55,12 @@ export function selectProfile(room,p,fixtureId,ambition){
 function objectiveList(p,balanced,count){
  const rankings=Object.entries(p.character.motivations).map(([key,value])=>[key,value+randomInt(-6,7)]).sort((a,b)=>b[1]-a[1]);const weights=[10,5,4,3,2,1];
  const thresholds={Security:Math.max(50,Math.round((p.startingCoin+randomInt(1,5)*25)/25)*25),Connection:Math.min(count-1,randomInt(2,4)),Discovery:randomInt(2,4),Contribution:randomInt(1,4)};
- const descriptions={Freedom:'Reach safety using a route you helped advance',Security:'Finish with at least '+thresholds.Security+' Coin',Connection:'Complete exchanges with '+thresholds.Connection+' distinct players',Discovery:'Receive '+thresholds.Discovery+' additional private discoveries',Recognition:'Earn recognition from a local contact',Contribution:'Make '+thresholds.Contribution+' verified contributions to a safety route'};
+ const descriptions={Freedom:'Leave by a way out you helped fix',Security:'Finish with '+thresholds.Security+' Coin or more',Connection:'Make deals with '+thresholds.Connection+' different players',Discovery:'Learn '+thresholds.Discovery+' new secrets',Recognition:'Win over one of the locals',Contribution:'Help a way out '+(thresholds.Contribution===1?'once':thresholds.Contribution+' times')};
  const personalTarget=(p.ambition==='Steady'?1:p.ambition==='Ambitious'?5:3)+(balanced?Math.min(2,Math.floor((p.level-1)/4)):0);
  return rankings.map(([key],i)=>({id:key,label:descriptions[key],type:'motivation',points:weights[i],threshold:thresholds[key]??1,done:false})).concat([
- {id:'personal',label:'Complete '+personalTarget+' successful character actions',threshold:personalTarget,type:'personal',points:p.ambition==='Steady'?6:p.ambition==='Ambitious'?14:10,done:false},
- {id:'process1',label:'Fulfill an accepted effort commitment',type:'process',points:5,done:false},
- {id:'process2',label:'Complete one internal development action',type:'process',points:5,done:false}
+ {id:'personal',label:'Have '+personalTarget+' of your actions work',threshold:personalTarget,type:'personal',points:p.ambition==='Steady'?6:p.ambition==='Ambitious'?14:10,done:false},
+ {id:'process1',label:'Keep a promise to work for someone',type:'process',points:5,done:false},
+ {id:'process2',label:'Practice a skill once',type:'process',points:5,done:false}
  ]);
 }
 export function startRoom(room,now=Date.now()){
@@ -78,7 +78,7 @@ export function startRoom(room,now=Date.now()){
    p.knowledge.push({id:'lead-'+(i%4),title:'Local contact',text:['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'][i%4],source:'Personal observation'});
    p.reputation=publicReputation(p.reputation);p.npcReputation={};p.privateUpdates=['Your private lead is available. Share it only if you choose.'];
  });
- room.round=1;room.phase='connect';room.deadline=now+room.roundMs;room.story.push('The harbor is damaged, but several independent paths to safety may become feasible. Talk with the table before committing your actions. '+(worldCondition(room)?.text??''));
+ room.round=1;room.phase='connect';room.deadline=now+room.roundMs+(room.fast?0:45000);/* time for the opening */room.story.push('The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet. '+(worldCondition(room)?.text??''));
 }
 function lookup(room,pid){const p=room.players.find(x=>x.id===pid);if(!p)fail('Player unavailable.');return p}
 function assertConnect(room){if(room.phase!=='connect'||Date.now()>=room.deadline)fail('The current action window has closed.')}
@@ -230,25 +230,39 @@ function fitFor(p,a){
  const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance,k=>attributeValue(p,k));
  return s>=64?'suits':s<50?'stretch':'fine';
 }
-export function queueAction(room,p,text,interpretation){assertConnect(room);const a=normalizeAction(room,p,text,interpretation);a.fit=fitFor(p,a);p.actions.push(a);p.ready=false;return a}
+export function queueAction(room,p,text,interpretation){assertConnect(room);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);p.ready=false;return a}
 export function cancelAction(room,p,actionId){assertConnect(room);p.actions=p.actions.filter(a=>a.id!==actionId);p.ready=false}
 const ATTR={activate:['Communication','Resourcefulness','Execution'],advance:['Resourcefulness','Execution','Creativity'],discover:['Discernment','Reasoning','Creativity'],contact:['Communication','Discernment','Confidence'],acquire:['Communication','Resourcefulness','Reasoning'],protect:['Reasoning','Composure','Adaptability'],passage:['Communication','Confidence','Discernment']};
 function attributeValue(p,a){for(const k of keys)if(a in p.character[k])return p.character[k][a];return 50}
 function develop(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];const delta=Math.max(0,Math.round(amount*(1-before/115)));p.character[k][attribute]=clamp(before+delta,0,100);if(delta)p.privateUpdates.push(attribute+' +'+delta);return}}
-function assess(room,p,a,roll){
- if(a.intent==='develop')return {result:'success',amount:0};
- if(a.intent==='trade')return {result:'success',amount:0};
- if(a.intent==='improvise'){const c=clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p),10,90),x=roll();return {result:x<c*.18?'exceptional':x<c?'success':x<95?'failure':'complication',amount:0}}
- if(a.intent==='invent'){const s=weightedAttributeScore('activate',a.method,['Creativity','Resourcefulness','Execution'],k=>attributeValue(p,k)),c=clamp(58+(s-50)*.7,20,90),x=roll();return {result:x<c*.15?'exceptional':x<c?'success':x<95?'failure':'complication',amount:0}}
+// The traits a job leans on, and the chance it works. Resolving a round and the odds on a phone use this one place.
+const attrsOf=a=>a.intent==='improvise'?a.ruling.skills:a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance;
+function chanceOf(room,p,a,team=true){
+ if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p),10,90);
+ if(a.intent==='invent')return clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a),k=>attributeValue(p,k))-50)*.7,20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
- const route=room.routes.find(r=>r.id===(activation?.source??a.target));
- if(!route)return {result:'unavailable',amount:0};
- const attrs=ATTR[a.intent]??ATTR.advance;const score=weightedAttributeScore(a.intent,a.method,attrs,k=>attributeValue(p,k));
+ const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
+ const score=weightedAttributeScore(a.intent,a.method,attrsOf(a),k=>attributeValue(p,k));
  const support=p.knowledge.some(k=>k.id.includes(route.id)||k.text.toLowerCase().includes(route.id))?8:0;
- const cooperating=room.players.filter(x=>x.id!==p.id&&x.actions.some(b=>b.target===a.target&&b.intent==='advance'));const teamSupport=Math.max(0,...cooperating.map(x=>teamBonus(room,p.id,x.id)));const familiarity=cooperating.some(x=>p.sharedHistory?.some(h=>h.with===x.variationId&&h.fulfilled>0))?3:0;
- const npc=room.npcs.find(n=>n.id===(activation?.npc??route.npc));const spendBonus=Math.min(12,a.spend/35)*(npc?.coinPreference??1)/2;const difficulty=45+((route.source??route.id)==='air'?10:0)+conditionDifficulty(room,route)+Math.max(0,room.round-2)*2+(room.balanced?Math.min(12,(p.level-1)*.5):0);
- const chance=clamp(55+(score-difficulty)*.7+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent),10,90);
- const rnd=roll();const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10?'partial':rnd<95?'failure':'complication';
+ // On a phone, team is false: odds must never reveal that someone else quietly picked the same job.
+ const cooperating=team?room.players.filter(x=>x.id!==p.id&&x.actions.some(b=>b.target===a.target&&b.intent==='advance')):[];const teamSupport=Math.max(0,...cooperating.map(x=>teamBonus(room,p.id,x.id)));const familiarity=cooperating.some(x=>p.sharedHistory?.some(h=>h.with===x.variationId&&h.fulfilled>0))?3:0;
+ const npc=room.npcs.find(n=>n.id===(activation?.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const difficulty=45+((route.source??route.id)==='air'?10:0)+conditionDifficulty(room,route)+Math.max(0,room.round-2)*2+(room.balanced?Math.min(12,(p.level-1)*.5):0);
+ return clamp(55+(score-difficulty)*.7+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent),10,90);
+}
+// What a phone shows beside a move: the trait that matters most here, and the odds in words.
+export function readMove(room,p,a){
+ if(a.intent==='develop'||a.intent==='trade')return {odds:'sure',uses:null,fit:null};
+ const c=chanceOf(room,p,a,false);let fit=fitFor(p,a);if(fit==='stretch'&&c>=64)fit='fine';/* never "good odds" beside "not your thing" */
+ const by=[...attrsOf(a)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
+ return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',uses:fit==='stretch'?by.at(-1):by[0],fit};
+}
+function assess(room,p,a,roll){
+ if(a.intent==='develop'||a.intent==='trade')return {result:'success',amount:0};
+ const chance=chanceOf(room,p,a);if(chance===null)return {result:'unavailable',amount:0};
+ const rnd=roll();
+ if(a.intent==='improvise')return {result:rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
+ if(a.intent==='invent')return {result:rnd<chance*.15?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
+ const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10?'partial':rnd<95?'failure':'complication';
  return {result,amount:result==='exceptional'?(a.scope??a.ap)+1:result==='success'?(a.scope??a.ap):result==='partial'?1:0};
 }
 const OUTCOME={exceptional:'Better than you hoped',success:'It worked',partial:'It partly worked',failure:'It did not work',complication:'It went wrong',unavailable:'It came to nothing'};
@@ -363,7 +377,7 @@ export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/10
    if(!brokenNow.has([a.id,b.id].sort().join())&&on(a).some(t=>on(b).includes(t)))noteSideBySide(room,a.id,b.id);
  }
  for(const a of room.proposals)if(a.status==='pending')a.status='expired';
- for(const p of room.players){updateObjectives(room,p);p.lastActions=p.actions.map(a=>({text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[]}));p.lastNote=p.note??null;p.note=null;p.noteShared=false;p.actions=[];p.ready=false;}
+ for(const p of room.players){updateObjectives(room,p);p.lastActions=p.actions.map(a=>({text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[]}));p.lastNote=p.note??null;p.note=null;p.noteShared=false;p.actions=[];p.ready=false;}
  if(round>=room.rounds){
    const escaped=new Set();
    // Explicit chosen safety plans only; randomized fair lottery within an overbooked route.
@@ -389,19 +403,23 @@ export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/10
  room.last={round,events:publicEvents.slice(0,8),routes:room.routes.map(r=>({id:r.id,name:r.name,from:before.get(r.id)??0,to:r.progress,required:r.required,fresh:!before.has(r.id)||undefined}))};
  return room;
 }
-export function opportunities(room,p){
- const work=room.routes.filter(r=>r.progress<r.required);const r=work[0]||room.routes[0];if(!r)return [];
- const style=p.character?.styles?.[0];
- const primary=work.length===0?'Investigate the '+r.name:style==='Analyzing'?'Investigate the '+r.name+' through local records':style==='Promoting'?'Negotiate with the '+r.name+' operator':style==='Constructing'?'Help repair the '+r.name:style==='Coordinating'?'Help coordinate '+r.name+' efforts':'Help advance the '+r.name;
- const discovered=knownOpportunities(room,p).map(o=>'Organize the '+o.name+' as a safety route');
- const resource=r.resourceAssist;
- const assisted=work.length&&resource&&(p.inventory[resource]??0)>reservedResource(p,resource)?['Help advance the '+r.name+'; use 1 '+resource]:[];
- const acquisition=resource?['Acquire '+resource+' for the '+r.name]:[];
- return [...new Set([...discovered,primary,...assisted,...acquisition,'Investigate the '+r.name,'Practice Adaptability','Learn Resourcefulness','Reflect on Connection'])];
+// Quick moves picked for this character: the best way in for each kind of job, likeliest first.
+export function moves(room,p){
+ if(!p.character||!room.routes.length)return [];
+ const work=room.routes.filter(r=>r.progress<r.required),read=text=>{const x=localInterpret(text,room,p),a={intent:x.intent,target:x.target,method:x.method,scope:1,ap:1,spend:0};return {text,intent:x.intent,target:x.target,...readMove(room,p,a),chance:chanceOf(room,p,a,false)??100}};
+ const taken=new Set(),pick=say=>{const list=(work.length?work:room.routes).map(r=>({r,m:read(say(r))})).sort((a,b)=>b.m.chance-a.m.chance);const best=list.find(x=>!taken.has(x.r.id))??list[0];if(!best)return null;taken.add(best.r.id);return best.m};
+ const jobs=[work.length?r=>'Help repair the '+r.name:null,r=>'Persuade the '+r.name+' crew to help',r=>'Investigate the '+r.name].filter(Boolean).map(pick).filter(Boolean);
+ const first=work[0],resource=first?.resourceAssist,have=resource&&(p.inventory[resource]??0)>reservedResource(p,resource);
+ const goods=resource?[read(have?'Help advance the '+first.name+'; use 1 '+resource:'Acquire '+resource+' for the '+first.name)]:[];
+ const weakest=Object.entries(p.character.capabilities).sort((a,b)=>a[1]-b[1])[0][0];
+ const found=knownOpportunities(room,p).map(o=>read('Organize the '+o.name+' as a safety route'));
+ const all=[...found,...[...jobs,...goods].sort((a,b)=>b.chance-a.chance),{...read('Learn '+weakest),label:'Get better at '+weakest}];
+ return [...new Map(all.map(({chance,...m})=>[m.text,m])).values()];
 }
+export const opportunities=(room,p)=>moves(room,p).map(m=>m.text);
 export function view(room,p=null){
  const base={code:room.code,phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:room.story.at(-1),condition:worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(n.wants.kind==='time'?n.wants.amount:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
- return {...base,me:{id:p.id,character:p.character,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,level:p.level,ap:p.ap-usedAP(p),inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,opportunities:opportunities(room,p),actions:p.actions,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,result,detail,gain,on,told,ap})=>({text,intent,target,place,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
+ return {...base,me:{id:p.id,character:p.character,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,level:p.level,ap:p.ap-usedAP(p),inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
 }

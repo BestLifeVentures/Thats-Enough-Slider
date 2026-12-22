@@ -51,7 +51,7 @@ test('players can plan directly from the World board while shared screens remain
  const html=update(view(r,r.players[0]));
  assert.match(html,/data-act="plan" data-id="?ferry/);
  assert.match(html,/Choose this route/);
- r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/Your plan ✓/);
+ r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/>Your plan</);
  assert.doesNotMatch(harness('?board=ABCDEF').update(view(r)),/data-act="plan"/);
 });
 test('incoming state received during editing appears once focus leaves even without further changes',async()=>{
