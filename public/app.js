@@ -222,6 +222,8 @@ function whatHappened(){
  +'<div class="seats" role="img" aria-label="Room for '+Math.min(seats,of)+' of '+of+' people">'+Array.from({length:of},(_,i)=>'<span class="'+(i<seats?'on':'')+'">'+ic('person')+'</span>').join('')+'<small>'+(seats>=of?'Room for everyone':'Room for '+seats+' of '+of)+'</small></div>'
  +(long.length||last.events.length?'<details class="more"><summary>Details</summary>'+[...long,...last.events].map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':'');
 }
+// The last chance to choose. Without a way out picked, a player is left behind even when there is room.
+const noWayOut=()=>state.phase==='connect'&&state.round>=state.rounds&&!me()?.plan;let warnedWay='';
 const steps=()=>'<div class="steps">'+[['talk','Talk','Out loud, at the table. Make deals.'],['bolt','Act','Spend your action points on what your character does.'],['ring','Pick a way out','It has to be finished, with room for you.'],['check','Tap Ready','Then see what happened.']].map(([n,t,d])=>tile(n)+'<div><strong>'+t+'</strong><small>'+d+'</small></div>').join('')+'</div>';
 // The opening: who you are, what broke, why it is urgent. Lives outside the page so a refresh never restarts it.
 let introAt=0,introNext=0;const introKey=()=>'world-intro-'+state.code+(boardCode?'-tv':'');
@@ -362,7 +364,7 @@ function draw(){
  if(boardCode){el.innerHTML=worldBoard();return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World','island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act','bolt']];
- el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small>'+dots(me().ap,me().ap+usedPoints())+'<span class="clock" data-clock>'+clock()+'</span></div></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'"><small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>'+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal())+publicModal();
+ el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>Round '+state.round+' of '+state.rounds+'</small>'+dots(me().ap,me().ap+usedPoints())+'<span class="clock" data-clock>'+clock()+'</span></div></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section></div>'+(recapModal()||npcModal())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
 // The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
@@ -451,6 +453,7 @@ el.addEventListener('click',async e=>{
  if(a==='resolve')return mutate('resolve');
  if(a==='christmas')return mutate('christmas',{on:!state.christmas});
  if(a==='bot')return mutate('bot');
+ if(a==='pickway'||a==='ready'&&!me().ready&&noWayOut()&&warnedWay!==state.code){if(a==='ready'){warnedWay=state.code;notify('Last round. Pick a way out, or you stay behind.')}tab='board';render();document.querySelector('.ways')?.scrollIntoView({block:'start',behavior:'smooth'});return}
  if(a==='ready')return mutate('ready',{ready:!me().ready});
  if(a==='plan')return mutate('plan',{route:k});
  if(a==='cancel')return mutate('cancel',{id:k});
