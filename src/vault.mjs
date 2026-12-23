@@ -29,11 +29,11 @@ export function vaultForPerson(vaults,person,linked,local){
 }
 export function chooseVariation(account,p,body){
  p.variationId=null;p.retireId=null;
- if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=currentIdentity(v.character,v.fixtureId);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);}
+ if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=currentIdentity(v.character,v.fixtureId);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);p.record={games:v.games??0,escapes:v.escapes??0};}
  else {
   const existing=account.variations.filter(v=>v.fixtureId===p.fixtureId&&!v.retired);
   if(existing.length>=2){const retired=existing.find(v=>v.id===body.retireId&&!v.activeRoom);if(!retired||body.confirmRetire!==true)fail('You have two lives for this profile. Select one to retire explicitly.');p.retireId=retired.id;}
-  p.level=1;p.wealth=0;p.xp=0;p.reputation=publicReputation();
+  p.level=1;p.wealth=0;p.xp=0;p.reputation=publicReputation();p.record={games:0,escapes:0};
  }
 }
 export function prepareLives(room,vaults){
@@ -60,7 +60,7 @@ export function releaseLives(room,vaults){
 export function finishLives(room,vaults){
  if(room.vaultSettled||room.phase!=='finished')return;
  for(const p of room.players){const a=vaults[p.accountId];const v=a?.variations.find(x=>x.id===p.variationId);if(!v)continue;
-   Object.assign(v,{character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,reputation:publicReputation(p.reputation),activeRoom:null});
+   Object.assign(v,{character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,reputation:publicReputation(p.reputation),activeRoom:null,games:(v.games??0)+1,escapes:(v.escapes??0)+(p.escaped?1:0)});p.record={games:v.games,escapes:v.escapes};
    for(const other of room.players.filter(x=>x.id!==p.id)){
      const deals=room.proposals.filter(d=>d.status==='accepted'&&[d.from,d.to].includes(p.id)&&[d.from,d.to].includes(other.id));if(!deals.length)continue;
      const key=p.variationId+'|'+other.variationId;const h=a.history[key]||{experiences:0,fulfilled:0,broken:0};
