@@ -1,6 +1,7 @@
 // The game master's hands. The AI proposes people, ideas and turns of events; this file decides what they can be worth.
 import { randomUUID } from 'node:crypto';
 import { requiredReadiness } from './world.mjs';
+import { energetic,UNIT } from './energy.mjs';
 import { CAPABILITIES,PERSONALITY } from './characters.mjs';
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Math.round(Number(n)||0)));
 const words=(v,max)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,max);
@@ -41,11 +42,11 @@ export function addPerson(room,raw,p=null){
  room.npcs.push(n);return n;
 }
 export const knowsPerson=(p,n)=>n.visible||(n.knownTo??[]).includes(p.id)||p.knowledge.some(k=>k.id===n.id);
-const thing=(k,n)=>k==='coin'?n+' Coin':k==='time'?(n>1?'two jobs':'one job')+' done for them ('+n+' energy)':n+' '+k;
-export const wantsText=n=>n.wants?thing(n.wants.kind,n.wants.amount):null;
+const thing=(k,n,room)=>k==='coin'?n+' Coin':k==='time'?(n>1?'two jobs':'one job')+' done for them ('+(energetic(room)?n*UNIT:n)+' energy)':n+' '+k;
+export const wantsText=(n,room)=>n.wants?thing(n.wants.kind,n.wants.amount,room):null;
 export function givesText(room,n){
  if(!n.gives)return null;const r=room.routes.find(x=>x.id===n.route)?.name;
- return n.gives.kind==='work'?'real help on the '+r:n.gives.kind==='place'?'room for one more on the '+r:n.gives.kind==='lead'?'a way out nobody has mentioned':thing(n.gives.kind,n.gives.amount);
+ return n.gives.kind==='work'?'real help on the '+r:n.gives.kind==='place'?'room for one more on the '+r:n.gives.kind==='lead'?'a way out nobody has mentioned':thing(n.gives.kind,n.gives.amount,room);
 }
 // Apply one game-master turn. Every part is optional and checked; a bad part is dropped, never the round.
 export function applyTurn(room,raw){

@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { energetic,jobs } from './energy.mjs';
 
 // A finite, server-owned catalog of believable assets. These are mechanical test
 // opportunities, not character lore. Each session selects a subset; AI never mints
@@ -27,7 +28,8 @@ const CONDITIONS=[
 export const apFor=n=>n<=4?4:n<=8?3:2;
 export function requiredReadiness(room,capacity,base,discovered=false){
  const n=room.players.length,share=(n>=9?.5:n>=5?.45:.38)+(room.rounds-4)*.02;
- return Math.max(base,Math.round(capacity*apFor(n)*room.rounds*share*(discovered?.85:1)));
+ // With energy everyone gets about the same number of jobs a round, whatever the table size.
+ return Math.max(base,Math.round(capacity*(energetic(room)?jobs():apFor(n))*room.rounds*share*(discovered?.85:1)));
 }
 // A finished way out can still be stretched, slowly, to carry up to two more people.
 export const seatCost=route=>Math.max(3,Math.ceil(route.required/(route.baseCapacity??route.capacity)));

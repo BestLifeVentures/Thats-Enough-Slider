@@ -1,3 +1,4 @@
+process.env.JIVE_RULES='1'; // these check the rules that games started under before energy
 import { lobbyDetails,template } from '../src/characters.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
