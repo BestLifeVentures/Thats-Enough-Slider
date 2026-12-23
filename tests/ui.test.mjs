@@ -22,7 +22,7 @@ test('lobby template displays named portraits and seasonal choices, selected sto
  assert.match(html,/Choose a character/);assert.doesNotMatch(html,/test profile/i);
  selectProfile(r,a,'core-3','Balanced');
  const chosen=update({...view(r,a),vault:[]});
- assert.match(chosen,/40 base Coin/);assert.match(chosen,/repair business/);assert.doesNotMatch(chosen,/successful family business/);
+ assert.match(chosen,/40 Coin to start/);assert.match(chosen,/repair business/);assert.doesNotMatch(chosen,/successful family business/);
 });
 test('private template uses real charts and images; public dialog omits private stats',()=>{
  const r=createRoom({hostName:'A',code:'UITES2',christmas:true});
