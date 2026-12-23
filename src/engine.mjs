@@ -17,7 +17,7 @@ export const CATEGORIES=['Explore','Engage','Create','Acquire','Contribute','Pro
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const pick=(arr)=>arr[randomInt(arr.length)];
 const id=()=>randomUUID();
-import { SETTINGS,settingOf,contentOf,relex,dress,hinted } from './settings.mjs';
+import { SETTINGS,settingOf,contentOf,outcomeOf,relex,dress,hinted } from './settings.mjs';
 export function fail(message){throw new Error(message)}
 const finiteInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const safeText=(v,max=500)=>String(v??'').trim().slice(0,max);
@@ -483,13 +483,8 @@ const holdsSeat=(route,p)=>!!route?.reserved?.some(x=>x.player===p.id);
 export const PAID_CAP=400;
 // How the people who run a way out see someone: work on their way out, having met them, and a kept word all count.
 // A broken promise counts against. This is what decides who boards when there are more people than seats.
-export const standingWith=(route,p)=>(route.contributors?.[p.id]??0)+(p.contacts?.includes(route.npc)?2:0)+p.events.filter(e=>e.type==='fulfilled').length-2*p.events.filter(e=>e.type==='broken').length;
-export function seatOrder(room,route,roll){
- const claim=room.players.filter(p=>p.plan===route.id),byRight=(route.reserved??[]).map(x=>claim.find(p=>p.id===x.player)).filter(Boolean),rest=claim.filter(p=>!byRight.includes(p));
- for(let i=rest.length-1;i>0;i--){const j=Math.min(i,Math.floor(roll()/100*(i+1)));[rest[i],rest[j]]=[rest[j],rest[i]]}
- if(live(room))rest.sort((a,b)=>standingWith(route,b)-standingWith(route,a)); // the shuffle above settles ties
- return [...byRight,...rest];
-}
+export const standingWith=SETTINGS.island.standingWith,seatOrder=SETTINGS.island.seatOrder; // the island's own boarding rules, kept here for older callers
+
 const live=room=>(room?.rules??1)>=3;
 // Energy for work that could not be used: back next round, or straight away when there are no rounds.
 function giveBack(room,p,a){if(live(room))p.ap=Math.min(ENERGY,p.ap+a.ap);else p.refund=(p.refund??0)+a.ap}
@@ -669,12 +664,8 @@ export function epilogue(room){
 // The storm arrives: who gets out, and what it was worth. Seats are drawn by the engine, never chosen by anyone.
 function finale(room,roll){
    const escaped=new Set();
-   // Explicit chosen safety plans only; randomized fair lottery within an overbooked route.
-   for(const r of room.routes){if(r.progress<r.required)continue;
-     const pushers=live(room)?room.players.filter(p=>p.plan===r.id&&p.pushing===r.id&&!holdsSeat(r,p)):[];
-     for(const p of pushers){record(p,{type:'broken',round:room.round});record(p,{type:'pushed',round:room.round,target:r.id})}
-     if(pushers.length)r.held=pushers.map(p=>p.character?.name??p.name);
-     seatOrder(room,r,roll).filter(p=>!pushers.includes(p)).slice(0,Math.max(0,r.capacity-(pushers.length?1:0))).forEach(p=>escaped.add(p.id));}
+   // Who made it is the world's own rule, not the game's.
+   for(const id of outcomeOf(room)(room,roll,{holdsSeat,record}))escaped.add(id);
    room.players.forEach(p=>{p.escaped=escaped.has(p.id);updateObjectives(room,p,true)});
    const ratio=escaped.size/room.players.length;
    // Continuous play: a character always keeps what it earned, and the table getting people out adds up to half again.
