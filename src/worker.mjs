@@ -1,11 +1,12 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
-import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
+import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
+const live=r=>(r?.rules??1)>=3;
 import { cleanVoice,voiceView,introView,voiceEnabled,voiceJob,voiceKeys,storyDone,storyChanging,record,wholeSound } from './voice.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,sceneChunks,decodeImage,keysFor,sceneView } from './scene.mjs';
@@ -30,7 +31,7 @@ function auth(req,r){
 // Set by the outer Worker from the BLV record, never by a phone.
 const ownGames=req=>{try{return JSON.parse(req.headers.get('x-own-games')||'[]')}catch{return []}};
 function host(r,p){if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
-function roundCheck(r,b){if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
+function roundCheck(r,b){if(live(r))return; /* no rounds to fall out of step with */if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
 function description(b){if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)reject(400,'Describe your intent in 1–1000 characters.');return b.text}
 async function readBody(req){
  const reader=req.body?.getReader();if(!reader)return {};
@@ -162,6 +163,16 @@ export class GameCoordinator{
  // Ends a game early: nothing is scored and nobody's character changes.
  async ended(r,vaults){r.phase='ended';r.paused=null;r.deadline=0;releaseLives(r,vaults);await this.persist(r,vaults)}
  async expire(r,vaults){
+   // A continuous game moves by the clock. It is saved whenever the clock actually changed something, so an outcome
+   // that was shown is never rolled again; the story is told once a chapter, never per action.
+   if(live(r)){
+     if(r.paused){if(Date.now()-r.paused.at>=7*DAY)await this.ended(r,vaults);return r}
+     if(!['connect','commit'].includes(r.phase))return r;
+     const rev=r.rev??0,round=r.round,was=r.phase,busy=r.players.filter(p=>p.bot&&p.actions.length).length;tick(r);playBotsLive(r);
+     if(r.phase==='finished'&&was!=='finished')finishLives(r,vaults);
+     if(r.round!==round||r.phase!==was)await this.tell(r,vaults);else if((r.rev??0)!==rev||r.players.filter(p=>p.bot&&p.actions.length).length!==busy)await this.persist(r,vaults);
+     return r
+   }
    if(r.paused){if(Date.now()>=r.deadline)await this.ended(r,vaults);return r}
    if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
    return r
@@ -199,7 +210,7 @@ export class GameCoordinator{
        if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
-       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true});
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true,...(b.continuous===true?{rules:3}:{}),difficulty:b.difficulty});
        r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
@@ -247,7 +258,7 @@ export class GameCoordinator{
        const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
        const extra=prep.useProvider?prep.snapshot.aiCalls-before-1:0;if(extra>0){r.aiCalls+=extra;await this.persist(r)} // a ruling is a second call
        if(r.paused)reject(409,'The game is paused.');
-       if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
+       if(live(r)?r.phase!=='connect':r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,live(r)?'The storm is here. Nothing more can be started.':'The round has closed; submit again for the new round.');
        if(op==='draft')return json(200,{draft:result});
        if(b.preview===true)previewAction(r,current,text,result);else queueAction(r,current,text,result);await this.persist(r);
        return json(200,this.privateView(r,current,vaults))
@@ -277,16 +288,16 @@ export class GameCoordinator{
      if(r.paused&&!['pause','resume','end','leave'].includes(op))reject(409,'The game is paused.');
      switch(op){
        // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
-       case 'pause':if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
-       case 'resume':if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
+       case 'pause':if(live(r)){pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
+       case 'resume':if(live(r)){resumeRoom(r);break}if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
        case 'end':host(r,p);if(r.phase!=='connect')reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
        case 'leave':{if(r.phase!=='connect')reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
        case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
-       case 'propose':answerBot(r,propose(r,p,b));break;
+       case 'propose':{const d=propose(r,p,b);if(live(r))answerBotLive(r,d);else answerBot(r,d);break}
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
@@ -296,8 +307,9 @@ export class GameCoordinator{
        case 'commit':commitAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
-       case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;
-       case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();
+       case 'commitplan':commitPlan(r,p,b.route);tick(r);if(r.phase==='finished'){finishLives(r,vaults);await this.tell(r,vaults);return shown()}break;
+       case 'ready':if(live(r))reject(409,'There are no rounds in this game.');if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;
+       case 'resolve':if(live(r))reject(409,'There are no rounds in this game.');host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();
        default:reject(404,'Not found.')
      }
      await this.persist(r);return shown()

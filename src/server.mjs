@@ -48,13 +48,13 @@ async function tell(room){
 }
 // Continuous games move by the clock: nothing to close by hand. Practice players start something whenever they are free.
 function expire(room){
- if((room.rules??1)>=3){const was=room.phase;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished'){finishLives(room,vaults);save()}return}
+ if((room.rules??1)>=3){const was=room.phase,rev=room.rev??0;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished')finishLives(room,vaults);if((room.rev??0)!==rev)save();return}
  if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
   if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),images:imageEnabled(),mode:'prototype'});
-  if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
+  if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code,...(b.continuous===true?{rules:3}:{})});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
   if(match){const room=getRoom(match[1]);const op=match[2]||'state';expire(room);
     if(req.method==='GET'&&op==='board')return respond(res,200,{...view(room),sceneImage:sceneView(room),ai:aiEnabled()});

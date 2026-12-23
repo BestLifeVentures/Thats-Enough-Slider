@@ -243,3 +243,32 @@ test('anyone can pause, nothing moves while paused, and ending early frees every
  for(const [k,v] of storage.data)if(v?.variations)assert.ok(v.variations.every(x=>!x.activeRoom&&x.level===1),k);
  assert.equal((await go('resume',{},b.token)).data.phase,'ended');
 });
+test('a hosted game without rounds: actions resolve by the clock, are saved once, the storm brings a final choice, and everyone is resolved together',async()=>{
+ const real=Date.now;let t=real();Date.now=()=>t;
+ try{
+  const storage=new Storage(),{app}=coordinator(storage);
+  const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,continuous:true,difficulty:'easy'})).data,path='/api/rooms/'+a.code;
+  const b=(await req(app,path+'/join',{name:'B'})).data,c=(await req(app,path+'/join',{name:'C'})).data;
+  for(const [i,p] of [a,b,c].entries())await req(app,path+'/select',{fixtureId:'core-'+i,ambition:'Balanced'},p.token);
+  const start=(await req(app,path+'/start',{},a.token)).data;assert.equal(start.rules,3);assert.equal(start.difficulty,'easy');assert.ok(start.clock.stormAt>t);
+  const acted=await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:start.me.moves.some(m=>m.text==='Help repair the Harbor ferry')},a.token);
+  assert.equal(acted.status,200);assert.ok(acted.data.me.busy);const spent=acted.data.me.ap;assert.ok(spent<100);
+  assert.match((await req(app,path+'/act',{text:'Investigate the Coast rescue'},a.token)).data.error,/busy until this is done/);
+  assert.equal((await req(app,path+'/ready',{ready:true},a.token)).status,409);assert.equal((await req(app,path+'/resolve',{},a.token)).status,409);
+  // A stale round number from an old screen never blocks anything: there are no rounds.
+  assert.equal((await req(app,path+'/plan',{route:'ferry',expectedRound:99},b.token)).status,200);
+  // Paused: nothing moves however long it lasts.
+  assert.equal((await req(app,path+'/pause',{},b.token)).status,200);t+=600_000;
+  assert.ok((await req(app,path+'/state',undefined,a.token)).data.me.busy);assert.equal((await req(app,path+'/resume',{},c.token)).status,200);
+  t+=20_000;const after=(await req(app,path+'/state',undefined,a.token)).data;
+  assert.equal(after.me.busy,null);assert.equal(after.me.lastActions.length,1);const outcome=after.me.lastActions[0].result;
+  // The same outcome from a fresh server reading the saved room: it was rolled once.
+  const again=(await req(coordinator(storage).app,path+'/state',undefined,a.token)).data;assert.equal(again.me.lastActions[0].result,outcome);assert.equal(again.me.lastActions.length,1);
+  // The storm arrives.
+  t=after.clock.stormAt+1000;const storm=(await req(app,path+'/state',undefined,a.token)).data;assert.equal(storm.phase,'commit');assert.ok(storm.clock.commitUntil>t);
+  assert.match((await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:true},a.token)).data.error,/storm is here|not open/);
+  for(const p of [a,b])assert.equal((await req(app,path+'/commitplan',{route:'ferry'},p.token)).data.phase,'commit');
+  const end=(await req(app,path+'/commitplan',{route:'rescue'},c.token)).data;assert.equal(end.phase,'finished');assert.equal(end.results.length,3);
+  assert.ok(!JSON.stringify((await req(app,path+'/board')).data).includes(a.token));
+ }finally{Date.now=real}
+});
