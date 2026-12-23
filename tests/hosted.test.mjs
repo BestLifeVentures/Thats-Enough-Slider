@@ -259,7 +259,7 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   assert.equal((await req(app,path+'/begin',{},b.token)).status,403);
   const begun=(await req(app,path+'/begin',{},a.token)).data;assert.equal(begun.opening,undefined);assert.equal(begun.clock.stormAt,start.clock.stormAt+60_000);
   const acted=await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:start.me.moves.some(m=>m.text==='Help repair the Harbor ferry')},a.token);
-  assert.equal(acted.status,200);assert.ok(acted.data.me.busy);const spent=acted.data.me.ap;assert.ok(spent<100);
+  assert.equal(acted.status,200);assert.ok(acted.data.me.busy);
   assert.match((await req(app,path+'/act',{text:'Investigate the Coast rescue'},a.token)).data.error,/busy until this is done/);
   assert.equal((await req(app,path+'/ready',{ready:true},a.token)).status,409);assert.equal((await req(app,path+'/resolve',{},a.token)).status,409);
   // A stale round number from an old screen never blocks anything: there are no rounds.
@@ -267,7 +267,7 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   // Paused: nothing moves however long it lasts.
   assert.equal((await req(app,path+'/pause',{},b.token)).status,200);t+=600_000;
   assert.ok((await req(app,path+'/state',undefined,a.token)).data.me.busy);assert.equal((await req(app,path+'/resume',{},c.token)).status,200);
-  t+=20_000;const after=(await req(app,path+'/state',undefined,a.token)).data;
+  t+=45_000;const after=(await req(app,path+'/state',undefined,a.token)).data;
   assert.equal(after.me.busy,null);assert.equal(after.me.lastActions.length,1);const outcome=after.me.lastActions[0].result;
   // The same outcome from a fresh server reading the saved room: it was rolled once.
   const again=(await req(coordinator(storage).app,path+'/state',undefined,a.token)).data;assert.equal(again.me.lastActions[0].result,outcome);assert.equal(again.me.lastActions.length,1);

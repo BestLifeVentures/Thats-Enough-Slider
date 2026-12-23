@@ -75,6 +75,8 @@ export function playBotLive(room,p,rnd=Math.random){
   // The quick moves a real player sees: organize a found opportunity, use goods on the job, get goods from a local.
   const moves=view(room,p).me.moves,found=moves.find(m=>m.intent==='activate'),goods=moves.find(m=>/; use 1 /.test(m.text)),buy=moves.find(m=>m.intent==='acquire');
   if(found&&say(found.text)||goods&&say(goods.text)||buy&&p.style==='dealer'&&x<.25&&say(buy.text)){takeSeat(room,p);return}
+  // A table that talks sends each job to someone it suits: most of the time these players take the open job they are best at.
+  const jobs=moves.filter(m=>m.stage),mine=jobs.find(m=>m.target===r.id),suited=mine&&mine.chance>=55?mine:jobs[0];if(suited&&x>.3&&say(suited.text)){takeSeat(room,p);return}
  }
  if(!r||x<(p.selfish?.55:.12)){const [category,attribute,text]=pick(SELF);act(text,{category,intent:'develop',target:null,attribute})}
  else if(x<(p.selfish?.62:.24))act(pick(LOOK),{category:'Explore',intent:'discover',target:r.id});
