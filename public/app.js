@@ -472,9 +472,10 @@ function dealLines(d){
  const n=id=>id===me().id?'You':(state.players.find(x=>x.id===id)?.name.split(' ')[0]??'They'),v=(id,one,you)=>n(id)+' '+(id===me().id?you:one),out=[],way=state.routes.find(r=>r.id===d.undertaking)?.name;
  if(d.seat)out.push(['ticket',v(d.from,'gives','give')+' '+(d.from&&d.from!==me().id?'their':'your')+' place on the '+(state.routes.find(r=>r.id===d.seat)?.name||'way out')]);
  if(+d.effort)out.push(['bolt',v(d.to,'spends','spend')+' '+(v2()?(+d.effort===1?'one job':d.effort+' jobs'):d.effort+' energy')+' on '+(way||'a way out')]);
- if(+d.coin)out.push(['coin',v(d.from,'pays','pay')+' '+fmt(+d.coin)+' Coin'+(d.kind==='conditional'?', only if the work succeeds':'')]);
+ if(+d.coin)out.push(['coin',v(d.from,'pays','pay')+' '+fmt(+d.coin)+' Coin'+(d.kind==='conditional'?(d.payOn==='tried'?', once they have tried':', only if the work succeeds'):+d.effort?', up front':'')]);
  if(+d.requestCoin)out.push(['coin',v(d.to,'pays','pay')+' '+fmt(+d.requestCoin)+' Coin']);
  if(+d.quantity&&d.resource)out.push([GOODS[d.resource]||'box',v(d.from,'gives','give')+' '+d.quantity+' '+d.resource]);
+ if(+d.requestQuantity&&d.requestResource)out.push([GOODS[d.requestResource]||'box',v(d.to,'gives','give')+' '+d.requestQuantity+' '+d.requestResource]);
  if(d.information)out.push(['key',v(d.from,'shares','share')+' a secret']);
  return '<div class="deal-lines">'+out.map(([i,t])=>tile(i)+'<strong>'+esc(t)+'</strong>').join('')+'</div>';
 }
@@ -494,7 +495,7 @@ function dealNews(before){
  if(!before?.me||!state?.me)return;for(const d of state.me.proposals){const was=before.me.proposals.find(x=>x.id===d.id)?.status;
   if(d.from===me().id&&was==='pending'&&d.status!=='pending'){const say={accepted:' accepted your deal.',declined:' declined your deal.',expired:' did not answer in time. Your deal is gone.'}[d.status];if(say)notify(both(d.to)+say)}}
 }
-const hasTerms=d=>+d.coin||+d.requestCoin||+d.effort||+d.quantity&&d.resource||d.information||d.seat;
+const hasTerms=d=>+d.coin||+d.requestCoin||+d.effort||+d.quantity&&d.resource||+d.requestQuantity&&d.requestResource||d.information||d.seat;
 // One button: reads the sentence if nothing is filled in, checks it, then shows it in plain words before it goes.
 async function checkDeal(){
  stashDeal();if(!hasTerms(dealForm)&&dealForm.note?.trim())await draftDeal();
@@ -503,7 +504,8 @@ async function checkDeal(){
  if(!hasTerms(d))return miss('Fill in what you give, what you get, or both.');
  if(+d.effort&&!d.undertaking)return miss('Which way out should they work on?');
  // How it is paid follows from what is in it, so nobody has to pick a deal type.
- d.kind=!+d.effort?'immediate':+d.coin&&!+d.requestCoin&&!(+d.quantity&&d.resource)&&!d.information&&d.kind!=='commitment'?'conditional':'commitment';
+ // Coin for work can wait until they have tried, or until it works. Anything else changes hands at once.
+ d.payOn=['tried','done'].includes(d.payOn)?d.payOn:'now';d.kind=!+d.effort?'immediate':+d.coin&&d.payOn!=='now'?'conditional':'commitment';
  if(!+d.effort)d.undertaking='';d.from=me().id;d.check=true;document.activeElement?.blur?.();render();
 }
 const dealCheck=()=>!dealForm?.check?'':'<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Send this deal"><h2>Send this to '+esc(both(dealForm.to))+'?</h2>'+dealLines(dealForm)+'<p class="muted">'+(v3()?'They can accept any time before the storm is over.':'They have until the round ends to accept.')+'</p><div class="preview-actions">'+button('Send it','senddeal','')+'<button type="button" class="link" data-act="changedeal">Change it</button></div></div>';
@@ -518,17 +520,15 @@ function agreements(){
 }
 function dealEditor(){
  const d=dealForm;const p=me(); const people=state.players.filter(x=>x.id!==p.id);
- return html`<form id="deal" class="card stack"><div class="row"><h3>${d.replace?'Edit proposal':'New proposal'}</h3>${button('Close','closedeal','ghost')}</div>
+ return html`<form id="deal" class="card stack"><div class="row"><h3>${d.replace?'Change the deal':'New deal'}</h3>${button('Close','closedeal','ghost')}</div>
  <label>Say the deal, with their name<textarea id="deal-text" placeholder="I'll pay Otter 150 Coin for work on the ferry.">${esc(d.note||'')}</textarea></label><div class="grid duo">${button(ic('mic')+'Talk','speakdeal','ghost')}${button('Fill it in','draftdeal','ghost')}</div>
  ${label('Who is it for?',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,both(x.id)])],d.to||''))}
- <div class="stack deal-sides" data-fold="terms"><div class="side give"><strong>You give</strong>
- <div class="grid">${label('Coin','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Goods',opt('resource',[['','None'],['equipment','Equipment'],['supplies','Supplies']],d.resource||''))}${label('How many','<input type="number" name="quantity" min="0" max="20" value="'+esc(d.quantity||0)+'">')}</div>
- ${label('Something you know',opt('information',[[ '', 'Nothing'],...p.knowledge.map(k=>[k.id,k.title])],d.information||''))}
- ${me().seats?.length?label('A place that is yours',opt('seat',[['','None'],...me().seats.map(x=>[x.route,x.name])],d.seat||'')):''}</div>
- <div class="side get"><strong>You get</strong>
- <div class="grid">${label('Coin','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}${label(v2()?'Work from them':'Their energy',opt('effort',[[0,'None'],[1,'1 job'],[2,'2 jobs'],[3,'3 jobs']],d.effort||0))}${label('On which way out',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div>
- ${+d.effort&&+d.coin?label('When do you pay?',opt('kind',[['conditional','Only if their work succeeds'],['commitment','Right away, trusting them']],d.kind||'conditional')):''}</div></div>
- <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><button class="btn">Next</button></form>`;
+ ${(()=>{const gU=+d.coin?'coin':+d.quantity&&d.resource?d.resource:d.information?'info:'+d.information:d.seat?'seat:'+d.seat:d.gUnit||'coin',gA=+d.coin||+d.quantity||d.gAmt||'',aU=+d.requestCoin?'coin':+d.requestQuantity&&d.requestResource?d.requestResource:+d.effort&&d.undertaking?'work:'+d.undertaking:d.aUnit||'coin',aA=+d.requestCoin||+d.requestQuantity||+d.effort||d.aAmt||'';
+ const mine=[['coin','Coin'],['supplies','Supplies'],['equipment','Equipment'],...p.knowledge.map(k=>['info:'+k.id,'I tell them: '+k.title]),...(me().seats||[]).map(x=>['seat:'+x.route,'My place on the '+x.name])],theirs=[['coin','Coin'],['supplies','Supplies'],['equipment','Equipment'],...state.routes.map(r=>['work:'+r.id,'Jobs on the '+r.name])];
+ const row=(t,n,u,a,list,hint)=>'<div class="side"><strong>'+t+'</strong><div class="deal-row"><input name="'+n+'Amt" type="number" inputmode="numeric" min="0" placeholder="0" value="'+esc(a)+'" aria-label="How much">'+opt(n+'Unit',list,u)+'</div><small>'+hint+'</small></div>';
+ return '<div class="stack deal-sides" data-fold="terms">'+row('Give','g',gU,gA,mine,'You have '+fmt(p.coin)+' Coin, '+(p.inventory?.supplies??0)+' supplies, '+(p.inventory?.equipment??0)+' equipment.')+row('Ask','a',aU,aA,theirs,'Leave a side at 0 for a gift or a favor.')+label('When Coin is for work',opt('payOn',[['now','Pay now, up front'],['tried','Pay once they have tried'],['done','Pay only if it works']],d.payOn||'done'))+'</div>'})()}
+ <label>Anything else you are promising each other<input name="extra" maxlength="160" placeholder="I back you with the pilot later" value="${esc(d.extra||'')}"></label>
+ <button class="btn">Next</button></form>`;
 }
 // Look before you spend: what it costs this character and how likely it is, then add it or change it.
 function pendingModal(){
@@ -726,13 +726,15 @@ globalThis.addEventListener?.('pagehide',()=>endMic(false));
 // Fills the deal from what was said or typed: who it is for, then the terms. Nothing is sent until they tap Send.
 async function draftDeal(){
  stashDeal();if(busy||!dealForm?.note)return;busy=true;notify('Filling in the terms…');
- try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,...draft,to:draft.to||dealForm.to||'',note:dealForm.note,publicReputation:dealForm.publicReputation===true};render();if(!dealForm.to)notify('Who is it for? Choose them in the list.')}catch(e){notify(e.message)}finally{busy=false}
+ try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,gAmt:'',aAmt:'',gUnit:'',aUnit:'',...draft,to:draft.to||dealForm.to||'',note:dealForm.note};render();if(!dealForm.to)notify('Who is it for? Choose them in the list.')}catch(e){notify(e.message)}finally{busy=false}
 }
 function namedIn(text){
  const said=' '+text.toLowerCase().replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ')+' ',hits=state.players.filter(p=>p.id!==me().id&&[p.name,p.name.split(' ')[0],p.profile].some(n=>n&&n.length>1&&said.includes(' '+n.toLowerCase()+' ')));
  return hits.length===1?hits[0].id:'';
 }
-function stashDeal(){const form=document.querySelector('#deal');if(!form)return;dealForm={...dealForm,...Object.fromEntries(new FormData(form)),note:document.querySelector('#deal-text')?.value||'',publicReputation:form.elements.publicReputation.checked};}
+function stashDeal(){const form=document.querySelector('#deal');if(!form)return;const f=Object.fromEntries(new FormData(form)),gA=Math.max(0,Math.floor(+f.gAmt||0)),aA=Math.max(0,Math.floor(+f.aAmt||0)),gU=f.gUnit||'coin',aU=f.aUnit||'coin',goods=u=>['supplies','equipment'].includes(u);
+ // One thing each way: how much, and of what. The rows are turned into the terms the game checks.
+ dealForm={...dealForm,to:f.to,gAmt:f.gAmt,gUnit:gU,aAmt:f.aAmt,aUnit:aU,payOn:f.payOn,extra:f.extra||'',coin:gU==='coin'?gA:0,resource:goods(gU)&&gA?gU:'',quantity:goods(gU)?gA:0,information:gU.startsWith('info:')?gU.slice(5):'',seat:gU.startsWith('seat:')?gU.slice(5):'',requestCoin:aU==='coin'?aA:0,requestResource:goods(aU)&&aA?aU:'',requestQuantity:goods(aU)?aA:0,effort:aU.startsWith('work:')?Math.min(3,aA||1):0,undertaking:aU.startsWith('work:')?aU.slice(5):'',note:document.querySelector('#deal-text')?.value||''};}
 el.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,body=Object.fromEntries(new FormData(f));
  if(f.id==='create'&&hostWhere==='screen')return startOnScreen({...body,world:hostWorld,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas,difficulty:body.difficulty});
@@ -757,7 +759,7 @@ el.addEventListener('click',async e=>{
  if(busy)return;
  if(a==='tab'){stashDeal();askProblem='';tab=k;render();scrollTo(0,0);return}
  if(a==='changedeal'){dealForm.check=false;render();return}
- if(a==='senddeal'){const {check,from,...send}=dealForm,to=both(send.to);dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
+ if(a==='senddeal'){const {check,from,gAmt,gUnit,aAmt,aUnit,extra,...send}=dealForm,to=both(send.to);send.note=[send.note,extra].filter(Boolean).join(' · ');dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
  if(a==='screen')return screenDo(b.dataset.op,k?{id:k}:{});
  if(a==='where'){hostWhere=k;for(const x of document.querySelectorAll('[data-act=where]'))x.setAttribute('aria-pressed',x.dataset.id===k);document.querySelector('[data-hostname]').hidden=k==='screen';document.querySelector('[data-go]').textContent=k==='screen'?'Show the QR code':'Create game';return}
  if(a==='characters'){document.querySelector('[data-cards]')?.scrollIntoView({behavior:'smooth'});return}

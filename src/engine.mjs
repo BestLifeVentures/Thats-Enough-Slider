@@ -139,15 +139,19 @@ function terms(room,p,input){
  const information=safeText(input.information,100);if(information&&!p.knowledge.some(x=>x.id===information))fail('You do not hold that information.');
  const resource=['supplies','equipment'].includes(input.resource)?input.resource:'';
  const quantity=resource?Number(input.quantity??1):0;if(!finiteInt(quantity,0,20))fail('Invalid resource amount.');
+ const requestResource=['supplies','equipment'].includes(input.requestResource)?input.requestResource:'';
+ const requestQuantity=requestResource?Number(input.requestQuantity??1):0;if(!finiteInt(requestQuantity,0,20))fail('Invalid resource amount.');
+ // Coin for work can be paid up front, once they have tried, or only if it works.
+ const payOn=kind==='conditional'&&input.payOn==='tried'?'tried':kind==='conditional'?'done':'now';
  const undertaking=safeText(input.undertaking,40);
  const seat=safeText(input.seat,40);if(seat&&!holdsSeat(room.routes.find(r=>r.id===seat),p))fail('You can only pass on a place that is yours by right.');
  if(effort&&!room.routes.some(r=>r.id===undertaking))fail('Effort must be associated with a safety route.');
  if(seat&&kind!=='immediate')fail('A place changes hands at once, in a plain deal.');
- if(kind==='conditional'&&(!effort||!coin||requestCoin||quantity||information))fail('Prototype conditional deals support Coin paid on successful route effort only.');
+ if(kind==='conditional'&&(!effort||!coin||requestCoin||quantity||information||requestQuantity))fail('Prototype conditional deals support Coin paid on successful route effort only.');
  if(kind==='commitment'&&!effort)fail('A commitment must include effort.');
  if(kind==='immediate'&&effort)fail('Use a commitment or conditional agreement for effort.');
- if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat)fail('The offer is empty.');
- return {from:p.id,to:to.id,kind,coin,requestCoin,information,resource,quantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
+ if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat&&!requestQuantity)fail('The offer is empty.');
+ return {from:p.id,to:to.id,kind,payOn,coin,requestCoin,information,resource,quantity,requestResource,requestQuantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
 }
 export function propose(room,p,input){assertTalk(room);const t=terms(room,p,input);if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for work. Coin, goods, what you know and a place can still change hands.');
  const previous=input.replace?room.proposals.find(x=>x.id===input.replace&&x.from===p.id&&x.status==='pending'):null;if(input.replace&&!previous)fail('Only a pending proposal can be edited.');
@@ -181,6 +185,7 @@ export function accept(room,p,dealId){
  if(room.proposals.some(b=>b.status==='accepted'&&b.acceptedAt>a.createdAt&&proposalsConflict(a,b)))fail('A conflicting agreement has already been accepted.');
  if(from.coin-heldCoin(room,from.id)-reservedActionCoin(from)<a.coin||p.coin-heldCoin(room,p.id)-reservedActionCoin(p)<a.requestCoin)fail('Coin is already committed or unavailable.');
  if(a.quantity>Math.max(0,(from.inventory[a.resource]??0)-reservedResource(from,a.resource)))fail('Resource is already committed or unavailable.');
+ if((a.requestQuantity??0)>Math.max(0,(p.inventory[a.requestResource]??0)-reservedResource(p,a.requestResource)))fail('You do not have that to give.');
  if(a.information&&!from.knowledge.some(k=>k.id===a.information))fail('Information is no longer available.');
  const seatRoute=a.seat?room.routes.find(r=>r.id===a.seat):null;if(a.seat&&!holdsSeat(seatRoute,from))fail('That place is no longer theirs to give.');
  if(a.seat&&holdsSeat(seatRoute,p))fail('You already hold a place there.');
@@ -191,6 +196,7 @@ export function accept(room,p,dealId){
  if(live(room)&&a.effort&&room.round<room.rounds&&room.deadline-(room.now??Date.now())<room.roundMs*.5)a.round=room.round+1;
  if(a.kind!=='conditional'){from.coin+=a.requestCoin-a.coin;p.coin+=a.coin-a.requestCoin;a.settled=true;if(a.publicReputation){notePayment(from,a.coin);notePayment(p,a.requestCoin)}}
  if(a.quantity){from.inventory[a.resource]-=a.quantity;p.inventory[a.resource]=(p.inventory[a.resource]??0)+a.quantity}
+ if(a.requestQuantity){p.inventory[a.requestResource]-=a.requestQuantity;from.inventory[a.requestResource]=(from.inventory[a.requestResource]??0)+a.requestQuantity}
  if(a.information)transferInfo(room,from,p,a.information);
  if(seatRoute){const held=seatRoute.reserved.find(x=>x.player===from.id);held.player=p.id;held.why='given';}
  for(const b of room.proposals)if(b.status==='pending'&&b.id!==a.id&&proposalsConflict(a,b))b.status='conflicted';
@@ -575,10 +581,10 @@ function settleDeals(room,round){
    const succeeded=free.filter(x=>successful(x.e.result)).reduce((s,x)=>s+x.ap,0)>=a.effort;
    if(attempted){let left=a.effort;for(const x of free.sort((a,b)=>Number(successful(b.e.result))-Number(successful(a.e.result)))){const take=Math.min(left,x.ap);usedEffort.set(x.e.id,(usedEffort.get(x.e.id)||0)+take);left-=take;if(!left)break;}}
    a.fulfillment=attempted?(succeeded?'fulfilled':'attempted'):'broken';
-   if(a.kind==='conditional'){if(succeeded){sender.coin-=a.coin;recipient.coin+=a.coin;if(a.publicReputation)notePayment(sender,a.coin)}a.settled=true}
+   if(a.kind==='conditional'){const due=a.payOn==='tried'?attempted:succeeded;a.paid=due;if(due){sender.coin-=a.coin;recipient.coin+=a.coin;if(a.publicReputation)notePayment(sender,a.coin)}a.settled=true}
    if(attempted){record(recipient,{type:'fulfilled',round,deal:a.id});develop(recipient,'Trust',1);noteKept(room,recipient.id,sender.id)}else{record(recipient,{type:'broken',round,deal:a.id});noteBroken(room,recipient.id,sender.id);brokenNow.add([recipient.id,sender.id].sort().join())}
    if(a.publicReputation)noteReliability(recipient,attempted);
-   recipient.privateUpdates.push('Agreement '+a.fulfillment+'.');sender.privateUpdates.push('Agreement '+a.fulfillment+(a.kind==='conditional'&&!succeeded?' — payment released.':'')+'.');
+   recipient.privateUpdates.push('Agreement '+a.fulfillment+'.');sender.privateUpdates.push('Agreement '+a.fulfillment+(a.kind==='conditional'&&!a.paid?' — payment released.':'')+'.');
  }
  for(let i=0;i<room.players.length;i++)for(let j=i+1;j<room.players.length;j++){
    const a=room.players[i],b=room.players[j],on=x=>x.events.filter(e=>e.round===round&&e.type==='action'&&e.intent==='advance').map(e=>e.target);

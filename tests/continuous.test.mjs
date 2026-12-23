@@ -308,3 +308,11 @@ test('the Christmas world tells its own story on the same rules, and the island 
  assert.doesNotMatch(relex(JSON.stringify([v.story,v.routes.map(x=>[x.name,x.description]),v.me.knowledge.map(k=>k.text)]),SETTINGS.christmas),/island|storm|ferry|harbor/i);
  const i=game(3),iv=view(i,i.players[0]);assert.equal(iv.setting.id,'island');assert.equal(iv.setting.words,null);assert.equal(i.routes[0].name,'Harbor ferry');assert.equal(relex('the storm',SETTINGS.island),'the storm');
 });
+test('a deal can ask for goods, and Coin for work can wait until they have tried or until it works',()=>{
+ const r=game(),[a,b]=r.players;b.inventory.supplies=2;const had=a.inventory.supplies??0,coin=a.coin;
+ accept(r,b,propose(r,a,{to:b.id,coin:20,requestResource:'supplies',requestQuantity:2}).id);
+ assert.equal(a.inventory.supplies,had+2);assert.equal(b.inventory.supplies,0);assert.equal(a.coin,coin-20);
+ assert.throws(()=>accept(r,b,propose(r,a,{to:b.id,coin:5,requestResource:'supplies',requestQuantity:1}).id),/do not have that/);
+ const tried=propose(r,a,{to:b.id,kind:'conditional',payOn:'tried',coin:30,effort:1,undertaking:'ferry'}),done=propose(r,a,{to:b.id,kind:'conditional',coin:30,effort:1,undertaking:'rescue'});
+ assert.equal(tried.payOn,'tried');assert.equal(done.payOn,'done');assert.equal(propose(r,a,{to:b.id,coin:1}).payOn,'now');
+});
