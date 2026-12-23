@@ -411,7 +411,7 @@ const attrsOf=(a,room=null)=>{if(live(room)&&a.stage&&STAGES[a.stage])return STA
 const setbackFrom=(room,p)=>live(room)?clamp(95+(attributeValue(p,'Composure')-50)/12,92,99):95;
 // How much one point of a strength moves the odds in continuous play. At 1.65, a character twenty points apart from
 // another on the strengths a job leans on is about thirty-three points apart in its chance of working.
-export const SHARP=1.65;
+export const SHARP=2;
 export function chanceOf(room,p,a,team=true){
  if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
  if(a.intent==='invent')return live(room)?clamp(55+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-62)*SHARP+skillLean(p,a),8,92):clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
