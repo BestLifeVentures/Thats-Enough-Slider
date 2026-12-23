@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan} from '../src/engine.mjs';
-import {tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
+import {summaryOf,tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
 import {energyCost,SAVING_CAP,characterSaving} from '../src/energy.mjs';
 import {accountFor,attach,chooseVariation,prepareLives,finishLives,owned,cards} from '../src/vault.mjs';
 const T0=1_000_000_000_000,ORIGINS=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
@@ -106,4 +106,12 @@ test('a life keeps what it trained; the character keeps its picture, story and s
  const account=vaults[p.accountId],life=account.variations[0],next=createRoom({code:'LIFE11',hostName:'A'}),q=next.players[0];
  attach(q,account);selectProfile(next,q,'origin-mushroom','Balanced');chooseVariation(account,q,{variationId:life.id});
  assert.equal(q.character.capabilities.Execution,71);assert.equal(q.character.workStyles.Delivering,66);assert.equal(q.character.skill.name,'Choose Your Story');assert.match(q.character.portrait,/mushroom-evolved/);
+});
+test('the summary is written from the numbers a character has now, so a life that has changed reads differently',()=>{
+ for(const c of tenProfiles(true)){const s=summaryOf(c);assert.ok(s.startsWith(c.name+' is best at'),s);assert.ok(!s.includes(c.skill.name));assert.ok(s.length<460,c.name+' '+s.length);assert.ok(!/undefined|\b(she|he|her|his)\b/i.test(s),s);assert.equal(lobbyDetails(c).summary,s)}
+ const owl=template('origin-owl'),fresh=summaryOf(owl);assert.match(fresh,/best at working things out and reading people/);assert.match(fresh,/least sure when talking people round/);
+ owl.capabilities.Communication=95;owl.capabilities.Reasoning=40;owl.workStyles.Promoting=96;const grown=summaryOf(owl);
+ assert.notEqual(grown,fresh);assert.match(grown,/best at talking people round/);assert.match(grown,/least energy persuading/);
+ const account=accountFor({},null);account.variations.push({id:'life1',fixtureId:'origin-owl',character:owl,level:9,xp:0,wealth:0,retired:false});
+ assert.equal(cards(account)[0].summary,grown);assert.equal(template('seat-0').skill,null);assert.ok(summaryOf(template('seat-0')).length>40);
 });
