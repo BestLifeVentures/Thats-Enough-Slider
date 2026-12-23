@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { energetic,jobs } from './energy.mjs';
+import { energetic,jobs,continuous,DIFFICULTY,REFERENCE_CHAPTERS,lengthFactor } from './energy.mjs';
 
 // A finite, server-owned catalog of believable assets. These are mechanical test
 // opportunities, not character lore. Each session selects a subset; AI never mints
@@ -27,9 +27,10 @@ const CONDITIONS=[
 // development rather than allowing one early work burst to trivialize safety.
 export const apFor=n=>n<=4?4:n<=8?3:2;
 export function requiredReadiness(room,capacity,base,discovered=false){
- const n=room.players.length,share=(n>=9?.5:n>=5?.45:.38)+(room.rounds-4)*.02;
+ // Continuous play: the table's difficulty sets the work, and the session's length moves it less than in proportion.
+ const n=room.players.length,rounds=continuous(room)?REFERENCE_CHAPTERS:room.rounds,share=((n>=9?.5:n>=5?.45:.38)+(rounds-4)*.02)*(continuous(room)?(DIFFICULTY[room.difficulty]??1)*lengthFactor(room.duration):1);
  // With energy everyone gets about the same number of jobs a round, whatever the table size.
- return Math.max(base,Math.round(capacity*(energetic(room)?jobs():apFor(n))*room.rounds*share*(discovered?.85:1)));
+ return Math.max(base,Math.round(capacity*(energetic(room)?jobs():apFor(n))*rounds*share*(discovered?.85:1)));
 }
 // A finished way out can still be stretched, slowly, to carry up to two more people.
 export const seatCost=route=>Math.max(3,Math.ceil(route.required/(route.baseCapacity??route.capacity)));

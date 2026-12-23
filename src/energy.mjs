@@ -2,7 +2,10 @@
 // and every one is provisional. The AI never sees or sets a cost: it names the kind of action, the engine prices it.
 // Rules 1 = the old action points (2 to 4 a round by table size). A game keeps the rules it started with.
 export const RULES=2;
-export const defaultRules=()=>[1,2].includes(Number(globalThis.process?.env?.JIVE_RULES))?Number(globalThis.process.env.JIVE_RULES):RULES;
+export const defaultRules=()=>[1,2,3].includes(Number(globalThis.process?.env?.JIVE_RULES))?Number(globalThis.process.env.JIVE_RULES):RULES;
+// Rules 3 = continuous play: no rounds. Energy refills with time, one action runs at a time, each resolves when it is done.
+// Opt-in until its screens exist (createRoom rules:3, or JIVE_RULES=3).
+export const continuous=room=>(room?.rules??1)>=3;
 export const energetic=room=>(room?.rules??1)>=2;
 export const ENERGY=100;
 // One job's worth of work on a way out. A bigger job is two or three of these, never cheaper per piece and never dearer,
@@ -68,3 +71,23 @@ export function energyCost({intent,scope=1,style=null,character=null,condition=0
  const world=1+.1*clamp(Math.sign(condition),-1,1);
  return {cost:clamp(Math.round(base*(1-own.saving)*world),5,ENERGY),style,rating:own.rating,band:style?styleBand(own.rating):null,size,saving:own.saving};
 }
+
+// ---- Continuous play (rules 3). All provisional. ----
+// Energy is stored up to ENERGY and refills with time. The reference is about 30 actions for an average character in a
+// 45-minute session: 100 to start plus 12 a minute is about 600, and an average action costs about 20.
+// The refill is the same in a 30, 45 or 60 minute session: a longer session simply holds more.
+export const REFILL_A_MINUTE=12;
+// How long each kind of action keeps a character busy, in seconds. A bigger job takes proportionally longer.
+export const SECONDS={advance:50,protect:50,discover:40,contact:45,passage:45,acquire:40,activate:60,develop:60,trade:30,invent:90,improvise:50};
+export const secondsFor=(intent,scope=1)=>(SECONDS[intent]??50)*(SCALES.includes(intent)?clamp(Math.round(scope)||1,1,3):1);
+// The protected time at the end to talk and choose a way out, once nothing more can be built.
+export const COMMIT_SECONDS=180;
+// Difficulty is chosen by the table and has nothing to do with how long the session is.
+export const DIFFICULTY={easy:.85,standard:1,hard:1.15};
+// How much work a way out needs is sized for this many chapters of play at the reference length.
+export const REFERENCE_CHAPTERS=6,REFERENCE_MINUTES=45;
+// A shorter session needs less work and a longer one more, but less than in proportion: a longer session keeps some of
+// its extra time as a real advantage. 1 would cancel the advantage of a long session entirely; 0 is the same work at any length.
+export const LENGTH_WEIGHT=.75;
+const energyIn=minutes=>ENERGY+REFILL_A_MINUTE*Math.max(0,minutes-3);
+export const lengthFactor=(minutes,weight=Number(globalThis.process?.env?.JIVE_LENGTH_WEIGHT)||LENGTH_WEIGHT)=>(energyIn(minutes)/energyIn(REFERENCE_MINUTES))**weight;

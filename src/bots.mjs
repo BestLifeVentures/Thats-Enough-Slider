@@ -1,6 +1,6 @@
 // Practice players, so one person can try the game. Plain rules, no AI cost. They talk like players so the game master has
 // something to answer. One in three looks out for themselves and sometimes breaks a promise: that is how trust gets tested.
-import { addPlayer,selectProfile,roster,queueAction,accept } from './engine.mjs';
+import { addPlayer,selectProfile,roster,queueAction,accept,propose,shareInfo,discloseInfo,localInterpret,view } from './engine.mjs';
 import { bond } from './bonds.mjs';
 const NAMES=['Ana','Ben','Cleo','Dev','Esme','Finn','Gus','Hana','Ivo','June','Kit'];
 const HELP=['Spend the morning on the {r}, starting with whatever is most broken','Get two neighbors to work on the {r} with me','Go through the {r} step by step and fix what is holding it up','Haul what the {r} needs from the old storehouse'];
@@ -45,3 +45,40 @@ export function answerBot(room,deal){
  if(deal.requestCoin>deal.coin+60)return;
  try{accept(room,p,deal.id);if(deal.effort)playBot(room,p)}catch{}
 }
+// Ways a practice player can play, so a simulation is not only people who work in silence:
+//   worker (default) works and studies · selfish mostly studies and may break a promise
+//   dealer pays others to work where it matters, passes leads to whoever can use them, trades with locals
+//   cooperator tells the table what it finds, uses its goods on the job, organizes what it discovers
+const tryTo=f=>{try{return f()}catch{return null}};
+function socialize(room,p,rnd){
+ if(p.talked===room.round||!['dealer','cooperator'].includes(p.style))return;p.talked=room.round;
+ const r=focus(room,p),others=room.players.filter(x=>x.id!==p.id);
+ for(const k of p.knowledge.filter(k=>!k.claim&&k.status!=='superseded'&&!k.public)){
+  if(p.style==='cooperator')tryTo(()=>discloseInfo(room,p,k.id));
+  else{const to=others.find(o=>o.plan===k.route&&!o.knowledge.some(x=>x.id===k.id))??others[Math.floor(rnd()*others.length)];if(to)tryTo(()=>shareInfo(room,p,{to:to.id,information:k.id}))}
+ }
+ if(p.style==='dealer'&&r&&p.coin>=40){const to=others[Math.floor(rnd()*others.length)];const d=tryTo(()=>propose(room,p,{to:to.id,kind:'conditional',effort:1,coin:30,undertaking:r.id}));if(d)answerBotLive(room,d)}
+}
+export function answerBotLive(room,deal){const p=room.players.find(x=>x.id===deal?.to&&x.bot);if(!p||bond(room,p.id,deal.from).wronged===p.id||deal.requestCoin>deal.coin+60)return;tryTo(()=>accept(room,p,deal.id))}
+// Continuous play: a practice player starts one thing when it is free and has the energy, and waits otherwise.
+export function playBotLive(room,p,rnd=Math.random){
+ if(!p.bot)return;
+ if(room.phase==='commit'){takeSeat(room,p);p.ready=true;return}
+ if(room.phase==='connect')socialize(room,p,rnd);
+ if(room.phase!=='connect'||p.actions.length||p.ap<24)return;
+ const act=(text,raw)=>{try{return queueAction(room,p,text,{spend:0,scope:1,...raw})}catch{return null}};
+ const pick=a=>a[Math.floor(rnd()*a.length)],help=r=>act(pick(HELP).replace('{r}',r.name),{category:'Create',intent:'advance',target:r.id});
+ const owed=room.proposals.find(d=>d.to===p.id&&d.status==='accepted'&&d.round===room.round&&d.effort&&!d.fulfillment&&(d.botKeeps??=!p.selfish||rnd()<.5)&&p.events.filter(e=>e.type==='action'&&e.round===room.round&&e.target===d.undertaking).length<d.effort);
+ const due=owed&&room.routes.find(x=>x.id===owed.undertaking);if(due&&help(due)){takeSeat(room,p);return}
+ const r=focus(room,p),x=rnd(),say=text=>tryTo(()=>queueAction(room,p,text,localInterpret(text,room,p)));
+ if(['dealer','cooperator'].includes(p.style)&&r){
+  // The quick moves a real player sees: organize a found opportunity, use goods on the job, get goods from a local.
+  const moves=view(room,p).me.moves,found=moves.find(m=>m.intent==='activate'),goods=moves.find(m=>/; use 1 /.test(m.text)),buy=moves.find(m=>m.intent==='acquire');
+  if(found&&say(found.text)||goods&&say(goods.text)||buy&&p.style==='dealer'&&x<.25&&say(buy.text)){takeSeat(room,p);return}
+ }
+ if(!r||x<(p.selfish?.55:.12)){const [category,attribute,text]=pick(SELF);act(text,{category,intent:'develop',target:null,attribute})}
+ else if(x<(p.selfish?.62:.24))act(pick(LOOK),{category:'Explore',intent:'discover',target:r.id});
+ else help(r);
+ takeSeat(room,p);
+}
+export const playBotsLive=(room,rnd)=>{for(const p of room.players)playBotLive(room,p,rnd)};

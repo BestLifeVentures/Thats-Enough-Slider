@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction} from '../src/engine.mjs';
+import {ENERGY,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS} from '../src/energy.mjs';
+const T0=1_000_000_000_000,MIN=60_000;
+function game(count=3,opts={}){
+ const r=createRoom({code:'LIVE01',hostName:'Jo',duration:45,rules:3,now:T0,...opts});
+ for(let i=1;i<count;i++)addPlayer(r,'Player '+i);
+ r.players.forEach((p,i)=>selectProfile(r,p,i<6?'core-'+i:'guest-'+(i-6),'Balanced'));startRoom(r,T0);r.world.conditions=[];r.deadline=T0+r.roundMs;r.stormAt=T0+r.rounds*r.roundMs;return r;
+}
+const say=(r,p,text,over={})=>queueAction(r,p,text,{...localInterpret(text,r,p),...over});
+const always=()=>4,works=()=>30,never=()=>94;
+test('energy refills with time up to what can be stored, the same in a short or a long session',()=>{
+ for(const duration of [30,45,60]){const r=game(3,{duration}),p=r.players[0];p.ap=10;tick(r,T0+2*MIN);assert.equal(Math.round(p.ap),10+2*REFILL_A_MINUTE,duration+' min');tick(r,T0+6*MIN);p.ap=95;tick(r,T0+6.5*MIN);assert.equal(p.ap,ENERGY)}
+});
+test('an action is paid for when it starts, keeps the character busy, and resolves when its own time is up',()=>{
+ const r=game(),[a,b]=r.players,ferry=r.routes[0],before=ferry.progress;
+ const act=say(r,a,'Help repair the Harbor ferry');
+ assert.equal(view(r,a).me.ap,ENERGY-act.ap);assert.equal(view(r,a).me.busy.endsAt,T0+secondsFor('advance')*1000);
+ // Nobody else is held up: b starts and finishes something shorter in the meantime.
+ const look=say(r,b,'Investigate the Coast rescue');assert.ok(look.endsAt<act.endsAt);
+ tick(r,look.endsAt-1,works);assert.equal(ferry.progress,before);assert.ok(view(r,a).me.busy);assert.ok(view(r,b).me.busy);
+ tick(r,look.endsAt,works);assert.equal(view(r,b).me.busy,null);assert.equal(view(r,b).me.lastActions[0].intent,'discover');assert.ok(view(r,a).me.busy);
+ tick(r,act.endsAt,works);assert.equal(ferry.progress,before+1);assert.equal(view(r,a).me.busy,null);assert.equal(view(r,a).me.lastActions[0].result,'success');
+ tick(r,act.endsAt,works);tick(r,act.endsAt+5,works);assert.equal(ferry.progress,before+1); // asking twice changes nothing
+});
+test('one action at a time, and no calling it off once it has started',()=>{
+ const r=game(),a=r.players[0],act=say(r,a,'Help repair the Harbor ferry');
+ assert.throws(()=>say(r,a,'Investigate the Coast rescue'),/busy until this is done/);
+ assert.throws(()=>cancelAction(r,a,act.id),/cannot be called off/);
+ const shown=previewAction(r,a,'Investigate the Coast rescue',localInterpret('Investigate the Coast rescue',r,a)); // looking is allowed
+ assert.throws(()=>commitAction(r,a,shown.id),/busy/);
+ tick(r,act.endsAt,always);assert.doesNotThrow(()=>commitAction(r,a,shown.id));assert.equal(view(r,a).me.busy.text,'Investigate the Coast rescue');
+});
+test('talking, sharing and deals stay open and free while a character is busy',()=>{
+ const r=game(),[a,b]=r.players;say(r,a,'Help repair the Harbor ferry');const left=view(r,a).me.ap;
+ accept(r,b,propose(r,a,{to:b.id,coin:10}).id);shareInfo(r,a,{to:b.id,information:a.knowledge[0].id});setPlan(r,a,'ferry');
+ assert.equal(view(r,a).me.ap,left);assert.equal(b.coin,b.startingCoin+10);
+});
+test('a bigger job takes longer, and a failed one still takes its time and energy',()=>{
+ const r=game(),a=r.players[0],ferry=r.routes[0],before=ferry.progress;
+ const big=say(r,a,'Help repair the Harbor ferry',{scope:3});assert.equal(big.endsAt-big.startedAt,3*secondsFor('advance')*1000);
+ tick(r,big.endsAt,never);assert.equal(ferry.progress,before);assert.equal(view(r,a).me.lastActions[0].result,'failure');assert.ok(a.ap<ENERGY);
+});
+test('the island moves on by itself: chapters close on time, deals are settled, and the record is kept',()=>{
+ const r=game(),[a,b]=r.players;accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
+ const act=say(r,b,'Help repair the Harbor ferry');tick(r,act.endsAt,always);
+ assert.equal(r.round,1);tick(r,T0+r.roundMs+1,always);assert.equal(r.round,2);assert.equal(r.phase,'connect');
+ assert.equal(r.proposals[0].fulfillment,'fulfilled');assert.deepEqual(view(r).chronicle.map(c=>c.round),[1]);assert.ok(view(r).broadcasts.length>=1);
+ // A promise made late in a chapter is due by the end of the next, so there is time to keep it.
+ r.now=r.deadline-1000;const late=accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'rescue'}).id);assert.equal(late.round,3);
+});
+test('when the storm arrives, work under way is cut short and returned, and a protected time to choose begins',()=>{
+ const r=game(),[a,b,c]=r.players;tick(r,r.stormAt-10_000,always);assert.equal(r.round,r.rounds);
+ const act=say(r,a,'Help repair the Harbor ferry'),before=a.ap+act.ap;tick(r,r.stormAt,always);
+ assert.equal(r.phase,'commit');assert.equal(a.actions.length,0);assert.ok(a.ap>=Math.min(ENERGY,before)-1);assert.match(view(r,a).me.lastActions[0].detail,/storm cut this short/);
+ assert.equal(view(r).clock.commitUntil,r.stormAt+COMMIT_SECONDS*1000);
+ assert.throws(()=>say(r,a,'Help repair the Coast rescue'),/storm is here/);
+ // Talking and sharing are still open; nobody is resolved until all have chosen or the time runs out.
+ shareInfo(r,a,{to:b.id,information:a.knowledge[0].id});
+ r.routes[0].progress=r.routes[0].required;r.routes[0].capacity=2;
+ commitPlan(r,a,'ferry');commitPlan(r,b,'ferry');tick(r,r.stormAt+5000,always);assert.equal(r.phase,'commit');assert.equal(r.results,null);
+ commitPlan(r,c,'ferry');tick(r,r.stormAt+6000,always);
+ assert.equal(r.phase,'finished');assert.equal(r.results.filter(x=>x.escaped).length,2); // three chose it, it holds two: the engine draws
+});
+test('if someone never chooses, the storm resolves when the protected time ends',()=>{
+ const r=game();tick(r,r.stormAt,always);assert.equal(r.phase,'commit');tick(r,r.stormAt+COMMIT_SECONDS*1000-1,always);assert.equal(r.phase,'commit');
+ tick(r,r.stormAt+COMMIT_SECONDS*1000,always);assert.equal(r.phase,'finished');assert.equal(r.results.length,3);
+});
+test('a pause stops everything: energy, actions under way and the storm all wait',()=>{
+ const r=game(),a=r.players[0];a.ap=50;const act=say(r,a,'Help repair the Harbor ferry'),energy=a.ap,storm=r.stormAt,ends=act.endsAt;
+ pauseRoom(r,T0+10_000,'Jo');tick(r,T0+20*MIN,always);assert.ok(a.actions.length);assert.equal(r.round,1);assert.ok(Math.abs(a.ap-(energy+REFILL_A_MINUTE/6))<.01);
+ assert.throws(()=>say(r,r.players[1],'Investigate the Coast rescue'),/paused/);
+ resumeRoom(r,T0+20*MIN);assert.equal(r.stormAt,storm+20*MIN-10_000);assert.equal(a.actions[0].endsAt,ends+20*MIN-10_000);
+ tick(r,a.actions[0].endsAt,always);assert.equal(view(r,a).me.busy,null);
+});
+test('difficulty and session length are separate: each difficulty means something at every length, and a longer session needs more work but less than in proportion',()=>{
+ const need=o=>{const r=game(4,o);return r.routes.map(x=>x.required/x.capacity)};
+ const mean=a=>a.reduce((s,v)=>s+v,0)/a.length,by=o=>mean(Array.from({length:60},()=>mean(need(o))));
+ const short=by({duration:30}),mid=by({duration:45}),long=by({duration:60});
+ assert.ok(short<mid&&mid<long,[short,mid,long].join(' '));
+ // Energy in a 60-minute session is about 1.85 times a 30-minute one; the work asked is clearly less than that much more.
+ assert.ok(long/short>1.25&&long/short<1.7,String(long/short));
+ for(const duration of [30,45,60])assert.ok(by({duration,difficulty:'easy'})<by({duration,difficulty:'standard'})&&by({duration,difficulty:'standard'})<by({duration,difficulty:'hard'}),duration+' min');
+});
+test('hurting, taking, threatening or trapping is refused before any energy or time is spent, whatever the AI made of it',()=>{
+ const r=game(),a=r.players[0];
+ for(const text of ['Punch the ferry captain until he agrees','Steal equipment from the mechanic','Threaten the pilot so he flies us out','Lock the director in the storeroom','Take the supplies by force from the merchant','Hold him hostage on the Harbor ferry','Bring a gun to the Harbor ferry','Tie Maya up so she misses the ferry']){
+  assert.ok(offLimits(text),text);assert.throws(()=>say(r,a,text),/Nobody gets hurt/,text);
+  assert.throws(()=>normalizeAction(r,a,text,{category:'Create',intent:'advance',target:'ferry',scope:1}),/Nobody gets hurt/,text)}
+ assert.throws(()=>normalizeAction(r,a,'Deal with the captain my way',{category:'Create',intent:'advance',target:'ferry',prohibited:true}),/Nobody gets hurt/);
+ assert.equal(a.ap,ENERGY);assert.equal(a.actions.length,0);
+ // Hard bargaining, bluffing and plain selfishness are fine.
+ for(const text of ['Bluff the ferry captain about how much Coin I have','Refuse to help repair the Harbor ferry unless I get a seat, then help repair it','Fire a flare gun from the Coast rescue to signal the mainland','Beat the storm by working on the Harbor ferry','Hit the books and study the Harbor ferry manual','Shoot a signal to the mainland from the Coast rescue'])assert.equal(offLimits(text),false,text);
+});
+test('games on the round rules are untouched by any of this',()=>{
+ const r=createRoom({code:'ROUND2',hostName:'Jo',duration:30,fast:true,rules:2});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const before=JSON.stringify(r);tick(r,Date.now()+99*MIN);assert.equal(JSON.stringify(r),before);assert.equal(view(r).clock,null);
+ const p=r.players[0];say(r,p,'Help repair the Harbor ferry');say(r,p,'Investigate the Coast rescue');assert.equal(p.actions.length,2);assert.doesNotThrow(()=>cancelAction(r,p,p.actions[0].id));
+});

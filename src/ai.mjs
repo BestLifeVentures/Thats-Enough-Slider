@@ -39,6 +39,7 @@ intent:
 - trade: they agree to what a person in people wants. Set npc to that person's id.
 - improvise: a clear, possible idea that fits none of the above or serves no listed way out (calm the crowd, cook for everyone, earn Coin, help one particular player, trick a guard). Leave ruling null.
 - other: only when you cannot tell what they want, or it is impossible in a realistic world.
+Boundaries for every table: no violence, weapons, stealing, physical threats, forced confinement or deliberate physical harm, to anyone. If that is what they intend, set "prohibited":true with intent other, and let clarify say so in one short sentence and suggest another way. Selfishness, bluffing, withholding and breaking a promise are allowed.
 
 Players speak naturally and rarely name a target. Work out which listed way out their words serve and use its exact id: radios, signals, calls for help and the mainland belong to rescue; boats, engines, the dock and the captain to ferry; planes, runways, fuel for flying and the pilot to air; high ground, roofs, bedding and food stores to shelter. A newly opened way out in routes counts too. If two fit equally, use other; if none does, use improvise.
 
