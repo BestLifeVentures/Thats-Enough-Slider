@@ -1,27 +1,12 @@
 import { randomInt } from 'node:crypto';
+import { contentOf } from './settings.mjs';
 import { energetic,jobs,continuous,DIFFICULTY,REFERENCE_CHAPTERS,lengthFactor,LIVE_WORK } from './energy.mjs';
 
 // A finite, server-owned catalog of believable assets. These are mechanical test
 // opportunities, not character lore. Each session selects a subset; AI never mints
 // places, stock, progress, or a new safety objective.
-const ALTERNATIVES=[
- {id:'service-launch',name:'Service launch',source:'ferry',npc:'mechanic',description:'A maintenance launch can be prepared for a small supervised departure.',resource:'equipment',work:4},
- {id:'coastal-patrol',name:'Coastal patrol',source:'rescue',npc:'radio',description:'A nearby patrol crew may arrange a coordinated pickup if contact is established.',resource:'equipment',work:4},
- {id:'survey-airstrip',name:'Survey airstrip',source:'air',npc:'pilot',description:'A secondary survey landing site may support a small transfer after local clearance.',resource:'supplies',work:5},
- {id:'community-hall',name:'Community hall',source:'shelter',npc:'director',description:'A reinforced inland community hall may be made available as a protected refuge.',resource:'supplies',work:4},
- {id:'workboat',name:'Harbor workboat',source:'ferry',npc:'captain',description:'A working harbor crew may make an additional supervised transport option available.',resource:'equipment',work:5},
- {id:'inland-station',name:'Inland station',source:'shelter',npc:'director',description:'An inland station may offer protected space when its contingency arrangements are secured.',resource:'supplies',work:5}
-];
-const CONDITIONS=[
- {source:'ferry',delta:7,text:'Harbor inspections are making vessel-related work more difficult this round.'},
- {source:'rescue',delta:8,text:'The radio connection is intermittent; coordinating a coastal pickup is more difficult.'},
- {source:'air',delta:8,text:'Visibility is reduced; arranging air transfer is more difficult this round.'},
- {source:'shelter',delta:-5,text:'Local volunteers have made inland refuge preparations easier this round.'},
- {source:'rescue',delta:-6,text:'The radio operator has a clearer connection, making rescue coordination easier.'},
- {source:'ferry',delta:-5,text:'A harbor crew has time to help, making vessel preparations easier this round.'},
- {source:'air',delta:-5,text:'A clearer weather window is making air arrangements easier.'},
- {source:'shelter',delta:6,text:'Local refuge inspections are slowing inland safety arrangements.'}
-];
+// What can be found and what goes wrong belong to the world being played, not to the rules.
+
 // Pilot pacing: larger routes and longer sessions need proportionally more
 // readiness. Keep enough AP available for discovery, negotiation and personal
 // development rather than allowing one early work burst to trivialize safety.
@@ -44,20 +29,19 @@ const copy=o=>structuredClone(o);
 function shuffled(items,rng){const a=[...items];for(let i=a.length-1;i>0;i--){const j=rng(0,i+1);[a[i],a[j]]=[a[j],a[i]];}return a}
 export function initializeWorld(room,rng=randomInt){
  const count=room.players.length;
- const candidates=shuffled(ALTERNATIVES,rng).slice(0,3).map(a=>{
+ const candidates=shuffled(contentOf(room).alternatives,rng).slice(0,3).map(a=>{
    const capacity=Math.max(1,Math.min(4,Math.ceil(count/4)+rng(0,2)-1));
    return {...copy(a),capacity,required:requiredReadiness(room,capacity,a.work+rng(0,2),true),opened:false};
  });
  // One condition per chapter. A long game has more chapters than there are conditions, so they come round again.
- const mixed=shuffled(CONDITIONS,rng),conditions=Array.from({length:room.rounds},(_,i)=>copy(mixed[i%mixed.length]));
+ const mixed=shuffled(contentOf(room).conditions,rng),conditions=Array.from({length:room.rounds},(_,i)=>copy(mixed[i%mixed.length]));
  const stock=Object.fromEntries(room.npcs.map(n=>[n.id,{supplies:rng(0,3),equipment:rng(0,3)}]));
  // Include finite public resources in each session even if some individual NPCs have none.
- stock.mechanic.equipment=Math.max(2,stock.mechanic.equipment);
- stock.director.supplies=Math.max(2,stock.director.supplies);
+ for(const [who,floor] of Object.entries(contentOf(room).stockFloor??{}))if(stock[who])for(const [k,n] of Object.entries(floor))stock[who][k]=Math.max(n,stock[who][k]);
  // What is lying about for anyone who goes looking. It is finite: once found, it is gone.
  stock.island={supplies:Math.max(2,count),equipment:Math.max(2,Math.ceil(count/2)+1)};
  room.world={version:1,candidates,conditions,stock};
- for(const route of room.routes)route.resourceAssist=['ferry','rescue'].includes(route.id)?'equipment':'supplies';
+ for(const route of room.routes)route.resourceAssist=route.assist??'supplies';
  return room.world;
 }
 export const worldCondition=(room,round=room.round)=>room.world?.conditions?.[round-1]??null;

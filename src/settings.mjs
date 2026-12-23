@@ -60,8 +60,50 @@ const CHRISTMAS_WORDS=[
  ['More seats','More seats'],['THE LAST DEPARTURE','CHRISTMAS AT THE NORTH POLE'],
  ['Seats','Spots'],['seats','spots'],['Seat','Spot'],['seat','spot']
 ];
+// World 001. Everything that is the island and not the game: its ways out, its people, what can be found, what goes wrong.
+const ISLAND_ROUTES=[
+ {id:'ferry',name:'Harbor ferry',description:'Restore the vessel and obtain passage.',npc:'captain',required:5,cap:0},
+ {id:'rescue',name:'Coast rescue',description:'Restore contact and coordinate a rescue pickup.',npc:'radio',required:4,cap:0},
+ {id:'air',name:'Air transfer',description:'Arrange an aircraft with a usable landing window.',npc:'pilot',required:5,cap:0},
+ {id:'shelter',name:'High-ground refuge',description:'Secure a protected refuge until mainland rescue arrives.',npc:'director',required:4,cap:0}
+];
+const ISLAND_NPCS=[
+ {id:'captain',role:'Ferry captain',interest:'A working vessel and passenger safety'},
+ {id:'radio',role:'Radio operator',interest:'Reliable communications'},
+ {id:'pilot',role:'Pilot',interest:'A confirmed safe landing window and supply support'},
+ {id:'director',role:'Harbor director',interest:'Reliable arrangements for the community'},
+ {id:'merchant',role:'Merchant',interest:'A fair exchange and future business',at:'shelter'},
+ {id:'mechanic',role:'Mechanic',interest:'Useful equipment and supplies',at:'ferry'}
+];
+const ISLAND_ALTERNATIVES=[
+ {id:'service-launch',name:'Service launch',source:'ferry',npc:'mechanic',description:'A maintenance launch can be prepared for a small supervised departure.',resource:'equipment',work:4},
+ {id:'coastal-patrol',name:'Coastal patrol',source:'rescue',npc:'radio',description:'A nearby patrol crew may arrange a coordinated pickup if contact is established.',resource:'equipment',work:4},
+ {id:'survey-airstrip',name:'Survey airstrip',source:'air',npc:'pilot',description:'A secondary survey landing site may support a small transfer after local clearance.',resource:'supplies',work:5},
+ {id:'community-hall',name:'Community hall',source:'shelter',npc:'director',description:'A reinforced inland community hall may be made available as a protected refuge.',resource:'supplies',work:4},
+ {id:'workboat',name:'Harbor workboat',source:'ferry',npc:'captain',description:'A working harbor crew may make an additional supervised transport option available.',resource:'equipment',work:5},
+ {id:'inland-station',name:'Inland station',source:'shelter',npc:'director',description:'An inland station may offer protected space when its contingency arrangements are secured.',resource:'supplies',work:5}
+];
+const ISLAND_CONDITIONS=[
+ {source:'ferry',delta:7,text:'Harbor inspections are making vessel-related work more difficult this round.'},
+ {source:'rescue',delta:8,text:'The radio connection is intermittent; coordinating a coastal pickup is more difficult.'},
+ {source:'air',delta:8,text:'Visibility is reduced; arranging air transfer is more difficult this round.'},
+ {source:'shelter',delta:-5,text:'Local volunteers have made inland refuge preparations easier this round.'},
+ {source:'rescue',delta:-6,text:'The radio operator has a clearer connection, making rescue coordination easier.'},
+ {source:'ferry',delta:-5,text:'A harbor crew has time to help, making vessel preparations easier this round.'},
+ {source:'air',delta:-5,text:'A clearer weather window is making air arrangements easier.'},
+ {source:'shelter',delta:6,text:'Local refuge inspections are slowing inland safety arrangements.'}
+];
+const ISLAND={
+ routes:ISLAND_ROUTES.map(r=>({...r,assist:['ferry','rescue'].includes(r.id)?'equipment':'supplies'})),npcs:ISLAND_NPCS,alternatives:ISLAND_ALTERNATIVES,conditions:ISLAND_CONDITIONS,
+ visible:['captain','director'], // who everyone knows about from the start
+ stockFloor:{mechanic:{equipment:2},director:{supplies:2}}, // someone always has a little to trade
+ leads:['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'],
+ // Passage is not the same thing everywhere. A ticket or a plane seat is yours to hand on; a name on a list or a bed is not.
+ passes:{ferry:{name:'ferry ticket',hand:true},rescue:{name:'spot on the pickup list',hand:false,why:'The radio operator keeps that list. Ask them to put another name on it.'},air:{name:'plane seat',hand:true},shelter:{name:'refuge bed',hand:false,why:'A bed is given to a person. Supplies used at the refuge make more beds.',growsWith:'supplies'}},
+ story:'A storm broke the island. Another one is coming. Get off together before it hits.'
+};
 export const SETTINGS={
- island:{id:'island',label:'World: Island-001',name:'Island Storm',line:'A storm-hit island. Get everyone off before the next one.',price:0},
+ island:{...ISLAND,id:'island',label:'World: Island-001',name:'Island Storm',line:'A storm-hit island. Get everyone off before the next one.',price:0},
  // Not playable yet. What is below is a first sketch on the island's rules (four runs); the real one is a single all-or-nothing delivery.
  christmas:{id:'christmas',label:'World: Christmas-001',name:'Toys, Toys, Toys',soon:true,line:'A blizzard on Christmas Eve. Get every town’s presents out before launch.',price:3000,freeUntil:'2027-01-02',
   story:'A blizzard shut the North Pole down on Christmas Eve. Every town is waiting on presents. Get them all out together before launch.',
@@ -93,6 +135,8 @@ Everywhere these instructions say island, storm, way out, safety, seat, leaving 
 The ids stay exactly as listed and now mean: ferry = the Main sleigh (sleigh, runners, harness, reindeer, the Sleigh chief); rescue = the Relay depots (phone lines, dispatch, hand-offs, the Dispatcher); air = the Cargo plane (runway, fuel, weather window, the Cargo pilot); shelter = the Sled teams (dogs, trails, nearby towns, the Workshop director). Use the names given in the facts.`}
 };
 export const settingOf=room=>SETTINGS[room?.setting]??SETTINGS.island;
+// What a world is made of. A world that does not say otherwise uses the first world's shape, renamed by dress().
+export const contentOf=room=>{const s=settingOf(room),base=SETTINGS.island;return {routes:Array.isArray(s.routes)?s.routes:base.routes,npcs:Array.isArray(s.npcs)?s.npcs:base.npcs,alternatives:Array.isArray(s.alternatives)?s.alternatives:base.alternatives,conditions:Array.isArray(s.conditions)?s.conditions:base.conditions,visible:s.visible??base.visible,stockFloor:s.stockFloor??base.stockFloor,leads:s.leads??base.leads,passes:s.passes??base.passes,story:s.story??base.story}};
 const compiled=new Map();
 export function relex(text,setting){
  if(!setting?.words||typeof text!=='string'||!text)return text;

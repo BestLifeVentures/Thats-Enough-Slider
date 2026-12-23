@@ -17,7 +17,7 @@ export const CATEGORIES=['Explore','Engage','Create','Acquire','Contribute','Pro
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const pick=(arr)=>arr[randomInt(arr.length)];
 const id=()=>randomUUID();
-import { SETTINGS,settingOf,relex,dress,hinted } from './settings.mjs';
+import { SETTINGS,settingOf,contentOf,relex,dress,hinted } from './settings.mjs';
 export function fail(message){throw new Error(message)}
 const finiteInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const safeText=(v,max=500)=>String(v??'').trim().slice(0,max);
@@ -25,20 +25,8 @@ const keys=['capabilities','personality','motivations'];
 // IDs are stable across the prototype to preserve player-owned lives.
 export function fixture(index,guest=false){return template((guest?'guest-':'core-')+index)}
 export const COLLECTIONS=[{id:'000',name:'Core',status:'playtest',slots:6},{id:'001',name:'Christmas',status:'playtest',slots:2,duplicateLimit:2},...['Explorers','Entrepreneurs','Athletes','Artists','Inventors','Historical eras'].map((name,i)=>({id:String(i+2).padStart(3,'0'),name,status:'future',slots:0}))];
-export const ROUTE_BLUEPRINTS=[
- {id:'ferry',name:'Harbor ferry',description:'Restore the vessel and obtain passage.',npc:'captain',required:5,cap:0},
- {id:'rescue',name:'Coast rescue',description:'Restore contact and coordinate a rescue pickup.',npc:'radio',required:4,cap:0},
- {id:'air',name:'Air transfer',description:'Arrange an aircraft with a usable landing window.',npc:'pilot',required:5,cap:0},
- {id:'shelter',name:'High-ground refuge',description:'Secure a protected refuge until mainland rescue arrives.',npc:'director',required:4,cap:0}
-];
-export const NPCS=[
- {id:'captain',role:'Ferry captain',interest:'A working vessel and passenger safety'},
- {id:'radio',role:'Radio operator',interest:'Reliable communications'},
- {id:'pilot',role:'Pilot',interest:'A confirmed safe landing window and supply support'},
- {id:'director',role:'Harbor director',interest:'Reliable arrangements for the community'},
- {id:'merchant',role:'Merchant',interest:'A fair exchange and future business',at:'shelter'},
- {id:'mechanic',role:'Mechanic',interest:'Useful equipment and supplies',at:'ferry'}
-];
+export const ROUTE_BLUEPRINTS=SETTINGS.island.routes;
+export const NPCS=SETTINGS.island.npcs;
 // Where a local is found: the way out they run, or the place they work beside. Nobody is unreachable.
 const homeOf=(room,n)=>room.routes.find(r=>r.npc===n.id&&!r.dynamic)?.id??n.at??null;
 const localAt=(room,a,route)=>room.npcs.find(n=>n.id===(a.npc??route?.npc))??null;
@@ -55,7 +43,7 @@ export function createRoom({code,hostName,duration=45,balanced=true,christmas=fa
  const minutes=quick?30:[30,45,60].includes(Number(duration))?Number(duration):45;
  const host=makePlayer(hostName,'host');const rounds=rules===3?Math.round(minutes/4):minutes===30?4:minutes===60?8:6;
  // Started on a TV or computer: nobody is seated yet, the first phone to join leads, and the screen has its own key.
- return {code,rules:[1,2,3].includes(rules)?rules:2,difficulty:DIFFICULTY[difficulty]?difficulty:'standard',hostId:screen?null:host.id,screenToken:screen?id()+id():null,phase:'lobby',players:screen?[]:[host],duration:minutes,rounds,round:0,balanced:!!balanced,setting:playable(world),christmas:!!christmas||playable(world)==='christmas',fast:!!fast,speed:quick??null,length:quick?Number(duration):null,createdAt:now,deadline:0,roundMs:fast?(rules===3?Math.round(480000/rounds):120000):Math.floor((minutes*60000-180000)/rounds/(quick??1)),routes:[],npcs:NPCS.map(n=>({...n,...(SETTINGS[playable(world)]?.npcs?.[n.id]??{}),coinPreference:randomInt(0,3),coin:randomInt(120,260),visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:[SETTINGS[playable(world)]?.story??'A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
+ return {code,rules:[1,2,3].includes(rules)?rules:2,difficulty:DIFFICULTY[difficulty]?difficulty:'standard',hostId:screen?null:host.id,screenToken:screen?id()+id():null,phase:'lobby',players:screen?[]:[host],duration:minutes,rounds,round:0,balanced:!!balanced,setting:playable(world),christmas:!!christmas||playable(world)==='christmas',fast:!!fast,speed:quick??null,length:quick?Number(duration):null,createdAt:now,deadline:0,roundMs:fast?(rules===3?Math.round(480000/rounds):120000):Math.floor((minutes*60000-180000)/rounds/(quick??1)),routes:[],npcs:contentOf({setting:playable(world)}).npcs.map(n=>({...n,coinPreference:randomInt(0,3),coin:randomInt(120,260),visible:contentOf({setting:playable(world)}).visible.includes(n.id)})),proposals:[],ledger:[],story:[contentOf({setting:playable(world)}).story],updates:[],aiCalls:0,results:null};
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
 export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);room.hostId??=p.id;return p}
@@ -88,9 +76,9 @@ export function startRoom(room,now=Date.now(),{opening=false}={}){
  if(room.players.length<3)fail('At least 3 players are required.');
  if(room.players.some(p=>!p.character))fail('Everyone must select a character first.');
  const n=room.players.length;
- room.routes=ROUTE_BLUEPRINTS.map((r,i)=>{
+ room.routes=contentOf(room).routes.map((r,i)=>{
    const capacity=Math.max(2,Math.ceil(n*(i===0?.55:i===3?.45:.4)))+randomInt(0,2);
-   return {...r,locals:randomInt(3,9),progress:i===0?1:randomInt(0,2),capacity,required:requiredReadiness(room,capacity,r.required),contributors:{}};
+   return {...r,pass:contentOf(room).passes?.[r.id],locals:randomInt(3,9),progress:i===0?1:randomInt(0,2),capacity,required:requiredReadiness(room,capacity,r.required),contributors:{}};
  });
  initializeWorld(room,(a,b)=>randomInt(a,b));dress(room);
  room.players.forEach((p,i)=>{
@@ -98,7 +86,7 @@ export function startRoom(room,now=Date.now(),{opening=false}={}){
    // tenth of it along (100 at most); the rest stays put. Older games keep the rule they started with.
    p.brought=0; // What is in the bank stays in the bank: nobody starts a game ahead.
    p.startingCoin=(room.rules??1)>=3?p.character.startingCoin+p.brought:Math.max(0,p.character.startingCoin+Math.min(100,Math.max(-50,Math.round(p.wealth/20))));p.coin=p.startingCoin;p.objectives=objectiveList(p,room.balanced,n);p.ap=energyFor(room);p.inventory={supplies:i%3===0?2:1,equipment:i%3===1?2:0};
-   p.knowledge.push({id:'lead-'+(i%4),title:'Local contact',text:relex(['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'][i%4],settingOf(room)),source:'Personal observation',route:['ferry','rescue','air','shelter'][i%4]});
+   p.knowledge.push({id:'lead-'+(i%4),title:'Local contact',text:relex(contentOf(room).leads[i%contentOf(room).leads.length],settingOf(room)),source:'Personal observation',route:contentOf(room).routes[i%contentOf(room).routes.length].id});
    p.reputation=publicReputation(p.reputation);p.npcReputation={};p.privateUpdates=['Your private lead is available. Share it only if you choose.'];
  });
  for(const p of room.players)p.began={level:p.level,wealth:p.wealth,workStyles:styleRatings(p.character),...Object.fromEntries(keys.map(k=>[k,{...p.character[k]}]))};
@@ -478,9 +466,9 @@ function regress(p,attribute,amount){for(const k of keys)if(attribute in p.chara
 // A seat that is someone's by right: a local who controls it made room for them, or a holder passed theirs on in an
 // accepted deal. Finding or opening a way out is not ownership of it, and neither is work put into it. Rights are honored first, in the order they were established. Only people with no right draw lots.
 // Passage is not the same thing everywhere. A ticket or a plane seat is yours to hand on; a name on a list or a bed is not.
-const PASS={ferry:{name:'ferry ticket',hand:true},rescue:{name:'spot on the pickup list',hand:false,why:'The radio operator keeps that list. Ask them to put another name on it.'},air:{name:'plane seat',hand:true},shelter:{name:'refuge bed',hand:false,why:'A bed is given to a person. Supplies used at the refuge make more beds.'}};
-export const passOf=route=>PASS[route?.source??route?.id]??{name:'place',hand:true};
-function reserve(route,p,why){route.reserved??=[];if(route.reserved.some(x=>x.player===p.id))return;route.reserved.push({player:p.id,why});p.privateUpdates?.push('You hold a '+passOf(route).name+(PASS[route.source??route.id]?'':' on the '+route.name)+'. It is yours if you choose that way out.')}
+const PASS=SETTINGS.island.passes; // older saved games carry no pass on the way out itself
+export const passOf=route=>route?.pass??PASS[route?.source??route?.id]??{name:'place',hand:true};
+function reserve(route,p,why){route.reserved??=[];if(route.reserved.some(x=>x.player===p.id))return;route.reserved.push({player:p.id,why});p.privateUpdates?.push('You hold a '+passOf(route).name+(passOf(route).name==='place'?' on the '+route.name:'')+'. It is yours if you choose that way out.')}
 const holdsSeat=(route,p)=>!!route?.reserved?.some(x=>x.player===p.id);
 // What the people here will pay one person over a whole game. A single job pays 40, or 70 for a big one.
 export const PAID_CAP=400;
@@ -566,7 +554,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
         if(a.goods==='odds'){const n=Math.min(a.resourceUse.quantity,p.inventory[a.resourceUse.resource]??0);if(n){p.inventory[a.resourceUse.resource]-=n;room.ledger.push({type:'resource-use',id:a.id,round,by:p.id,resource:a.resourceUse.resource,quantity:n,route:route.id});p.privateUpdates.push('Put '+n+' '+a.resourceUse.resource+' into '+route.name+'.')}}
         const extra=a.resourceUse&&a.goods!=='odds'?Math.min(a.resourceUse.quantity,p.inventory[a.resourceUse.resource]??0,Math.max(0,remaining-amount)):0;
         if(extra){p.inventory[a.resourceUse.resource]-=extra;room.ledger.push({type:'resource-use',id:a.id,round,by:p.id,resource:a.resourceUse.resource,quantity:extra,route:route.id});p.privateUpdates.push('Used '+extra+' '+a.resourceUse.resource+' to help '+route.name+'.');
-         if((route.source??route.id)==='shelter'&&a.resourceUse.resource==='supplies'&&canAddPlace(route)){route.baseCapacity??=route.capacity;route.placesAdded=(route.placesAdded??0)+1;route.capacity++;p.privateUpdates.push('Your supplies made one more bed at the '+route.name+'.')}}
+         if(passOf(route).growsWith===a.resourceUse.resource&&canAddPlace(route)){route.baseCapacity??=route.capacity;route.placesAdded=(route.placesAdded??0)+1;route.capacity++;p.privateUpdates.push('Your supplies made one more bed at the '+route.name+'.')}}
         const gain=Math.min(amount+extra,remaining);const over=a.intent==='advance'?Math.max(0,amount-remaining):0;if(over&&canAddPlace(route)&&addPlaceWork(route,over))publicEvents.push('There is room for one more on the '+route.name+'.');route.progress+=gain;if(gain){a.gain=gain;a.on=route.name;route.contributors[p.id]=(route.contributors[p.id]??0)+gain;record(p,{type:'contribution',round,target:route.id,gain});noteImpact(p,gain);}}
       if((a.via??a.intent)==='discover'){discovery(room,p,route);if(successful(result)||result==='partial'&&p.character?.skill?.findOnPartial){const lead=discoverOpportunity(room,p,route);if(lead)p.privateUpdates.push('Discovered a new private opportunity: '+lead.title+'.');}}
       if(a.contactProposal?.role&&a.contactProposal.interest&&successful(result)&&a.contactProposal){
