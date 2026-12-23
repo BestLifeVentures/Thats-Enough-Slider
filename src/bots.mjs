@@ -45,3 +45,19 @@ export function answerBot(room,deal){
  if(deal.requestCoin>deal.coin+60)return;
  try{accept(room,p,deal.id);if(deal.effort)playBot(room,p)}catch{}
 }
+// Continuous play: a practice player starts one thing when it is free and has the energy, and waits otherwise.
+export function playBotLive(room,p,rnd=Math.random){
+ if(!p.bot)return;
+ if(room.phase==='commit'){takeSeat(room,p);p.ready=true;return}
+ if(room.phase!=='connect'||p.actions.length||p.ap<24)return;
+ const act=(text,raw)=>{try{return queueAction(room,p,text,{spend:0,scope:1,...raw})}catch{return null}};
+ const pick=a=>a[Math.floor(rnd()*a.length)],help=r=>act(pick(HELP).replace('{r}',r.name),{category:'Create',intent:'advance',target:r.id});
+ const owed=room.proposals.find(d=>d.to===p.id&&d.status==='accepted'&&d.round===room.round&&d.effort&&!d.fulfillment&&(d.botKeeps??=!p.selfish||rnd()<.5)&&p.events.filter(e=>e.type==='action'&&e.round===room.round&&e.target===d.undertaking).length<d.effort);
+ const due=owed&&room.routes.find(x=>x.id===owed.undertaking);if(due&&help(due)){takeSeat(room,p);return}
+ const r=focus(room,p),x=rnd();
+ if(!r||x<(p.selfish?.55:.12)){const [category,attribute,text]=pick(SELF);act(text,{category,intent:'develop',target:null,attribute})}
+ else if(x<(p.selfish?.62:.24))act(pick(LOOK),{category:'Explore',intent:'discover',target:r.id});
+ else help(r);
+ takeSeat(room,p);
+}
+export const playBotsLive=(room,rnd)=>{for(const p of room.players)playBotLive(room,p,rnd)};

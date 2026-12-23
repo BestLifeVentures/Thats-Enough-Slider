@@ -3,10 +3,10 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkS
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
-import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
+import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,decodeImage,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
@@ -46,7 +46,10 @@ async function tell(room){
    try{const raw=await direct(room);if(raw&&room.round===round&&room.story.length===marker){applyTurn(room,raw);save()}}catch(e){console.warn('Game master skipped:',e.message)}
    try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
 }
-function expire(room){if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
+// Continuous games move by the clock: nothing to close by hand. Practice players start something whenever they are free.
+function expire(room){
+ if((room.rules??1)>=3){const was=room.phase;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished'){finishLives(room,vaults);save()}return}
+ if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
@@ -72,6 +75,9 @@ const server=createServer(async(req,res)=>{
       case 'decline':decline(room,p,b.id);break;
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
       case 'commit':commitAction(room,p,b.id);break;
+      case 'commitplan':commitPlan(room,p,b.route);break;
+      case 'pause':pauseRoom(room,Date.now(),p.name);break;
+      case 'resume':resumeRoom(room);break;
       case 'cancel':cancelAction(room,p,b.id);break;
       case 'share':shareInfo(room,p,b);break;
       case 'disclose':discloseInfo(room,p,b.id);break;
