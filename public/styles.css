@@ -132,3 +132,6 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .energy-bar{display:block;width:100%;min-width:90px;height:10px;border-radius:99px;background:#4a4658;overflow:hidden}.energy-bar i{display:block;height:100%;background:var(--yellow);border-radius:99px}.big-dots .energy-bar{height:18px}
 .workstyles{border-top:1px solid var(--border);padding-top:12px}.workstyles>strong{display:flex;align-items:center;gap:6px}.workstyles>strong .ic{width:18px;height:18px;color:var(--yellow)}
 .ws .row{justify-content:space-between}.ws-bar{height:9px;border-radius:99px;background:#4a4658;overflow:hidden;margin:4px 0}.ws-bar i{display:block;height:100%;border-radius:99px}
+
+/* What a character knows: current, said by players (not checked), and out of date. */
+.info.old p,.info.old strong{opacity:.6}.info.claim p{font-style:italic}.info-acts{gap:8px;flex-wrap:wrap}.info-acts select,.info-say select{flex:1;min-width:110px}.info details summary{cursor:pointer;color:var(--muted);font-size:13px}

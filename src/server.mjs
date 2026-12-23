@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkS
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,answerBot,seatBots } from './bots.mjs';
@@ -73,6 +73,9 @@ const server=createServer(async(req,res)=>{
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
       case 'commit':commitAction(room,p,b.id);break;
       case 'cancel':cancelAction(room,p,b.id);break;
+      case 'share':shareInfo(room,p,b);break;
+      case 'disclose':discloseInfo(room,p,b.id);break;
+      case 'claim':claimInfo(room,p,b);break;
       case 'plan':setPlan(room,p,b.route);break;
       case 'ready':if(room.phase!=='connect')fail('The round is not open.');p.ready=!!b.ready;break;
       case 'resolve':host(room,p);if(!room.fast&&!room.players.every(x=>x.ready)&&Date.now()<room.deadline)fail('Wait until everyone is ready or time expires.');await advance(room);break;
