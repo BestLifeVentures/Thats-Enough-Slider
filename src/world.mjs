@@ -78,7 +78,8 @@ export function adaptNextCondition(room,completedRound){
 }
 const knowledgeId=a=>'opportunity-'+a.id;
 export function knownOpportunities(room,p){
- return (room.world?.candidates??[]).filter(a=>!a.opened&&p.knowledge.some(k=>k.id===knowledgeId(a))).map(a=>({id:knowledgeId(a),name:a.name,description:a.description,capacity:a.capacity,required:a.required,resource:a.resource,source:a.source,npc:a.npc}));
+ // Yours, or told to the whole table: either way you may act on it.
+ return (room.world?.candidates??[]).filter(a=>!a.opened&&(p.knowledge.some(k=>k.id===knowledgeId(a))||room.public?.some(k=>k.id===knowledgeId(a)))).map(a=>({id:knowledgeId(a),name:a.name,description:a.description,capacity:a.capacity,required:a.required,resource:a.resource,source:a.source,npc:a.npc}));
 }
 export function findKnownOpportunity(room,p,target){return knownOpportunities(room,p).find(a=>a.id===target)}
 export function discoverOpportunity(room,p,route){
