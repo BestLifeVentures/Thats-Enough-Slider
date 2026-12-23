@@ -294,7 +294,8 @@ test('a long shot takes longer as well as failing more often',()=>{
 });
 test('the Christmas world tells its own story on the same rules, and the island is untouched',async()=>{
  const {SETTINGS,relex}=await import('../src/settings.mjs');
- const r=game(3,{world:'christmas'}),v=view(r,r.players[0]);
+ assert.equal(game(3,{world:'christmas'}).setting,'island'); // not playable until it is finished
+ SETTINGS.christmas.soon=false;const r=game(3,{world:'christmas'}),v=view(r,r.players[0]);SETTINGS.christmas.soon=true;
  assert.equal(r.setting,'christmas');assert.equal(v.setting.id,'christmas');assert.ok(v.setting.words.length>40);
  assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.id),['ferry','rescue','air','shelter']); // the rules keep their own ids
  assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.name),['Main sleigh','Relay depots','Cargo plane','Sled teams']);

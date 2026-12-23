@@ -61,8 +61,9 @@ const CHRISTMAS_WORDS=[
  ['Seats','Spots'],['seats','spots'],['Seat','Spot'],['seat','spot']
 ];
 export const SETTINGS={
- island:{id:'island',name:'The Last Departure',line:'A storm-hit island. Get everyone off before the next one.',price:0},
- christmas:{id:'christmas',name:'Christmas at the North Pole',line:'A blizzard on Christmas Eve. Get every town’s presents out before launch.',price:3000,freeUntil:'2027-01-02',
+ island:{id:'island',label:'World 001',name:'Island Storm',line:'A storm-hit island. Get everyone off before the next one.',price:0},
+ // Not playable yet. What is below is a first sketch on the island's rules (four runs); the real one is a single all-or-nothing delivery.
+ christmas:{id:'christmas',label:'World Christmas 001',name:'Toys, Toys, Toys',soon:true,line:'A blizzard on Christmas Eve. Get every town’s presents out before launch.',price:3000,freeUntil:'2027-01-02',
   story:'A blizzard shut the North Pole down on Christmas Eve. Every town is waiting on presents. Get them all out together before launch.',
   routes:{
    ferry:{name:'Main sleigh',description:'Repair the big sleigh and get loads cleared to fly.'},
