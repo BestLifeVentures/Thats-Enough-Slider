@@ -40,6 +40,10 @@ const CONTENT={
  leads:['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'],
  // Passage is not the same thing everywhere. A ticket or a plane seat is yours to hand on; a name on a list or a bed is not.
  passes:{ferry:{name:'ferry ticket',hand:true},rescue:{name:'spot on the pickup list',hand:false,why:'The radio operator keeps that list. Ask them to put another name on it.'},air:{name:'plane seat',hand:true},shelter:{name:'refuge bed',hand:false,why:'A bed is given to a person. Supplies used at the refuge make more beds.',growsWith:'supplies'}},
+ // The words the shared rules use for this world's own things. Every other world has to replace each of them.
+ vocabulary:['storm','island','way out','ways out','seat','seats','safety'],
+ // Words a player might type that mean one of the ways out.
+ hints:{rescue:'radio|signal|rescu|mainland',air:'aircraft|plane|runway|airstrip|air',ferry:'boat|ship|vessel|engine|dock|harbor|ferry',shelter:'refuge|high ground|shelter'},
  story:'A storm broke the island. Another one is coming. Get off together before it hits.'
 };
 // HOW THIS WORLD IS WON: everyone has to be on a way out that is finished and has room for them when the storm arrives.
