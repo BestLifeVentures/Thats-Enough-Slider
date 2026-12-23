@@ -10,13 +10,13 @@ import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,decodeImage,sceneView } from './scene.mjs';
-import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
+import { bankView,accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const stateFile=process.env.STATE_FILE||resolve(root,'data/rooms.json');
 const rooms=new Map();const resolving=new Set();let vaults={};
 try{const stored=JSON.parse(readFileSync(stateFile,'utf8'));vaults=stored.vaults||{};for(const r of (Array.isArray(stored)?stored:stored.rooms))rooms.set(r.code,r)}catch(e){if(e.code!=='ENOENT')console.warn('Could not read stored rooms:',e.message)}
 function save(){mkdirSync(dirname(stateFile),{recursive:true});writeFileSync(stateFile+'.tmp',JSON.stringify({rooms:[...rooms.values()],vaults}));renameSync(stateFile+'.tmp',stateFile)}
-function privateView(room,p){return {...view(room,p),sceneImage:sceneView(room),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled()}}
+function privateView(room,p){return {...view(room,p),sceneImage:sceneView(room),vault:owned(vaults[p.accountId]||{variations:[]}),bank:{...bankView(vaults[p.accountId]),banked:p.banked??null},ai:aiEnabled()}}
 function respond(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 const sceneFile=code=>resolve(dirname(stateFile),'scenes',code+'.png');
 function startScene(room){

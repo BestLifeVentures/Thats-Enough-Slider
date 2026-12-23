@@ -2,7 +2,7 @@ import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
 import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
-import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
+import { bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
@@ -88,7 +88,7 @@ export class GameCoordinator{
    await this.nextAlarm(index);return index;
  }
  boardView(r){return {...publicView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
- privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),bank:{...bankView(vaults[p.accountId]),banked:p.banked??null},ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
@@ -227,12 +227,12 @@ export class GameCoordinator{
      return this.locked(async()=>{
        const seen={},load=async id=>id?seen[id]??=await this.storage.get(vaultKey(id)):null;
        const t=b.vaultToken,saved=typeof t==='string'&&t.length>20&&t.length<=100?await load(await this.storage.get(tokenKey(t))):null,local=saved?.token===t?saved:null;
-       if(!who)return json(200,{linked:false,characters:local&&!local.owner?cards(local):[]});
+       if(!who)return json(200,{linked:false,characters:local&&!local.owner?cards(local):[],bank:local&&!local.owner?bankOf(local):0});
        // Games already on this person's record point to the characters they played, on whichever phone that was.
        const found=[local];for(const g of ownGames(req)){const room=await this.storage.get(roomKey(g.room_code)),hits=(room?.results||[]).filter(x=>x.profile===g.character_name&&Math.abs(x.score-g.score)<.01&&x.xp===g.xp);if(hits.length===1)found.push(await load(room.players.find(x=>x.id===hits[0].playerId)?.accountId))}
        const link='blv-vault:'+who.p;let a=await load(await this.storage.get(link));for(const l of found)a=vaultForPerson(seen,who.p,a??null,l??null);
        const writes={[link]:a.id};for(const x of [a,...found])if(x){writes[vaultKey(x.id)]=x;writes[tokenKey(x.token)]=x.id}
-       await this.storage.put(writes);return json(200,{linked:true,vaultToken:a.token,characters:cards(a)})
+       await this.storage.put(writes);return json(200,{linked:true,vaultToken:a.token,characters:cards(a),bank:bankOf(a)})
      })
    }
    const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);

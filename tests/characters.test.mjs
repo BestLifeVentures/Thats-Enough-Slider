@@ -138,3 +138,19 @@ test('a steadier character turns fewer failed tries into real setbacks',()=>{
   for(let roll=90;roll<100;roll+=.5){p.ap=100;p.actions=[];const a=say(r,p,'Help repair the Harbor ferry');tick(r,a.endsAt,()=>roll);if(view(r,p).me.lastActions[0].result==='complication')bad++}return bad};
  assert.ok(count(90)<count(50));assert.ok(count(50)<count(20));
 });
+test('the bank is the player\'s: filled by getting out, spent on unlocking characters, never brought into a game',async()=>{
+ const {bankOf,priceFor,bankView,unlockedOf}=await import('../src/vault.mjs');
+ const vaults={},r=createRoom({code:'BANK01',hostName:'A',fast:true,duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>{attach(p,accountFor(vaults,null));selectProfile(r,p,ORIGINS[i],'Balanced');chooseVariation(vaults[p.accountId],p,{})});
+ const a=vaults[r.players[0].accountId];assert.equal(bankOf(a),0);assert.equal(bankView(a).freePicks,3);assert.equal(priceFor(a,ORIGINS[5]),0);
+ prepareLives(r,vaults);assert.deepEqual(unlockedOf(a),[ORIGINS[0]]);startRoom(r,T0);const p=r.players[0],q=r.players[1];assert.equal(p.coin,p.character.startingCoin);
+ tick(r,r.stormAt,()=>30);for(const x of r.players)commitPlan(r,x,'ferry');tick(r,r.stormAt+1,()=>30);finishLives(r,vaults);
+ assert.equal(bankOf(a),p.escaped?p.coin:0);assert.equal(p.banked,p.escaped?p.coin:0);
+ const out=r.players.find(x=>!x.escaped);if(out)assert.equal(bankOf(vaults[out.accountId]),0);
+ // Three free picks, then 100, 200, 400, 1,000, 2,500. Santa and Elf are free through January 1, and what is unlocked stays unlocked.
+ a.unlocked=[ORIGINS[0],ORIGINS[1],ORIGINS[2]];a.bank=250;assert.equal(priceFor(a,ORIGINS[3]),100);assert.equal(priceFor(a,ORIGINS[0]),0);
+ assert.equal(priceFor(a,'seasonal-santa',Date.parse('2026-12-24')),0);assert.equal(priceFor(a,'seasonal-santa',Date.parse('2027-01-03')),2500);
+ const n=createRoom({code:'BANK02',hostName:'A',now:T0}),me=n.players[0];attach(me,a);selectProfile(n,me,ORIGINS[3],'Balanced');
+ assert.throws(()=>chooseVariation(a,me,{}),/Unlock this character for 100 Coin/);chooseVariation(a,me,{unlock:true});assert.equal(a.bank,150);assert.equal(priceFor(a,ORIGINS[4]),200);
+ selectProfile(n,me,ORIGINS[4],'Balanced');assert.throws(()=>chooseVariation(a,me,{unlock:true}),/costs 200 Coin/);assert.equal(a.bank,150);
+});

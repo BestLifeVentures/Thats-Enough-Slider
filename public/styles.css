@@ -203,3 +203,4 @@ button.newsline{display:block;width:100%;text-align:left;background:none;color:i
 .world .wnum{font-size:11px;letter-spacing:.08em;text-transform:uppercase}.world[disabled]{opacity:1;cursor:default}
 .world.w-christmas{background:linear-gradient(160deg,#dff1fb,#f7fcff);border-color:#bfe2f5;color:#17324a}.world.w-christmas small{color:#3d617c}.world.w-christmas .price{color:#17324a}.world.w-christmas .price s{color:#3d617c}
 .deal-row{display:grid;grid-template-columns:96px 1fr;gap:8px;margin-top:6px}.deal-row input,.deal-row select{width:100%}.deal-sides .side small{display:block;margin-top:6px;color:var(--muted)}
+.bankline{margin:0}.profile-button .price{font-size:12px}

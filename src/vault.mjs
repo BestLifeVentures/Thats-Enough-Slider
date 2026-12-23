@@ -24,10 +24,30 @@ export function cards(account){
 export function vaultForPerson(vaults,person,linked,local){
  const mine=local&&(!local.owner||local.owner===person)?local:null;
  if(!linked){const a=mine??accountFor(vaults,null);a.owner=person;return a}
- if(mine&&mine.id!==linked.id&&!mine.variations.some(v=>v.activeRoom)){linked.variations.push(...mine.variations);Object.assign(linked.history,mine.history);mine.variations=[];mine.history={}}
+ if(mine&&mine.id!==linked.id&&!mine.variations.some(v=>v.activeRoom)){const both=bankOf(linked)+bankOf(mine),open=[...new Set([...unlockedOf(linked),...unlockedOf(mine)])];linked.bank=both;linked.unlocked=open;mine.bank=0;mine.unlocked=[];linked.variations.push(...mine.variations);Object.assign(linked.history,mine.history);mine.variations=[];mine.history={}}
  return linked;
 }
+// The bank belongs to the player, not to any one character. A character who gets out banks the Coin they are holding;
+// one who is left behind banks nothing and loses nothing. Bank Coin never comes into a game: it opens characters.
+const PLAYED=/^(origin|seasonal)-/,SEASONAL=/^seasonal-/;
+export const FREE_PICKS=3,UNLOCK_PRICES=[100,200,400,1000,2500],SEASONAL_PRICE=2500,SEASONAL_FREE_UNTIL=Date.parse('2027-01-02T00:00:00Z');
+export function bankOf(a){if(!a)return 0;a.bank??=Math.max(0,Math.round((a.variations??[]).reduce((s,v)=>s+Math.max(0,v.wealth??0),0)));return a.bank}
+// Characters a player already has a life with stay theirs.
+export function unlockedOf(a){if(!a)return [];a.unlocked??=[...new Set((a.variations??[]).map(v=>v.fixtureId).filter(f=>PLAYED.test(f??'')))];return a.unlocked}
+export function priceFor(a,fixtureId,now=Date.now()){
+ if(!PLAYED.test(fixtureId??'')||unlockedOf(a).includes(fixtureId))return 0;
+ if(SEASONAL.test(fixtureId))return now<SEASONAL_FREE_UNTIL?0:SEASONAL_PRICE;
+ const n=unlockedOf(a).filter(f=>!SEASONAL.test(f)).length;return n<FREE_PICKS?0:UNLOCK_PRICES[Math.min(n-FREE_PICKS,UNLOCK_PRICES.length-1)];
+}
+export const freePicksLeft=a=>Math.max(0,FREE_PICKS-unlockedOf(a).filter(f=>!SEASONAL.test(f)).length);
+export function bankView(a,now=Date.now()){const roster=availableProfiles(true,true).map(c=>c.id).filter(f=>PLAYED.test(f));return {coin:bankOf(a),freePicks:freePicksLeft(a),unlocked:[...unlockedOf(a)],prices:Object.fromEntries(roster.map(f=>[f,priceFor(a,f,now)])),list:{seasonal:SEASONAL_PRICE}}}
+function unlock(a,fixtureId,pay,now=Date.now()){
+ if(!a||!PLAYED.test(fixtureId??'')||unlockedOf(a).includes(fixtureId))return;
+ const price=priceFor(a,fixtureId,now);
+ if(price>0){if(!pay)fail('Unlock this character for '+price+' Coin first. Your bank has '+bankOf(a)+'.');if(bankOf(a)<price)fail('That costs '+price+' Coin. Your bank has '+bankOf(a)+'.');a.bank-=price;a.unlocked.push(fixtureId)}
+}
 export function chooseVariation(account,p,body){
+ if(!body.variationId)unlock(account,p.fixtureId,body.unlock===true);
  p.variationId=null;p.retireId=null;
  if(body.variationId){const v=account.variations.find(x=>x.id===body.variationId&&!x.retired);if(!v||v.fixtureId!==p.fixtureId||v.activeRoom)fail('That life is unavailable.');p.variationId=v.id;p.character=currentIdentity(v.character,v.fixtureId);p.level=v.level;p.wealth=v.wealth;p.xp=v.xp;p.reputation=publicReputation(v.reputation);p.record={games:v.games??0,escapes:v.escapes??0};}
  else {
@@ -46,6 +66,7 @@ export function prepareLives(room,vaults){
  for(const p of room.players){const a=vaults[p.accountId];let v=a.variations.find(x=>x.id===p.variationId);
    if(!v){if(p.retireId){const old=a.variations.find(x=>x.id===p.retireId);if(old)old.retired=true}
      v={id:randomUUID(),fixtureId:p.fixtureId,character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,reputation:publicReputation(p.reputation),retired:false};a.variations.push(v);p.variationId=v.id}
+   if(PLAYED.test(p.fixtureId??'')&&!unlockedOf(a).includes(p.fixtureId))a.unlocked.push(p.fixtureId); // a free pick is used when the game starts
    v.activeRoom=room.code;
  }
 }
@@ -61,6 +82,7 @@ export function finishLives(room,vaults){
  if(room.vaultSettled||room.phase!=='finished')return;
  for(const p of room.players){const a=vaults[p.accountId];const v=a?.variations.find(x=>x.id===p.variationId);if(!v)continue;
    Object.assign(v,{character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,reputation:publicReputation(p.reputation),activeRoom:null,games:(v.games??0)+1,escapes:(v.escapes??0)+(p.escaped?1:0)});p.record={games:v.games,escapes:v.escapes};
+   if((room.rules??1)>=3){bankOf(a);p.banked=p.escaped?Math.max(0,Math.round(p.coin??0)):0;a.bank+=p.banked;p.bank=a.bank}
    for(const other of room.players.filter(x=>x.id!==p.id)){
      const deals=room.proposals.filter(d=>d.status==='accepted'&&[d.from,d.to].includes(p.id)&&[d.from,d.to].includes(other.id));if(!deals.length)continue;
      const key=p.variationId+'|'+other.variationId;const h=a.history[key]||{experiences:0,fulfilled:0,broken:0};
