@@ -48,7 +48,8 @@ export function initializeWorld(room,rng=randomInt){
    const capacity=Math.max(1,Math.min(4,Math.ceil(count/4)+rng(0,2)-1));
    return {...copy(a),capacity,required:requiredReadiness(room,capacity,a.work+rng(0,2),true),opened:false};
  });
- const conditions=shuffled(CONDITIONS,rng).slice(0,room.rounds).map(copy);
+ // One condition per chapter. A long game has more chapters than there are conditions, so they come round again.
+ const mixed=shuffled(CONDITIONS,rng),conditions=Array.from({length:room.rounds},(_,i)=>copy(mixed[i%mixed.length]));
  const stock=Object.fromEntries(room.npcs.map(n=>[n.id,{supplies:rng(0,3),equipment:rng(0,3)}]));
  // Include finite public resources in each session even if some individual NPCs have none.
  stock.mechanic.equipment=Math.max(2,stock.mechanic.equipment);
