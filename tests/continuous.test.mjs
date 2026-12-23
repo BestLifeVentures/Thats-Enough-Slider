@@ -137,3 +137,15 @@ test('an offer between players stays open until the storm is over, and Coin, goo
  const late=propose(r,b,{to:a.id,resource:'supplies',quantity:1,requestCoin:10});accept(r,a,late.id);assert.equal(late.status,'accepted');
  assert.throws(()=>propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}),/no time left for work/);
 });
+
+test('Island News starts immediately and keeps the public record',()=>{
+ const r=game(),p=r.players[0],ferry=r.routes[0];
+ assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);
+ ferry.progress=ferry.required-1;
+ const a=say(r,p,'Help repair the Harbor ferry');tick(r,a.endsAt,always);
+ assert.ok(view(r).broadcasts.some(b=>b.text.includes(ferry.name+' is ready')));
+ assert.deepEqual(view(r).broadcasts,view(r,p).broadcasts);
+ for(let i=0;i<65;i++)r.broadcasts.push({id:r.broadcasts.length+1,at:T0,text:'Public bulletin '+i});
+ assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);
+ assert.equal(view(r).broadcasts.length,r.broadcasts.length);
+});
