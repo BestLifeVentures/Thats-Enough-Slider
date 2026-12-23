@@ -22,7 +22,7 @@ const label=(text,field)=>'<label>'+text+field+'</label>';
 const pill=(text,cls='')=>'<span class="pill '+cls+'">'+text+'</span>';
 // A portrait is one of the game's own files or one of its own Cloudinary pictures; anything else shows the initial.
 const skillLine=k=>k?'<p class="skill"><strong>'+esc(k.name)+'</strong> <span>('+esc(k.explain)+')</span></p>':'';
-const portrait=(path,name,cls='avatar')=>/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.test(path||'')||/^https:\/\/res\.cloudinary\.com\/dj0spw2w8\/image\/upload\/[\w,]+\/BLV%20Assets\/Jive%20Life\/(Origins|Seasonal)\/[a-z-]+\.png$/.test(path||'')?'<img class="'+cls+'" src="'+esc(path)+'" alt="'+esc(name)+'" decoding="async">':'<span class="'+cls+' portrait-placeholder" aria-hidden="true">'+esc((name||'?').charAt(0))+'</span>';
+const portrait=(path,name,cls='avatar')=>/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.test(path||'')||/^https:\/\/res\.cloudinary\.com\/dj0spw2w8\/image\/upload\/[\w,]+\/BLV%20Assets\/Jive%20Life\/(Origins|Seasonal)\/[a-z-]+\.(png|webp)$/.test(path||'')?'<img class="'+cls+'" src="'+esc(path)+'" alt="'+esc(name)+'" decoding="async">':'<span class="'+cls+' portrait-placeholder" aria-hidden="true">'+esc((name||'?').charAt(0))+'</span>';
 
 // Drawn for this game: one line weight, soft fill, takes the color of the text around it.
 const ICON={
