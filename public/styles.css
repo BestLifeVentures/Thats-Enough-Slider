@@ -143,3 +143,6 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .purse>button{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}.purse>button:focus-visible{outline:2px solid var(--yellow);border-radius:8px}
 
 .skill{margin:4px 0 0;font-size:14px}.skill span{color:var(--muted)}
+
+/* A heading that explains itself: tap the i. */
+.what summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer}.what summary::-webkit-details-marker{display:none}.what .i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);color:var(--muted);font-size:12px;font-weight:700;font-style:italic;line-height:1}.what[open] .i{background:var(--yellow);border-color:var(--yellow);color:#1b1a24}.what p{margin:6px 0 0;font-size:14px}.in-short p{margin:6px 0 0}

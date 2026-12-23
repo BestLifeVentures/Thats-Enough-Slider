@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './engine.mjs';
-import { currentIdentity,availableProfiles } from './characters.mjs';
+import { currentIdentity,availableProfiles,summaryOf } from './characters.mjs';
 import { defaultRules } from './energy.mjs';
 import { publicReputation } from './reputation.mjs';
 // Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
@@ -17,7 +17,7 @@ export function owned(account){return account.variations.filter(current).map(v=>
 export function traitGrowth(before,after){return ['capabilities','personality','motivations'].flatMap(k=>Object.entries(after?.[k]||{}).filter(([t,v])=>Number.isFinite(before?.[k]?.[t])&&v>before[k][t]).map(([t,v])=>({trait:t,from:before[k][t],to:v}))).sort((a,b)=>(b.to-b.from)-(a.to-a.from))}
 export function cards(account){
  const base=availableProfiles(true);
- return (account?.variations||[]).filter(current).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
+ return (account?.variations||[]).filter(current).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {summary:summaryOf(c),skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:null,id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
 }
 // One BLV ID, one set of characters. `local` is what this phone was using. A phone's unclaimed characters move to the
 // person who signs in; characters that already belong to someone else are never touched.

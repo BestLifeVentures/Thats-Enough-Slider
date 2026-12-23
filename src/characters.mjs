@@ -82,7 +82,22 @@ export function template(id){
 export function availableProfiles(christmas=false,ten=false){if(ten)return [...tenProfiles(christmas),...Array.from({length:6},(_,i)=>template('seat-'+i))];return [...entries.filter(d=>christmas||d.id.startsWith('core-')).map(d=>make(d)),...Array.from({length:6},(_,i)=>template('guest-'+i))]}
 // What a player may read before choosing: the story and the three charts. Shown on phones in the lobby, never on the shared screen.
 const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k])=>k);
-export const lobbyDetails=c=>({skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:null,workStyles:c.workStyles??null,name:c.name,portrait:c.portrait??null,collection:c.collection,background:c.background,development:c.development,coin:c.startingCoin,styles:[...c.styles],strengths:top(c.capabilities,3),nature:top(c.personality,2),cares:top(c.motivations,2),charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations}});
+// A character in a few plain sentences, written from the numbers it has NOW. A new character reads as its sheet does;
+// a life that has been played and has changed reads as what it has become. Nothing here is stored.
+const DOES={Reasoning:'working things out',Creativity:'coming up with ideas',Communication:'talking people round',Resourcefulness:'making do with what is at hand',Discernment:'reading people and situations',Execution:'getting a job finished'};
+const IS={Adaptability:'adaptable',Confidence:'confident',Patience:'patient',Trust:'trusting',Assertiveness:'assertive',Composure:'calm under pressure'};
+const WANTS={Freedom:'freedom',Security:'security',Connection:'connection with people',Discovery:'discovering things',Recognition:'being recognized',Contribution:'being useful to others'};
+const WORK={Setting:'planning and directing',Constructing:'building',Altering:'repairing and adapting',Promoting:'persuading',Delivering:'finishing and delivering',Sustaining:'keeping things going',Analyzing:'investigating',Coordinating:'organizing people'};
+const ranked=o=>Object.entries(o??{}).sort((a,b)=>b[1]-a[1]).map(([k])=>k);
+export function summaryOf(c){
+ if(!c?.capabilities)return '';
+ const cap=ranked(c.capabilities),per=ranked(c.personality),mot=ranked(c.motivations),sty=c.workStyles?ranked(c.workStyles):[],n=c.name;
+ return [n+' is best at '+DOES[cap[0]]+' and '+DOES[cap[1]]+', and least sure when '+DOES[cap.at(-1)]+'.',
+  'By nature '+IS[per[0]]+' and '+IS[per[1]]+', less '+IS[per.at(-1)]+'.',
+  'Cares most about '+WANTS[mot[0]]+' and '+WANTS[mot[1]]+'.',
+  sty.length?'Spends the least energy '+WORK[sty[0]]+' and '+WORK[sty[1]]+'; '+WORK[sty.at(-1)]+' costs the most.':''].filter(Boolean).join(' '); // the defining skill is shown on its own line beside the name
+}
+export const lobbyDetails=c=>({summary:summaryOf(c),skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:null,workStyles:c.workStyles??null,name:c.name,portrait:c.portrait??null,collection:c.collection,background:c.background,development:c.development,coin:c.startingCoin,styles:[...c.styles],strengths:top(c.capabilities,3),nature:top(c.personality,2),cares:top(c.motivations,2),charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations}});
 export function publicIdentity(c){return c?{skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:undefined,id:c.id,name:c.name,portrait:c.portrait??null,collection:c.collection??'Guest',unapproved:!!c.unapproved}:null}
 // Replace only standard content metadata when a legacy test life is continued.
 // Preserve the trained attributes, work styles, level, prior wealth and history.
