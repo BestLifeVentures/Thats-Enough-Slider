@@ -205,3 +205,4 @@ button.newsline{display:block;width:100%;text-align:left;background:none;color:i
 .deal-row{display:grid;grid-template-columns:96px 1fr;gap:8px;margin-top:6px}.deal-row input,.deal-row select{width:100%}.deal-sides .side small{display:block;margin-top:6px;color:var(--muted)}
 .bankline{margin:0}.profile-button .price{font-size:12px}
 .grid.three{grid-template-columns:repeat(3,1fr)}
+.pct{font-weight:800}

@@ -388,8 +388,11 @@ export function previewAction(room,p,text,interpretation){if(interpretation?.int
  if(live(room)&&isQuestion(text)){let a=null;try{a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a))}catch(err){askGM(room,p,text,err.message);return {asked:true}}
   askGM(room,p,text,(a.intent==='develop'?'Yes. Working on '+a.attribute+' raises it.':'It could be tried.')+' It would take about '+clockWords(a.seconds??60)+(a.chance!=null&&a.odds!=='sure'?', with about a '+a.chance+'% chance of working':'')+(a.leans?.length?', leaning on '+a.leans.join(', '):'')+'. Say you do it when you want to go ahead.');return {asked:true}}
  assertConnect(room);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.pending={...a,round:room.round};return a}
+// A big idea comes back as a plan: the steps, in order. It is the player's own to keep or to share, like anything else they know.
+function keepPlan(room,p,a){const steps=a?.ruling?.plan;if(!steps||steps.length<2)return;const text=steps.map((s,i)=>(i+1)+'. '+s).join(' ');if(p.knowledge.some(k=>k.plan&&k.text===text))return;
+ p.knowledge.push({id:'plan-'+id(),plan:true,title:'Plan: '+safeText(a.text,40),text,source:'Your own idea',route:a.target??undefined,round:room.round});p.privateUpdates.push('You have a plan. It is on your Character tab, and it is yours to share or keep.')}
 export function commitAction(room,p,actionId){
- assertConnect(room);const a=p.pending;if(!a||a.id!==actionId||a.round!==room.round)fail('That preview is out of date. Say it again to see the cost.');idle(room,p);
+ assertConnect(room);const a=p.pending;if(!a||a.id!==actionId||a.round!==room.round)fail('That preview is out of date. Say it again to see the cost.');idle(room,p);keepPlan(room,p,a);
  if(usedAP(p)+a.ap>p.ap)fail('That takes '+a.ap+' energy and you have '+Math.floor(p.ap-usedAP(p))+' left.');
  if(a.spend>p.coin-heldCoin(room,p.id)-reservedActionCoin(p))fail('Not enough uncommitted Coin.');
  if(a.resourceUse&&a.resourceUse.quantity>(p.inventory[a.resourceUse.resource]??0)-reservedResource(p,a.resourceUse.resource))fail('Those resources are already committed or unavailable.');

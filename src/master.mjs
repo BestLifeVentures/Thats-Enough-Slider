@@ -68,5 +68,5 @@ export function cleanRuling(room,p,raw){
  const route=room.routes.find(r=>r.id===raw.route)?.id??(effect==='lead'?room.routes.find(r=>r.progress<r.required)?.id:null);if(effect==='work'&&!route)return null;
  const who=room.players.find(x=>x.id===raw.who&&x.id!==p.id)?.id??null;if(effect==='help'&&!who)return null;
  const skills=(Array.isArray(raw.skills)?raw.skills:[]).filter(k=>SKILLS.includes(k)).slice(0,2);if(!skills.length)skills.push('Creativity');
- return {effect,route,who,goods:raw.goods==='equipment'?'equipment':'supplies',skills,odds:['likely','even','unlikely','longshot','remote'].includes(raw.odds)?raw.odds:'even',effort:clamp(raw.effort,1,3),means};
+ return {effect,route,who,goods:raw.goods==='equipment'?'equipment':'supplies',skills,odds:['likely','even','unlikely','longshot','remote'].includes(raw.odds)?raw.odds:'even',effort:clamp(raw.effort,1,3),means,plan:(Array.isArray(raw.plan)?raw.plan:[]).map(x=>words(x,70)).filter(Boolean).slice(0,6)};
 }
