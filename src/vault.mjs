@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fail } from './engine.mjs';
 import { currentIdentity,availableProfiles } from './characters.mjs';
+import { defaultRules } from './energy.mjs';
 import { publicReputation } from './reputation.mjs';
 // Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
 export function accountFor(vaults,token){
@@ -8,12 +9,15 @@ export function accountFor(vaults,token){
  const a={id:randomUUID(),token:randomUUID()+randomUUID(),variations:[],history:{}};vaults[a.id]=a;return a;
 }
 export function attach(p,account){p.accountId=account.id;p.variationId=null;p.retireId=null;p.sharedHistory=[];}
-export function owned(account){return account.variations.filter(v=>!v.retired).map(v=>({id:v.id,fixtureId:v.fixtureId,name:currentIdentity(v.character,v.fixtureId).name,portrait:currentIdentity(v.character,v.fixtureId).portrait,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
+// The people from before the ten are no longer played or shown. Their records are left where they are, out of sight.
+// (A server still set to the round rules, which only the older tests are, goes on showing them.)
+const current=v=>!v.retired&&(defaultRules()<3||!/^(core|christmas|guest)-/.test(v.fixtureId??''));
+export function owned(account){return account.variations.filter(current).map(v=>({id:v.id,fixtureId:v.fixtureId,name:currentIdentity(v.character,v.fixtureId).name,portrait:currentIdentity(v.character,v.fixtureId).portrait,level:v.level,wealth:v.wealth,xp:v.xp,active:!!v.activeRoom}))}
 // The owner's own cards: where each life stands, and every trait that has grown since it began.
 export function traitGrowth(before,after){return ['capabilities','personality','motivations'].flatMap(k=>Object.entries(after?.[k]||{}).filter(([t,v])=>Number.isFinite(before?.[k]?.[t])&&v>before[k][t]).map(([t,v])=>({trait:t,from:before[k][t],to:v}))).sort((a,b)=>(b.to-b.from)-(a.to-a.from))}
 export function cards(account){
  const base=availableProfiles(true);
- return (account?.variations||[]).filter(v=>!v.retired).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
+ return (account?.variations||[]).filter(current).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
 }
 // One BLV ID, one set of characters. `local` is what this phone was using. A phone's unclaimed characters move to the
 // person who signs in; characters that already belong to someone else are never touched.

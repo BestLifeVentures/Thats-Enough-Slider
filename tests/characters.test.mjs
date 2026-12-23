@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan} from '../src/engine.mjs';
 import {tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
 import {energyCost,SAVING_CAP,characterSaving} from '../src/energy.mjs';
-import {accountFor,attach,chooseVariation,prepareLives,finishLives} from '../src/vault.mjs';
+import {accountFor,attach,chooseVariation,prepareLives,finishLives,owned,cards} from '../src/vault.mjs';
 const T0=1_000_000_000_000,ORIGINS=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(ids=ORIGINS.slice(0,3),opts={}){
  const r=createRoom({code:'CHARS1',hostName:'Jo',duration:45,now:T0,...opts});for(let i=1;i<ids.length;i++)addPlayer(r,'P'+i);
@@ -25,10 +25,14 @@ test('the ten are in: eight Origins always, Santa and Elf in season, each with a
  // Comparable overall potential, not identical profiles.
  const totals=ten.map(c=>sum(c.capabilities));assert.ok(Math.max(...totals)-Math.min(...totals)<=40,totals.join(' '));assert.ok(new Set(ten.map(c=>JSON.stringify(c.capabilities))).size===10);
 });
-test('portraits point at the supplied pictures: nine on Cloudinary, a placeholder for Octopus, nothing invented',()=>{
+test('portraits point at the supplied pictures: all ten on Cloudinary, the scene versions for Santa and Elf',()=>{
  const ten=tenProfiles(true),art=Object.fromEntries(ten.map(c=>[c.name,c.portrait]));
  for(const n of ['Mushroom','Toaster','Otter','Cactus','Owl','Fox','Robot'])assert.match(art[n],new RegExp('^https://res\\.cloudinary\\.com/dj0spw2w8/image/upload/[\\w,]+/BLV%20Assets/Jive%20Life/Origins/'+n.toLowerCase()+'-evolved\\.png$'));
- assert.match(art.Santa,/Seasonal\/santa-original\.png$/);assert.match(art.Elf,/Seasonal\/elf-original\.png$/);assert.equal(art.Octopus,null);
+ assert.match(art.Octopus,/Origins\/octopus-evolved\.webp$/);assert.match(art.Santa,/Seasonal\/santa-evolved\.webp$/);assert.match(art.Elf,/Seasonal\/elf-evolved\.webp$/);
+});
+test('lives saved with the people from before the ten are no longer shown or offered',()=>{
+ const account=accountFor({},null);account.variations.push({id:'old1',fixtureId:'core-4',character:template('core-4'),level:1,xp:0,wealth:0,retired:false},{id:'old2',fixtureId:'christmas-1',character:template('christmas-1'),level:1,xp:0,wealth:0,retired:false},{id:'new1',fixtureId:'origin-fox',character:template('origin-fox'),level:2,xp:0,wealth:0,retired:false});
+ assert.deepEqual(owned(account).map(v=>v.name),['Fox']);assert.deepEqual(cards(account).map(v=>v.name),['Fox']);assert.equal(account.variations.length,3);
 });
 test('a new game offers the ten; a game on rounds keeps the people it began with',()=>{
  const now=createRoom({code:'NEWTEN',hostName:'A'}),old=createRoom({code:'OLDSIX',hostName:'A',rules:2}),season=createRoom({code:'SEASON',hostName:'A',christmas:true});
