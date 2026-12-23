@@ -17,7 +17,7 @@ The game and its worlds are kept apart so a change lands in one place.
 | 3 | The goal, in one sentence | `goal` | What the table is trying to do. |
 | 4 | How it is won | `outcome(room, roll, rules)` | Returns the set of players who made it. This is the world's own rule. |
 | 5 | The things to get ready | `routes` | Two or more. Each: `id`, `name`, `description`, `npc`, `required`, `assist`. |
-| 6 | The people | `npcs`, `visible` | Each: `id`, `role`, `interest`. Every route is run by someone on the list. |
+| 6 | The people | `npcs`, `visible` | Each: `id`, `role`, `interest`, plus a face: `name`, `kind` (an animal or an object, never a human), `manner`, and `wont` (the one thing they will not do). Every route is run by someone on the list. |
 | 7 | What can be found | `alternatives` | Each points at a route (`source`) and a person (`npc`). |
 | 8 | What goes wrong | `conditions` | Each: `source`, `delta`, `text`. |
 | 9 | Starting leads | `leads` | At least one per route. |

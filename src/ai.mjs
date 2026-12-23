@@ -73,12 +73,13 @@ Big things are many steps, never one. "I build a sailboat" is not a move: findin
 REFUSE WHAT IS NOT REAL OR NOT ALLOWED: magic, monsters, science fiction, building an aircraft from scrap, anything a real person could not do with what is here; and any violence, weapons, stealing, threats, or holding someone against their will. Nothing may take from, trap, injure or slow another player. For these use other, and let clarify say in one warm, specific sentence what would be possible instead, in the spirit of what they wanted.
 - Clever and specific beats vague: a detail that solves a real problem earns better odds. Charm, bluffing and sneaking past the island's own people are fair play. Lying to the other players is theirs to do out loud, not an action.
 - The game is played by people in one room. Keep every word short, and when another player or a local is the real answer, say so: send them to talk to each other, not to you.
+- The people here are the cast in "locals": each has a name, is a kind of animal or object (never a human), has a manner, and has one thing they will not do. When one of them answers, they sound like themselves, and they never do the thing in "wont", whatever is offered.
 - Ask only when you truly cannot tell. A bold, strange, workable plan is a yes.`;
 const NEEDS_RULING=['other','improvise','invent'];
 const unclear=(room,p,raw)=>raw?.intent!=='ask'&&(NEEDS_RULING.includes(raw?.intent)||raw?.intent!=='develop'&&raw?.intent!=='trade'&&!room.routes.some(r=>r.id===raw?.target)&&!knownOpportunities(room,p).some(o=>o.id===raw?.target));
 export async function interpret(room,p,text,env){
  if(!aiEnabled(env))return localInterpret(text,room,p);
- const data={request:text,world:{round:room.round,condition:worldCondition(room)?.text??null,routes:room.routes.map(({contributors,...r})=>r),knownPrivateOpportunities:knownOpportunities(room,p)},people:room.npcs.filter(n=>n.wants&&!n.done&&knowsPerson(p,n)).map(n=>({id:n.id,role:n.role,wants:wantsText(n,room)})),locals:room.npcs.filter(n=>!n.dynamic).map(n=>({id:n.id,role:n.role})),players:room.players.filter(x=>x.id!==p.id).map(x=>({id:x.id,player:x.name,character:x.character?.name})),character:{name:p.character.name,capabilities:p.character.capabilities,personality:p.character.personality,styles:p.character.styles},knowledge:p.knowledge,inventory:p.inventory};
+ const data={request:text,world:{round:room.round,condition:worldCondition(room)?.text??null,routes:room.routes.map(({contributors,...r})=>r),knownPrivateOpportunities:knownOpportunities(room,p)},people:room.npcs.filter(n=>n.wants&&!n.done&&knowsPerson(p,n)).map(n=>({id:n.id,role:n.role,wants:wantsText(n,room)})),locals:room.npcs.filter(n=>!n.dynamic).map(n=>({id:n.id,role:n.role,name:n.name,kind:n.kind,manner:n.manner,wont:n.wont})),players:room.players.filter(x=>x.id!==p.id).map(x=>({id:x.id,player:x.name,character:x.character?.name})),character:{name:p.character.name,capabilities:p.character.capabilities,personality:p.character.personality,styles:p.character.styles},knowledge:p.knowledge,inventory:p.inventory};
  let raw;try{raw=await complete(room,CLASSIFIER,data,env)}catch(e){console.warn('Action classification fallback:',e.message);}
  if(raw&&unclear(room,p,raw))try{raw=await complete(room,RULING,data,env,'rule')??raw}catch(e){console.warn('Ruling skipped:',e.message)}
  return raw??localInterpret(text,room,p);
@@ -157,7 +158,7 @@ export function masterFacts(room){
  return {
   moment:last?'between rounds':'opening',roundsLeft:room.rounds-room.round+1,
   waysOut:room.routes.map(r=>({id:r.id,name:r.name,about:r.description,done:r.progress>=r.required,howFar:Math.round(r.progress/r.required*100)+'%',places:r.capacity,choosing:room.players.filter(p=>p.plan===r.id).length})),
-  locals:room.npcs.filter(n=>n.visible||n.dynamic).map(n=>({role:n.role,cares:n.interest,dealt:n.done||undefined})),
+  locals:room.npcs.filter(n=>n.visible||n.dynamic).map(n=>({role:n.role,name:n.name,kind:n.kind,manner:n.manner,wont:n.wont,cares:n.interest,dealt:n.done||undefined})),
   nowHappening:worldCondition(room)?.text??null,memory:room.memory??null,
   players:room.players.map(p=>{const c=p.character;return {id:p.id,character:c.name,story:c.background,learning:c.development,strong:top(c.capabilities,2),weak:low(c.capabilities),nature:top(p.character.personality,2),caresAbout:top(c.motivations,2),
    tried:(p.lastActions??[]).map(a=>({said:a.text.slice(0,240),result:a.result,ifItWorked:a.means})),goals:p.objectives.filter(o=>!o.done).map(o=>o.label),trustedBy:standing(room,p).partners,letDown:standing(room,p).owed,lastNote:p.lastNote??null}})

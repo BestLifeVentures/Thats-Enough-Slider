@@ -8,12 +8,12 @@ const ISLAND_ROUTES=[
  {id:'shelter',name:'High-ground refuge',description:'Secure a protected refuge until mainland rescue arrives.',npc:'director',required:4,cap:0}
 ];
 const ISLAND_NPCS=[
- {id:'captain',role:'Ferry captain',interest:'A working vessel and passenger safety'},
- {id:'radio',role:'Radio operator',interest:'Reliable communications'},
- {id:'pilot',role:'Pilot',interest:'A confirmed safe landing window and supply support'},
- {id:'director',role:'Harbor director',interest:'Reliable arrangements for the community'},
- {id:'merchant',role:'Merchant',interest:'A fair exchange and future business',at:'shelter'},
- {id:'mechanic',role:'Mechanic',interest:'Useful equipment and supplies',at:'ferry'}
+ {id:'captain',name:'Pell',kind:'pelican',manner:'blunt and proud of the boat; hates being rushed',wont:'leave with anyone aboard who should not be',role:'Ferry captain',interest:'A working vessel and passenger safety'},
+ {id:'radio',name:'Echo',kind:'parrot',manner:'precise; repeats things back until they are right',wont:'put a name on the list for Coin alone',role:'Radio operator',interest:'Reliable communications'},
+ {id:'pilot',name:'Gale',kind:'albatross',manner:'calm, reads the sky before anything else',wont:'fly outside a safe window',role:'Pilot',interest:'A confirmed safe landing window and supply support'},
+ {id:'director',name:'Mara',kind:'tortoise',manner:'slow, fair and by the book',wont:'play favorites',role:'Harbor director',interest:'Reliable arrangements for the community'},
+ {id:'merchant',name:'Tam',kind:'monkey',manner:'quick and friendly; loves a bargain',wont:'give anything away for nothing',role:'Merchant',interest:'A fair exchange and future business',at:'shelter'},
+ {id:'mechanic',name:'Clamp',kind:'crab',manner:'gruff, better with tools than with talk',wont:'sign off on a repair that is not sound',role:'Mechanic',interest:'Useful equipment and supplies',at:'ferry'}
 ];
 const ISLAND_ALTERNATIVES=[
  {id:'service-launch',name:'Service launch',source:'ferry',npc:'mechanic',description:'A maintenance launch can be prepared for a small supervised departure.',resource:'equipment',work:4},
