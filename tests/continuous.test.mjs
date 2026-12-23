@@ -274,3 +274,11 @@ test('the character card and the manual show how the numbers apply: this charact
  const page=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  for(const k of ORDER){const s=STAGES[k];assert.ok(page.includes("['"+s.name+"','"+s.does+"','"+s.traits[0]+"','"+s.traits[1]+"','"+s.style+"'"),'the manual is out of step for '+s.name);const g=goodsAt(k),row=page.slice(page.indexOf("['"+s.name+"','"));for(const kind of ['supplies','equipment'])if(g[kind])assert.match(row.slice(0,row.indexOf(']')),new RegExp(kind,'i'))}
 });
+
+test('the card can show how far a character has come: its level-1 sheet, and each work style named for the work it speeds up',()=>{
+ const r=game(3),p=r.players[0],before=view(r,p).me;
+ assert.deepEqual(before.origin.capabilities,p.character.capabilities);assert.deepEqual(before.workStyles.slice(0,6).map(w=>w.work),ORDER.map(k=>STAGES[k].name));assert.ok(before.workStyles.every(w=>w.from===w.rating));
+ p.character.capabilities.Reasoning+=7;p.character.workStyles.Analyzing+=5;const now=view(r,p).me;
+ assert.equal(now.character.capabilities.Reasoning-now.origin.capabilities.Reasoning,7);const a=now.workStyles.find(w=>w.style==='Analyzing');assert.equal(a.work,'Investigate');assert.equal(a.rating-a.from,5);
+ assert.equal(view(r,r.players[1]).me.origin.capabilities.Reasoning,r.players[1].character.capabilities.Reasoning); // one character's growth is not another's baseline
+});

@@ -17,6 +17,9 @@ export const STAGES={
 export const GOODS_ODDS=8;
 const GOODS={size:{},win:{supplies:'odds',equipment:'odds'},gather:{supplies:'work',equipment:'odds'},design:{supplies:'odds',equipment:'work'},build:{supplies:'odds',equipment:'work'},board:{supplies:'work',equipment:'odds'}};
 export const goodsAt=key=>GOODS[key]??{};
+// Each of the six kinds of work has its own work style, which sets how fast it goes. The other two styles are used
+// for things outside the six: Setting for plans and ideas of your own, Sustaining for protecting what is finished.
+export const STYLE_WORK=Object.fromEntries(Object.entries(STAGES).map(([k,s])=>[s.style,s.name]));
 export const ORDER=['size','win','gather','design','build','board'];
 // How the work divides. Every way out needs every kind, in different measure, so different tables suit different ones.
 const SHAPE={

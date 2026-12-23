@@ -97,7 +97,7 @@ test('a game that began before energy finishes on its old points',()=>{
 });
 test('the character card lists all eight work styles with a rating, a plain label and a summary',()=>{
  const r=game(4),p=r.players[3],me=view(r,p).me; // Joe: Constructing and Delivering
- assert.deepEqual(me.workStyles.map(w=>w.style),STYLES);assert.equal(me.workStyles.find(w=>w.style==='Constructing').band,'Efficient');assert.equal(me.workStyles.find(w=>w.style==='Promoting').band,'Average');
+ assert.deepEqual(me.workStyles.map(w=>w.style).sort(),[...STYLES].sort());assert.equal(me.workStyles.find(w=>w.style==='Constructing').band,'Efficient');assert.equal(me.workStyles.find(w=>w.style==='Promoting').band,'Average');
  assert.match(me.styleSummary,/building/);assert.equal(styleBand(85),'Very efficient');assert.equal(styleBand(10),'Low efficiency');
  assert.match(styleSummary({workStyles:{Setting:20,Constructing:90,Altering:70,Promoting:30,Delivering:65,Sustaining:85,Analyzing:50,Coordinating:50}}),/building and maintaining.*take you longer/i);
 });
