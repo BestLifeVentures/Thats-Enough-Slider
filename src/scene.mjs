@@ -8,6 +8,30 @@ import { Buffer } from 'node:buffer';
 export const MAX_IMAGE_B64=6_000_000;
 export const CHUNK_SIZE=500_000;
 const timeoutMs=75_000;
+// The style sheet describes the approved Origins/Seasonal designs. Never send real player names,
+// raw actions, private attributes or secrets to the illustration provider.
+const CAST={
+ 'origin-mushroom':'small mushroom person, orange cap with cream spots, earth-tone artist clothes and olive trousers',
+ 'origin-toaster':'red anthropomorphic toaster with toast visible, cream shirt and brown café apron',
+ 'origin-otter':'brown otter with cream muzzle, rolled sleeves, dark vest and trousers',
+ 'origin-cactus':'green cactus person, olive shirt and rust-orange trousers',
+ 'origin-owl':'purple-brown owl with round glasses, dark scholar coat and book',
+ 'origin-fox':'silver-gray fox with white muzzle, light shirt, dark tie and charcoal trousers',
+ 'origin-robot':'teal and charcoal service robot, rounded black face screen with bright eyes, work clothes',
+ 'origin-octopus':'purple octopus with eight expressive arms, maroon work vest and repair tools',
+ 'seasonal-santa':'white polar bear in red Santa coat and hat, sturdy boots',
+ 'seasonal-elf':'tan hare with long ears, green artisan outfit and brown apron',
+};
+function publicCast(room,last){
+ const players=room.players??[];
+ return players.flatMap(p=>{
+  const character=p.character,id=character?.id??p.fixtureId,appearance=CAST[id];
+  if(!appearance||!character)return [];
+  const work=last?room.routes.filter(r=>p.events?.some(e=>e.type==='contribution'&&e.round===last.round&&e.target===r.id)).map(r=>r.name):[];
+  // In later scenes only show characters with a verified visible contribution. On opening, show the present group.
+  return !last||work.length?[{character:character.name,appearance,visibleWork:work}]:[];
+ });
+}
 export const imageLimit=(env=process.env)=>Math.max(0,Math.min(8,Math.floor(Number.isFinite(Number(env.IMAGE_MAX_CALLS??6))?Number(env.IMAGE_MAX_CALLS??6):6)));
 export function reserveScene(room,env=process.env){
  if(room.phase==='connect'&&room.sceneImage?.round===room.round)return null;
@@ -15,10 +39,12 @@ export function reserveScene(room,env=process.env){
  const id=randomUUID();room.imageCalls=(room.imageCalls??0)+1;
  room.sceneImage={id,round:room.round,status:'pending',startedAt:Date.now(),chunks:0};
  const routes=room.routes.map(r=>({name:r.name,readiness:r.progress,required:r.required,ready:r.progress>=r.required}));
- const publicFacts={round:room.round,condition:worldCondition(room)?.text??'',events:room.updates.at(-1)?.publicEvents??[],routes};
+ const last=room.updates.at(-1);
+ const cast=(room.rules??1)>=3?publicCast(room,last):[];
+ const publicFacts={round:room.round,condition:worldCondition(room)?.text??'',events:last?.publicEvents??[],routes,...(cast.length?{cast}:{})};
  // Only authoritative public facts; omit raw player text, names, motivations,
  // equipment holdings, unpublished discoveries, deals, balances and secrets.
- return {id,round:room.round,prompt:'Landscape 3:2 cinematic environmental illustration for The Last Departure, a realistic fictional inhabited island after a severe storm. Show the current public harbor/coast situation and the visible consequences of verified events. Use the same believable island architecture and coastal palette, human-scale, family-friendly, no graphic injuries, no fantasy. Do not add a new usable escape route, new resources, NPC identity, rescue arrival or a guaranteed outcome. No player portraits, text, numbers, labels or UI. The artwork is illustrative only. Public scene facts: '+JSON.stringify(publicFacts)};
+ return {id,round:room.round,prompt:'Landscape 3:2 cinematic environmental illustration for The Last Departure, a realistic fictional inhabited island after a severe storm. Show the current public harbor/coast situation and the visible consequences of verified events. Use the same believable island architecture and coastal palette, human-scale, family-friendly, no graphic injuries, no fantasy. Do not add a new usable escape route, new resources, NPC identity, rescue arrival or a guaranteed outcome. No text, numbers, labels or UI. The artwork is illustrative only. '+((room.rules??1)>=3?'Match the mature Jive Life character collection: expressive anthropomorphic objects and animals in grounded cinematic 3D realism, tactile fabric, soft natural light, believable proportions. If cast is provided, depict only those named playable characters, exactly matching their appearance descriptions; on opening they can be standing together, and later show only their verified visible work. If no cast is provided, show the public environment without inventing playable characters. Do not make up private actions or imply an unverified outcome. ':'No player portraits. ')+' Public scene facts: '+JSON.stringify(publicFacts)};
 }
 export const sameScene=(room,job)=>room.phase==='connect'&&room.round===job.round&&room.sceneImage?.id===job.id&&room.sceneImage.status==='pending';
 export function decodeImage(b64){
