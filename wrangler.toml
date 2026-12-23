@@ -49,6 +49,8 @@ AI_BASE_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-ai"
 # Sign-in and game records (function `jive-id`, same token as jive-ai).
 BLV_ID_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-id"
 IMAGE_ENABLED = "0"
+# Spoken narration (Workers AI). Off while testing; "1" or remove the line to turn it back on.
+VOICE_ENABLED = "0"
 AI_IMAGE_MODEL = "gpt-image-2"
 AI_IMAGE_BASE_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-ai"
 IMAGE_QUALITY = "low"
