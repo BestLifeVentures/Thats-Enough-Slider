@@ -150,7 +150,7 @@ function terms(room,p,input){
  if(kind==='conditional'&&(!effort||!coin||requestCoin||quantity||information||requestQuantity))fail('Prototype conditional deals support Coin paid on successful route effort only.');
  if(kind==='commitment'&&!effort)fail('A commitment must include effort.');
  if(kind==='immediate'&&effort)fail('Use a commitment or conditional agreement for effort.');
- if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat&&!requestQuantity)fail('The offer is empty.');
+ if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat&&!requestQuantity&&!safeText(input.note))fail('The offer is empty.'); // a promise in words alone is still a deal: nothing enforces it
  return {from:p.id,to:to.id,kind,payOn,coin,requestCoin,information,resource,quantity,requestResource,requestQuantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
 }
 export function propose(room,p,input){assertTalk(room);const t=terms(room,p,input);if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for work. Coin, goods, what you know and a place can still change hands.');
@@ -158,7 +158,14 @@ export function propose(room,p,input){assertTalk(room);const t=terms(room,p,inpu
  if(previous)previous.status='superseded';
  const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false};room.proposals.push(deal);return deal;
 }
-export function decline(room,p,dealId){assertTalk(room);const a=room.proposals.find(x=>x.id===dealId&&x.status==='pending');if(!a||![a.to,a.from].includes(p.id))fail('Proposal is no longer pending.');a.status=a.from===p.id?'withdrawn':'declined';}
+// A counter is the same deal with the numbers changed, sent back for the one who proposed it to answer.
+// Nobody types it out again: who gives and who is asked stays as it was.
+export function counter(room,p,dealId,input){assertTalk(room);
+ const old=room.proposals.find(x=>x.id===dealId&&x.status==='pending');if(!old||(old.awaiting??old.to)!==p.id)fail('This proposal is no longer available.');
+ const from=lookup(room,old.from),t=terms(room,from,{...input,to:old.to});if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for that work.');
+ old.status='countered';const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false,counterOf:old.id,counteredBy:p.id,awaiting:p.id===old.to?old.from:old.to};room.proposals.push(deal);return deal;
+}
+export function decline(room,p,dealId){assertTalk(room);const a=room.proposals.find(x=>x.id===dealId&&x.status==='pending');if(!a||![a.to,a.from].includes(p.id))fail('Proposal is no longer pending.');a.status=(a.counteredBy??a.from)===p.id?'withdrawn':'declined';}
 // Talking is free and so is passing on what you know. Whoever receives it sees who it came from; nobody else learns a thing.
 export function shareInfo(room,p,input){
  assertTalk(room);const to=lookup(room,String(input?.to));if(to.id===p.id)fail('Choose another player.');
@@ -179,7 +186,8 @@ export function claimInfo(room,p,input){
 }
 function transferInfo(room,from,to,k){give(room,from,to,k,'deal')}
 export function accept(room,p,dealId){
- assertTalk(room);const a=room.proposals.find(x=>x.id===dealId);if(!a||a.to!==p.id||a.status!=='pending')fail('This proposal is no longer available.');
+ assertTalk(room);const a=room.proposals.find(x=>x.id===dealId);if(!a||(a.awaiting??a.to)!==p.id||a.status!=='pending')fail('This proposal is no longer available.');
+ p=lookup(room,a.to); // whoever answers, the one asked is the one the deal was made out to
  if(room.phase==='commit'&&a.effort)fail('The storm is here: there is no time left for that work.');
  const from=lookup(room,a.from);
  if(room.proposals.some(b=>b.status==='accepted'&&b.acceptedAt>a.createdAt&&proposalsConflict(a,b)))fail('A conflicting agreement has already been accepted.');

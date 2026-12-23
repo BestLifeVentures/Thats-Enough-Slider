@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,counter,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -303,6 +303,7 @@ export class GameCoordinator{
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
        case 'propose':{const d=propose(r,p,b);if(live(r))answerBotLive(r,d);else answerBot(r,d);break}
        case 'accept':accept(r,p,b.id);break;
+       case 'counter':counter(r,p,b.id,b);break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
        case 'share':shareInfo(r,p,b);break;

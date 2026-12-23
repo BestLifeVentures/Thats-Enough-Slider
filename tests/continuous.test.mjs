@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
 import {STAGES,ORDER,goodsAt} from '../src/stages.mjs';
@@ -326,4 +326,16 @@ test('locals work on a way out once won over, pay only so much, and board the pe
  for(const p of r.players)p.plan='ferry';ferry.contributors={[c.id]:3};b.events.push({type:'broken',round:1});
  assert.ok(standingWith(ferry,c)>standingWith(ferry,a)&&standingWith(ferry,a)>standingWith(ferry,b));
  for(let i=0;i<5;i++)assert.deepEqual(seatOrder(r,ferry,()=>Math.random()*100).map(p=>p.id),[c.id,a.id,b.id]);
+});
+test('a deal can be countered with new numbers, answered by the one who proposed it, and a promise in words is a deal',()=>{
+ const r=game(),[a,b,c]=r.players,first=propose(r,a,{to:b.id,coin:20,requestResource:'supplies',requestQuantity:1});b.inventory.supplies=1;
+ assert.throws(()=>counter(r,c,first.id,{coin:50}),/no longer available/);
+ const back=counter(r,b,first.id,{coin:60,requestResource:'supplies',requestQuantity:1});
+ assert.equal(first.status,'countered');assert.equal(back.from,a.id);assert.equal(back.to,b.id);assert.equal(back.awaiting,a.id);assert.equal(back.coin,60);
+ assert.throws(()=>accept(r,b,back.id),/no longer available/); // the one who countered cannot accept their own counter
+ const coinA=a.coin,coinB=b.coin,sup=a.inventory.supplies??0;accept(r,a,back.id);
+ assert.equal(a.coin,coinA-60);assert.equal(b.coin,coinB+60);assert.equal(a.inventory.supplies,sup+1);assert.equal(b.inventory.supplies,0);
+ const again=counter(r,a,counter(r,b,propose(r,a,{to:b.id,coin:10}).id,{coin:30}).id,{coin:20});assert.equal(again.awaiting,b.id);accept(r,b,again.id);
+ const word=propose(r,a,{to:b.id,note:'I back you with the pilot later'});assert.equal(word.kind,'immediate');accept(r,b,word.id);
+ assert.throws(()=>propose(r,a,{to:b.id}),/empty/);
 });

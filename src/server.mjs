@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,counter,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -74,6 +74,7 @@ const server=createServer(async(req,res)=>{
       case 'bot':host(room,p);if(room.phase!=='lobby')fail('The game has started.');attach(addBot(room),accountFor(vaults,null));break;
       case 'propose':answerBot(room,propose(room,p,b));break;
       case 'accept':accept(room,p,b.id);break;
+      case 'counter':counter(room,p,b.id,b);break;
       case 'decline':decline(room,p,b.id);break;
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
       case 'commit':commitAction(room,p,b.id);break;
