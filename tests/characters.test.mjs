@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan,TEMPER} from '../src/engine.mjs';
 import {summaryOf,tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
 import {energyCost,SAVING_CAP,characterSaving} from '../src/energy.mjs';
 import {accountFor,attach,chooseVariation,prepareLives,finishLives,owned,cards} from '../src/vault.mjs';
@@ -65,7 +65,7 @@ test('each defining skill leans the odds only where it says, and never past ten 
  assert.equal(lean('Cactus',{intent:'passage'}),9);assert.equal(lean('Owl',{intent:'discover'}),9);assert.equal(lean('Fox',{intent:'discover'}),6);
  assert.equal(lean('Robot',{intent:'advance',scope:2}),8);assert.equal(lean('Robot',{intent:'advance',scope:1}),0);
  assert.equal(lean('Toaster',{intent:'advance'}),0);assert.equal(lean('Mushroom',{intent:'advance'}),0); // theirs are not about odds
- const elf=game(['seasonal-elf','origin-owl','origin-fox'],{christmas:true}),e=elf.players[0];e.knowledge=[];const job=s=>({intent:'advance',target:'ferry',scope:1,spend:0,style:s});
+ const elf=game(['seasonal-elf','origin-owl','origin-fox'],{christmas:true}),e=elf.players[0];e.knowledge=[];for(const k of ['Resourcefulness','Execution','Creativity'])e.character.capabilities[k]=45; /* keep clear of the 90% ceiling */const job=s=>({intent:'advance',target:'ferry',scope:1,spend:0,style:s});
  const base=chanceOf(elf,e,job('Coordinating'),false);assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),8);
  e.character.skill.odds={advance:50};assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),10); // however it is stacked
 });
@@ -114,4 +114,21 @@ test('the summary is written from the numbers a character has now, so a life tha
  assert.notEqual(grown,fresh);assert.match(grown,/best at talking people round/);assert.match(grown,/least energy persuading/);
  const account=accountFor({},null);account.variations.push({id:'life1',fixtureId:'origin-owl',character:owl,level:9,xp:0,wealth:0,retired:false});
  assert.equal(cards(account)[0].summary,grown);assert.equal(template('seat-0').skill,null);assert.ok(summaryOf(template('seat-0')).length>40);
+});
+test('every personality trait has a job: raising any one of the six raises the odds of something, and of nothing it has no part in',()=>{
+ const r=game(ORIGINS.slice(0,3)),p=r.players[0];p.knowledge=[];p.character.skill=null;for(const k of Object.keys(p.character.capabilities))p.character.capabilities[k]=50;for(const k of PERSONALITY)p.character.personality[k]=50;
+ const odds=intent=>chanceOf(r,p,{intent,target:'ferry',scope:1,spend:0,...(intent==='invent'?{idea:{}}:{})},false);
+ const kinds=['advance','protect','discover','contact','activate','acquire','passage','invent'],helps={};
+ for(const trait of PERSONALITY){const before=Object.fromEntries(kinds.map(k=>[k,odds(k)]));p.character.personality[trait]=90;helps[trait]=kinds.filter(k=>odds(k)>before[k]+.5);p.character.personality[trait]=50}
+ for(const trait of PERSONALITY)assert.ok(helps[trait].length>=1,trait+' helps nothing');
+ assert.deepEqual(helps.Patience,['advance','protect']);assert.deepEqual(helps.Trust,['contact','activate']);assert.deepEqual(helps.Assertiveness,['acquire','passage']);
+ assert.deepEqual(helps.Confidence,['contact','passage','invent']);assert.ok(helps.Adaptability.includes('discover')&&helps.Adaptability.includes('protect'));assert.deepEqual(helps.Composure,['protect']);
+ // One trait of temperament weighs the same as one capability in the same action.
+ p.character.personality.Patience=90;const byPatience=odds('advance');p.character.personality.Patience=50;p.character.capabilities.Execution=90;assert.ok(Math.abs(odds('advance')-byPatience)<.01);
+ assert.equal(Object.keys(TEMPER).length,8);
+});
+test('a steadier character turns fewer failed tries into real setbacks',()=>{
+ const count=(composure,rules)=>{const r=game(ORIGINS.slice(0,3),rules?{rules}:{}),p=r.players[0];p.character.personality.Composure=composure;let bad=0;
+  for(let roll=90;roll<100;roll+=.5){p.ap=100;p.actions=[];const a=say(r,p,'Help repair the Harbor ferry');tick(r,a.endsAt,()=>roll);if(view(r,p).me.lastActions[0].result==='complication')bad++}return bad};
+ assert.ok(count(90)<count(50));assert.ok(count(50)<count(20));
 });
