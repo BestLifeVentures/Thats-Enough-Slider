@@ -56,7 +56,7 @@ export function removePlayer(room,id,byScreen=false){
  if(id===room.hostId&&!byScreen)fail('The host cannot be removed.');
  const i=room.players.findIndex(p=>p.id===id);if(i<0)fail('That player already left.');room.players.splice(i,1);if(id===room.hostId)room.hostId=room.players.find(p=>!p.bot)?.id??null;
 }
-export function roster(room){return availableProfiles(room.christmas)}
+export function roster(room){return availableProfiles(room.christmas,(room.rules??1)>=3)}
 export function selectProfile(room,p,fixtureId,ambition){
  if(room.phase!=='lobby')fail('Profile selection is closed.');
  const f=roster(room).find(x=>x.id===fixtureId);if(!f)fail('Character not available in this room.');
@@ -86,7 +86,10 @@ export function startRoom(room,now=Date.now()){
  });
  initializeWorld(room,(a,b)=>randomInt(a,b));
  room.players.forEach((p,i)=>{
-   p.startingCoin=Math.max(0,p.character.startingCoin+Math.min(100,Math.max(-50,Math.round(p.wealth/20))));p.coin=p.startingCoin;p.objectives=objectiveList(p,room.balanced,n);p.ap=energyFor(room);p.inventory={supplies:i%3===0?2:1,equipment:i%3===1?2:0};
+   // Continuous play: the character's own funds arrive fresh every session. A life that has put something by brings a
+   // tenth of it along (100 at most); the rest stays put. Older games keep the rule they started with.
+   p.brought=(room.rules??1)>=3?clamp(Math.round(Math.max(0,p.wealth)*.1),0,100):0;
+   p.startingCoin=(room.rules??1)>=3?p.character.startingCoin+p.brought:Math.max(0,p.character.startingCoin+Math.min(100,Math.max(-50,Math.round(p.wealth/20))));p.coin=p.startingCoin;p.objectives=objectiveList(p,room.balanced,n);p.ap=energyFor(room);p.inventory={supplies:i%3===0?2:1,equipment:i%3===1?2:0};
    p.knowledge.push({id:'lead-'+(i%4),title:'Local contact',text:['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'][i%4],source:'Personal observation',route:['ferry','rescue','air','shelter'][i%4]});
    p.reputation=publicReputation(p.reputation);p.npcReputation={};p.privateUpdates=['Your private lead is available. Share it only if you choose.'];
  });
@@ -330,16 +333,16 @@ export function develop(p,attribute,amount){for(const k of keys)if(attribute in 
 // The traits a job leans on, and the chance it works. Resolving a round and the odds on a phone use this one place.
 const attrsOf=a=>a.intent==='improvise'?a.ruling.skills:a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance;
 export function chanceOf(room,p,a,team=true){
- if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p),10,90);
- if(a.intent==='invent')return clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a),k=>attributeValue(p,k))-50)*.7,20,90);
+ if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
+ if(a.intent==='invent')return clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
  const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
  const score=weightedAttributeScore(a.intent,a.method,attrsOf(a),k=>attributeValue(p,k));
  const support=usable(room,p).some(k=>leadFor(k,route))?8:0;
  // On a phone, team is false: odds must never reveal that someone else quietly picked the same job.
  const cooperating=team?room.players.filter(x=>x.id!==p.id&&x.actions.some(b=>b.target===a.target&&b.intent==='advance')):[];const teamSupport=Math.max(0,...cooperating.map(x=>teamBonus(room,p.id,x.id)));const familiarity=cooperating.some(x=>p.sharedHistory?.some(h=>h.with===x.variationId&&h.fulfilled>0))?3:0;
- const npc=room.npcs.find(n=>n.id===(activation?.npc??a.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const difficulty=45+((route.source??route.id)==='air'?10:0)+conditionDifficulty(room,route)+Math.max(0,room.round-2)*2+(room.balanced?Math.min(12,(p.level-1)*.5):0);
- return clamp(55+(score-difficulty)*.7+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent),10,90);
+ const npc=room.npcs.find(n=>n.id===(activation?.npc??a.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const weather=conditionDifficulty(room,route),difficulty=45+((route.source??route.id)==='air'?10:0)+(weather>0?weather*(p.character?.skill?.weather??1):weather)+Math.max(0,room.round-2)*2+(room.balanced?Math.min(12,(p.level-1)*.5):0);
+ return clamp(55+(score-difficulty)*.7+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent)+skillLean(p,a,{team:cooperating.length>0}),10,90);
 }
 // What a phone shows beside a move: the trait that matters most here, and the odds in words.
 export function readMove(room,p,a){
@@ -355,12 +358,28 @@ function assess(room,p,a,roll){
  const rnd=roll();
  if(a.intent==='improvise')return {result:rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
  if(a.intent==='invent')return {result:rnd<chance*.15?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
- const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10?'partial':rnd<95?'failure':'complication';
+ const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10+(p.character?.skill?.steady??0)?'partial':rnd<95?'failure':'complication';
  return {result,amount:result==='exceptional'?(a.scope??a.ap)+1:result==='success'?(a.scope??a.ap):result==='partial'?1:0};
 }
 const OUTCOME={exceptional:'Better than you hoped',success:'It worked',partial:'It partly worked',failure:'It did not work',complication:'It went wrong',unavailable:'It came to nothing'};
 function successful(result){return ['success','exceptional'].includes(result)}
 function record(p,event){p.events.push(event)}
+// What a life has put by after a session. Fresh funds come every session, so only what was GAINED on top of them is
+// saved, less and less the more is already saved, and only by someone who got out. A loss can cost no more than the
+// savings that were brought along. Starting games over and over therefore saves nothing: no gain, no saving.
+export function savedAfter(p){
+ const had=Math.max(0,p.wealth??0),net=p.coin-p.startingCoin;
+ if(net>0)return p.escaped?Math.round(had+net/(1+had/1000)):had;
+ return Math.max(0,Math.round(had+Math.max(net,-(p.brought??0))));
+}
+// A defining skill leans the odds a little. However many of its leans apply at once, together they add at most 10.
+function skillLean(p,a,{team=false}={}){
+ const k=p.character?.skill;if(!k)return 0;
+ const lean=(k.odds?.[a.intent]??0)+(k.styleOdds?.[a.style]??0)+((a.scope??1)>=2?k.bigJobs??0:0)+(team?k.team??0:0);
+ return clamp(lean,0,10);
+}
+// Losing ground is possible too, slowly: half-points are carried the same way gains are.
+function regress(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];if(before<=5)return;p.growth??={};const key='down:'+attribute,total=(p.growth[key]??0)+amount,delta=Math.min(before-5,Math.floor(total+1e-9));p.growth[key]=total-delta;p.character[k][attribute]=before-delta;if(delta)p.privateUpdates.push(attribute+' −'+delta);return}}
 // A seat that is someone's by right: a local who controls it made room for them, or a holder passed theirs on in an
 // accepted deal. Finding or opening a way out is not ownership of it, and neither is work put into it. Rights are honored first, in the order they were established. Only people with no right draw lots.
 function reserve(route,p,why){route.reserved??=[];if(route.reserved.some(x=>x.player===p.id))return;route.reserved.push({player:p.id,why});p.privateUpdates?.push('A place on the '+route.name+' is yours by right, if you choose it.')}
@@ -431,7 +450,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
    // Doing a kind of work well makes it a little cheaper next time. Slower the better you already are.
    if(energetic(room)&&a.style&&successful(result))practiceStyle(p,a.style);
    let detail=OUTCOME[result]??result;
-   if(a.intent==='develop'){develop(p,a.attribute,3);record(p,{type:'development',round,attribute:a.attribute});detail='You worked on '+a.attribute}
+   if(a.intent==='develop'){develop(p,a.attribute,3*(p.character?.skill?.develop??1));record(p,{type:'development',round,attribute:a.attribute});detail='You worked on '+a.attribute}
    else if(opened){
       publicEvents.push(opened.name+' is now a possible safety route. All of the work is still ahead.');
       p.privateUpdates.push((opened.invented?'Your idea holds up: ':'Your effort opened ')+opened.name+'. It still needs work, from you or anyone.');
@@ -443,7 +462,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
         const extra=a.resourceUse?Math.min(a.resourceUse.quantity,p.inventory[a.resourceUse.resource]??0,Math.max(0,remaining-amount)):0;
         if(extra){p.inventory[a.resourceUse.resource]-=extra;room.ledger.push({type:'resource-use',id:a.id,round,by:p.id,resource:a.resourceUse.resource,quantity:extra,route:route.id});p.privateUpdates.push('Used '+extra+' '+a.resourceUse.resource+' to help '+route.name+'.');}
         const gain=Math.min(amount+extra,remaining);const over=a.intent==='advance'?Math.max(0,amount-remaining):0;if(over&&canAddPlace(route)&&addPlaceWork(route,over))publicEvents.push('There is room for one more on the '+route.name+'.');route.progress+=gain;if(gain){a.gain=gain;a.on=route.name;route.contributors[p.id]=(route.contributors[p.id]??0)+gain;record(p,{type:'contribution',round,target:route.id,gain});noteImpact(p,gain);}}
-      if(a.intent==='discover'){discovery(room,p,route);if(successful(result)){const lead=discoverOpportunity(room,p,route);if(lead)p.privateUpdates.push('Discovered a new private opportunity: '+lead.title+'.');}}
+      if(a.intent==='discover'){discovery(room,p,route);if(successful(result)||result==='partial'&&p.character?.skill?.findOnPartial){const lead=discoverOpportunity(room,p,route);if(lead)p.privateUpdates.push('Discovered a new private opportunity: '+lead.title+'.');}}
       if(a.contactProposal?.role&&a.contactProposal.interest&&successful(result)&&a.contactProposal){
         const next=addPerson(room,{...a.contactProposal,route:route.id},p);
         if(next)p.knowledge.push({id:next.id,title:'Local contact: '+next.role,text:next.interest+' This person is connected to '+route.name+'.',source:'Personal interaction',route:route.id});
@@ -453,6 +472,8 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
       const trait=(ATTR[a.intent]??ATTR.advance)[0];develop(p,trait,successful(result)?2:1);
    }
    if(result==='complication'){p.privateUpdates.push('A setback cost time; you remain in the game.');develop(p,'Composure',1)}
+   // Continuous play: a try that fails still teaches a little about the work, and a real setback dents confidence a little.
+   if(live(room)&&['failure','complication'].includes(result)&&a.intent!=='develop'){develop(p,attrsOf(a)[0],.5*(p.character?.skill?.learnFromFailure??1));if(result==='complication')regress(p,'Confidence',.5)}
    a.detail=detail;a.told=[...p.knowledge.slice(knew).map(k=>'You learned: '+k.text),...p.privateUpdates.slice(told)];
    // Every action says what came of it, even when that is nothing.
    if(!a.gain&&a.intent!=='develop'&&!a.told.some(t=>!/ \+\d+$/.test(t)))a.told.unshift(successful(result)?(a.intent==='contact'||a.intent==='passage')&&route?'The '+(localAt(room,a,route)?.role.toLowerCase()??'crew')+' knows you now.':'It went fine, but turned up nothing new.':'Nothing changed.');
@@ -504,7 +525,7 @@ function finale(room,roll){
       const impact=1+Math.min(.3,useful*.05);const score=Number((base*impact).toFixed(2));
       const challenge=room.balanced?1+Math.min(.25,(p.level-1)*.01):1;const xp=Math.round(5+score*teamMultiplier*challenge);
       p.xp+=xp;while(p.xp>=100+8*(p.level-1)){p.xp-=100+8*(p.level-1);p.level++}
-      p.wealth+=p.escaped?p.coin-p.startingCoin:-p.startingCoin;
+      p.wealth=live(room)?savedAfter(p):p.wealth+(p.escaped?p.coin-p.startingCoin:-p.startingCoin);
       if(useful>=2)develop(p,'Contribution',2);if(p.escaped)develop(p,'Confidence',2);
       return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,xp,teamMultiplier,partners:bonds.partners};
    }).sort((a,b)=>b.score-a.score);
@@ -599,8 +620,8 @@ export function moves(room,p){
 }
 export const opportunities=(room,p)=>moves(room,p).map(m=>m.text);
 export function view(room,p=null){
- const base={code:room.code,island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8),condition:u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,paused:room.paused?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
+ const base={code:room.code,island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8),condition:u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,paused:room.paused?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
- return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
+ return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
 }

@@ -250,7 +250,7 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   const storage=new Storage(),{app}=coordinator(storage);
   const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,difficulty:'easy'})).data,path='/api/rooms/'+a.code;
   const b=(await req(app,path+'/join',{name:'B'})).data,c=(await req(app,path+'/join',{name:'C'})).data;
-  for(const [i,p] of [a,b,c].entries())await req(app,path+'/select',{fixtureId:'core-'+i,ambition:'Balanced'},p.token);
+  for(const [i,p] of [a,b,c].entries())assert.equal((await req(app,path+'/select',{fixtureId:['origin-mushroom','origin-owl','origin-robot'][i],ambition:'Balanced'},p.token)).status,200);
   const start=(await req(app,path+'/start',{},a.token)).data;assert.equal(start.rules,3);assert.equal(start.difficulty,'easy');assert.ok(start.clock.stormAt>t);
   const acted=await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:start.me.moves.some(m=>m.text==='Help repair the Harbor ferry')},a.token);
   assert.equal(acted.status,200);assert.ok(acted.data.me.busy);const spent=acted.data.me.ap;assert.ok(spent<100);

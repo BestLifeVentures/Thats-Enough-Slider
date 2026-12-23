@@ -18,7 +18,8 @@ const SCALES=['advance','improvise'];
 export const JOBS=4.75;
 // A simulation may try another size without touching the game:  JIVE_JOBS=5 node scripts/simulate.mjs
 export const jobs=()=>Number(globalThis.process?.env?.JIVE_JOBS)||JOBS;
-export const STYLES=['Setting','Constructing','Altering','Promoting','Delivering','Sustaining','Analyzing','Coordinating'];
+import { STYLES } from './characters.mjs';
+export { STYLES };
 // A work style is how a job is done. Each character has a rating from 0 to 100 for all eight. A higher rating means the
 // job costs less energy; it never decides whether they may do it. 50 costs the listed price.
 export const STYLE_SWING=.15; // rating 100 costs 15% less, rating 0 costs 15% more

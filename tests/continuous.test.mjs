@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction} from '../src/engine.mjs';
 import {ENERGY,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS} from '../src/energy.mjs';
-const T0=1_000_000_000_000,MIN=60_000;
+const T0=1_000_000_000_000,MIN=60_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
  const r=createRoom({code:'LIVE01',hostName:'Jo',duration:45,rules:3,now:T0,...opts});
  for(let i=1;i<count;i++)addPlayer(r,'Player '+i);
- r.players.forEach((p,i)=>selectProfile(r,p,i<6?'core-'+i:'guest-'+(i-6),'Balanced'));startRoom(r,T0);r.world.conditions=[];r.deadline=T0+r.roundMs;r.stormAt=T0+r.rounds*r.roundMs;return r;
+ r.players.forEach((p,i)=>selectProfile(r,p,TEN[i]??'seat-'+(i-8),'Balanced'));startRoom(r,T0);r.world.conditions=[];r.deadline=T0+r.roundMs;r.stormAt=T0+r.rounds*r.roundMs;return r;
 }
 const say=(r,p,text,over={})=>queueAction(r,p,text,{...localInterpret(text,r,p),...over});
 const always=()=>4,works=()=>30,never=()=>94;
