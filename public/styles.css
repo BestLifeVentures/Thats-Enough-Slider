@@ -156,3 +156,6 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .dim .quick{opacity:.55;display:flex;align-items:center;gap:10px}.ws-fold summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
 
 .line.latest p{font-size:1.15em;font-weight:650}
+
+/* How a score came about, under each result. */
+.why-box{margin:4px 0 10px;border-left:3px solid var(--border);padding-left:10px}.why-box summary{cursor:pointer;color:var(--muted);font-size:14px}.why{justify-content:space-between;font-size:14px;padding:3px 0}.why.total{border-top:1px solid var(--border);margin-top:4px;padding-top:6px}.why-box small{display:block;margin-top:6px}

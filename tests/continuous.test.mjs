@@ -152,7 +152,7 @@ test('the session clock starts when the host ends the opening, not while it is b
 test('Island News reports work as it lands and marks the big moments; what someone learns or practices stays theirs',()=>{
  const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
  const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
- const news=()=>view(r).broadcasts;assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' puts work into the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
+ const news=()=>view(r).broadcasts.slice(1);assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' puts work into the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
  const look=say(r,b,'Investigate the Coast rescue'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1);
  ferry.progress=ferry.required-1;a.ap=100;const last=say(r,a,'Help repair the Harbor ferry');tick(r,last.endsAt,works);
  assert.match(news().at(-1).text,/finishes the Harbor ferry\. It is ready, with room for/);assert.equal(news().at(-1).level,'bulletin');
@@ -161,7 +161,7 @@ test('Island News reports work as it lands and marks the big moments; what someo
 test('a picture is made for the opening and for big moments only',()=>{
  const env={IMAGE_ENABLED:'1',AI_IMAGE_BASE_URL:'x',AI_IMAGE_MODEL:'m',OPENAI_API_KEY:'k',AI_API_KEY:'k',IMAGE_MAX_CALLS:'8'},r=game(3);
  const first=reserveScene(r,env);if(!first)return; // pictures are switched off in this environment
- tick(r,T0+r.roundMs+1,works);assert.equal(reserveScene(r,env),null);assert.ok(r.sceneImage); // nothing big happened: the picture stays
+ tick(r,T0+r.roundMs+1,works);assert.equal(reserveScene(r,env),null);assert.equal(r.sceneImage,null); // nothing big happened: no picture, and no old one left up
  const ferry=r.routes[0];ferry.progress=ferry.required-1;const a=r.players[0];a.ap=100;const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);tick(r,T0+2*r.roundMs+1,works);
  assert.ok(reserveScene(r,env));
 });
@@ -184,4 +184,21 @@ test('quick moves play to the character: two that lean on its own strongest trai
   const moves=view(r,p).me.moves,own=moves.filter(m=>m.plays);assert.equal(own.length,2,id);labels[id]=own.map(m=>m.plays).join('+');
   for(const m of own){p.actions=[];p.ap=100;assert.equal(say(r,p,m.text).ap,m.cost,m.text)}}
  assert.ok(new Set(Object.values(labels)).size>=6,JSON.stringify(labels)); // different characters get different suggestions
+});
+test('Island News starts with the opening and keeps the whole public record, the same for everyone',()=>{
+ const r=game(),p=r.players[0];assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.deepEqual(view(r).broadcasts,view(r,p).broadcasts);
+ for(let i=0;i<65;i++)r.broadcasts.push({id:r.broadcasts.length+1,at:T0,text:'Public bulletin '+i});
+ assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(view(r).broadcasts.length,r.broadcasts.length);
+});
+test('the ending says how each score came about, why the XP is what it is, and what the island\'s own people did',()=>{
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
+ const talk=queueAction(r,a,'Talk to the ferry captain',localInterpret('Talk to the ferry captain',r,a));const w=say(r,b,'Help repair the Harbor ferry');tick(r,Math.max(talk.endsAt,w.endsAt),works);
+ assert.ok(view(r,a).me.moves.some(m=>/^Meet the /.test(m.label||''))); // a quick move introduces a local not yet met
+ tick(r,r.stormAt,works);for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,works);
+ const res=view(r,c).results,none=res.every(x=>!x.escaped);assert.ok(none);
+ for(const x of res){const h=x.how,got=h.goals.filter(g=>g.done).reduce((n,g)=>n+g.points,0);assert.equal(x.score,Number(((Math.max(0,got+h.out+h.trust))*(1+h.helping/100)).toFixed(2)));assert.equal(h.xp.kept,0);assert.equal(x.xp,5)}
+ const locals=view(r).locals,captain=locals.find(l=>l.who==='Ferry captain'),pilot=locals.find(l=>l.who==='Pilot');
+ assert.deepEqual(captain.wonOverBy,[a.character.name]);assert.equal(captain.approached,true);assert.equal(pilot.approached,false);
+ assert.match(view(r).story,new RegExp('The ferry captain came round to '+a.character.name));assert.match(view(r).story,/Nobody went to the .*pilot/);
+ assert.equal(view(r,a).locals.length,locals.length);
 });
