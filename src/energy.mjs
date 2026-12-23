@@ -109,4 +109,4 @@ export function timeSaving(character,style){
 
 // Continuous play: actions are longer (time is the one cost), so a table gets fewer of them. The work a way out needs
 // is sized down to match. Measured at .68: silent tables rarely all get out in 30 minutes, tables that share the work usually do.
-export const LIVE_WORK=.68;
+export const LIVE_WORK=.76;

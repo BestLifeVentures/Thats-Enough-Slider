@@ -257,8 +257,8 @@ test('supplies and equipment work on any way out, and what they do depends on th
  const gift=say(r,a,'Help with the Harbor ferry and offer the captain my supplies');assert.equal(gift.goods,'odds');assert.equal(gift.chance,Math.min(92,plain+8));
  const at=ferry.progress;tick(r,gift.endsAt,works);assert.equal(a.inventory.supplies,1);assert.equal(ferry.progress,at+1); // offered: better chance, no extra work
  upTo(refuge,'build');const tools=say(r,a,'Help with the High-ground refuge; use 1 equipment');assert.equal(tools.goods,'work'); // a way out that used to take supplies only
- const was=refuge.progress;tick(r,tools.endsAt,works);assert.equal(refuge.progress,was+2);assert.equal(a.inventory.equipment,1);
- assert.deepEqual(view(r,a).routes.find(x=>x.id==='shelter').stage.goods,{supplies:'odds',equipment:'work'});
+ const was=refuge.progress,crew=refuge.crew??0;tick(r,tools.endsAt,works);assert.equal(refuge.progress,was+2+(refuge.crew??0)-crew);assert.equal(a.inventory.equipment,1);
+ upTo(refuge,'build');assert.deepEqual(view(r,a).routes.find(x=>x.id==='shelter').stage.goods,{supplies:'odds',equipment:'work'});
 });
 
 test('a short game is the 30-minute game on a faster clock: same work, same odds, quicker jobs',()=>{
@@ -315,4 +315,15 @@ test('a deal can ask for goods, and Coin for work can wait until they have tried
  assert.throws(()=>accept(r,b,propose(r,a,{to:b.id,coin:5,requestResource:'supplies',requestQuantity:1}).id),/do not have that/);
  const tried=propose(r,a,{to:b.id,kind:'conditional',payOn:'tried',coin:30,effort:1,undertaking:'ferry'}),done=propose(r,a,{to:b.id,kind:'conditional',coin:30,effort:1,undertaking:'rescue'});
  assert.equal(tried.payOn,'tried');assert.equal(done.payOn,'done');assert.equal(propose(r,a,{to:b.id,coin:1}).payOn,'now');
+});
+test('locals work on a way out once won over, pay only so much, and board the people they know and trust',async()=>{
+ const {seatOrder,standingWith,PAID_CAP}=await import('../src/engine.mjs');
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0],won=ferry.stages.findIndex(s=>s.key==='win');
+ assert.ok(ferry.locals>=3);assert.equal(PAID_CAP,400);
+ ferry.progress=ferry.stages.slice(0,won+1).reduce((s,x)=>s+x.need,0);const at=ferry.progress;tick(r,r.deadline+1,()=>30);
+ assert.equal(ferry.progress,at+1);assert.equal(ferry.crew,1);assert.match(r.updates.at(-1).publicEvents.join(' '),/crew put in a shift on the Harbor ferry/);
+ const rescue=r.routes[1];rescue.progress=0;const was=rescue.progress;tick(r,r.deadline+1,()=>30);assert.equal(rescue.progress,was); // nobody has won them over yet
+ for(const p of r.players)p.plan='ferry';ferry.contributors={[c.id]:3};b.events.push({type:'broken',round:1});
+ assert.ok(standingWith(ferry,c)>standingWith(ferry,a)&&standingWith(ferry,a)>standingWith(ferry,b));
+ for(let i=0;i<5;i++)assert.deepEqual(seatOrder(r,ferry,()=>Math.random()*100).map(p=>p.id),[c.id,a.id,b.id]);
 });
