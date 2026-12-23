@@ -345,7 +345,7 @@ function recapModal(){
  const first=!state.last,left=state.rounds-state.round;
  return '<div class="modal-shade"></div><div class="modal stack preview recap" role="dialog" aria-modal="true" aria-label="'+(first?'How this works':'Round results')+'">'+(first
   ?'<h2>How a round works</h2>'+steps()
-  :'<h2>Round '+state.last.round+' results</h2>'+whatHappened())+'<div class="preview-actions">'+button(recapAgain?'Close':first?'Start':left?'Start round '+state.round:'Start the last round','closerecap','')+'</div></div>';
+  :'<h2>'+(v3()?'What changed':'Round '+state.last.round+' results')+'</h2>'+whatHappened())+'<div class="preview-actions">'+button(recapAgain?'Close':first?'Start':left?'Start round '+state.round:'Start the last round','closerecap','')+'</div></div>';
 }
 function npcModal(){
  const n=npcDeal&&state.npcs.find(x=>x.id===npcDeal);if(!n||n.done)return '';
@@ -365,7 +365,7 @@ const canLeave=(seats,of)=>seats>=of?'Room for everyone to leave':seats?seats+' 
 function phoneWorld(){
  const room=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0),of=state.players.length,gain=id=>{const x=state.last?.routes.find(r=>r.id===id);return x&&x.to>x.from?'+'+fmt(x.to-x.from):''};
  const people=state.npcs.filter(n=>n.wants&&!n.done).length;
- return html`<div class="stack world"><section class="hero"><div class="eyebrow">${stormIn()}</div><p class="story">${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(canLeave(room,of),room>=of?'good':'gold')}${state.last?button('Last round','recap','ghost small'):button('How it works','recap','ghost small')}${button(voiceLabel(),'narrate','ghost small')}</div></section>
+ return html`<div class="stack world"><section class="hero"><div class="eyebrow">${stormIn()}</div><p class="story">${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(canLeave(room,of),room>=of?'good':'gold')}${v3()&&state.last?button('How to play','howto','ghost small'):''}${state.last?button(v3()?'What changed':'Last round','recap','ghost small'):button('How it works','recap','ghost small')}${button(voiceLabel(),'narrate','ghost small')}</div></section>
  ${me().note?'<section class="card stack private-note"><div class="row"><div class="eyebrow">Private message</div>'+pill(knows(me().noteShared?of:1,of),'gold')+'</div><p>'+esc(me().note)+'</p>'+(me().noteShared?'':button('Share with everyone','sharenote','ghost small'))+'</section>':''}
  ${(state.sharedNotes??[]).filter(n=>n.id!==me().id).map(n=>'<section class="card stack private-note"><div class="row"><div class="eyebrow">Shared by '+esc(n.name)+'</div>'+pill(knows(of,of),'gold')+'</div><p>'+esc(n.text)+'</p></section>').join('')}
  <section class="card ways">${sec('ring','Ways out','<small>'+(me().plan?'Tap to change':'Tap to choose')+'</small>')}${state.routes.map(r=>{const ready=r.progress>=r.required;return fold('way-'+r.id,'<strong><span class="ico" aria-hidden="true">'+ic(wayName(r))+'</span>'+esc(r.name)+(me().plan===r.id?' '+ic('check'):'')+'</strong><span class="progress"><span style="width:'+Math.min(100,r.progress/r.required*100)+'%"></span></span>','<span class="side">'+pill(ready?'Ready':fmt(r.progress)+'/'+fmt(r.required)+(gain(r.id)?' · '+gain(r.id):''),ready?'good':'')+'<small>'+r.planned+' going, room for '+r.capacity+(r.spokenFor?' · '+r.spokenFor+' spoken for':'')+'</small></span>','<p class="muted">'+esc(r.description)+'</p>'+(r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.invented?' A player\'s own idea.':r.dynamic?' Discovered by the table.':'')+'</small>':'')+(ready&&r.placeCost?'<small>Extra work makes room: '+(r.placeWork||0)+'/'+r.placeCost+'</small>':'')+button(me().plan===r.id?'Your plan':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id="'+esc(r.id)+'"'))}).join('')}</section>
@@ -516,7 +516,8 @@ function standingPanel(p){
  return '<p class="muted">Keep a promise and working together gets easier. Break one and it stops, until you make good with that person.</p>'+(s.partners.length?'<div class="row wrap"><small>Trust you</small>'+s.partners.map(n=>pill(esc(n),'good')).join('')+'</div>':'')+(s.owed.length?'<div class="row wrap"><small>You let down</small>'+s.owed.map(n=>pill(esc(n),'gold')).join('')+'</div>':'')+(!s.partners.length&&!s.owed.length?'<small>Nobody has a reason to trust or doubt you yet.</small>':'');
 }
 // Tap anything in the top bar to see what it is, what it is good for right now, and where more comes from.
-let aboutOpen=null;
+let aboutOpen=null,howOpen=false;
+const howModal=()=>howOpen?'<div class="modal-shade" data-act="closehow"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="How to play"><h2>How to play</h2>'+steps()+'<p class="muted">Pause any time from the top. A game cannot be restarted: what happens to your character stays with them.</p><div class="preview-actions">'+button('Got it','closehow','')+'</div></div>':'';
 function aboutModal(){
  if(!aboutOpen||!me())return '';const p=me(),k=aboutOpen,goods=k==='supplies'||k==='equipment';
  const helps=goods?state.routes.filter(r=>r.resourceAssist===k&&r.progress<r.required):[],sellers=goods?state.npcs.filter(n=>(n.stock?.[k]||0)>0):[],left=state.island?.[k]||0,have=goods?(p.inventory[k]||0):0;
@@ -535,7 +536,7 @@ function publicModal(){
 // Paused: one screen over everything, on every phone and the shared screen, until someone starts it again.
 let ending=false;
 function paintPause(){
- if(!document.body)return;let n=document.querySelector('#paused');const z=state?.phase==='connect'&&state.paused;
+ if(!document.body)return;let n=document.querySelector('#paused');const z=inPlay()&&state.paused;
  if(!z){n?.remove();ending=false;return}
  if(!n){n=document.createElement('div');n.id='paused';document.body.append(n);endMic(false);quiet();
   n.addEventListener('click',async e=>{const op=e.target.closest('[data-pause]')?.dataset.pause;if(!op||busy)return;
@@ -564,7 +565,7 @@ function draw(){
  if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+(v3()&&!storming()?'Storm in <span data-clock>'+clock()+'</span>':state.players.filter(p=>p.ready).length+' of '+state.players.length+(v3()?' have chosen':' ready'))+'</strong>'+button(ic('pause')+'Pause','pause','ghost')+(v3()?'':screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled'))+'</div>':'');return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
  const tabs=[['board','World','island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act','bolt']];
- el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>'+(v3()?(storming()?'Choose by':'Storm in'):'Round '+state.round+' of '+state.rounds)+'</small>'+button(ic('pause')+'Pause','pause','ghost small')+'<span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+(v3()?liveBar():'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section>')+'</div>'+(recapModal()||npcModal()||dealCheck()||aboutModal())+publicModal();
+ el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>'+(v3()?(storming()?'Choose by':'Storm in'):'Round '+state.round+' of '+state.rounds)+'</small>'+button(ic('pause')+'Pause','pause','ghost small')+'<span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+(v3()?liveBar():'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section>')+'</div>'+(recapModal()||npcModal()||dealCheck()||aboutModal()||howModal())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
 // The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
@@ -677,6 +678,8 @@ el.addEventListener('click',async e=>{
  if(a==='droppending'){askProblem='';await mutate('cancel',{id:k});render();return}
  if(a==='shareinfo'){const to=b.parentElement.querySelector('select')?.value;if(to)await mutate('share',{to,information:k});return}
  if(a==='tellall'){if(tellAsk!==k){tellAsk=k;render();return}tellAsk=null;await mutate('disclose',{id:k});return}
+ if(a==='howto'){howOpen=true;render();return}
+ if(a==='closehow'){howOpen=false;render();return}
  if(a==='about'){aboutOpen=k;render();return}
  if(a==='closeabout'){aboutOpen=null;render();return}
  if(a==='suggestgo'){aboutOpen=null;askProblem='';tab='actions';const ok=await mutate('act',{quick:true,text:b.dataset.text});if(!ok){render();notify(askProblem)}return}
