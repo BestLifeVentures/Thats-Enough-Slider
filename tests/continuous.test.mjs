@@ -74,11 +74,14 @@ test('a pause stops everything: energy, actions under way and the storm all wait
  resumeRoom(r,T0+20*MIN);assert.equal(r.stormAt,storm+20*MIN-10_000);assert.equal(a.actions[0].endsAt,ends+20*MIN-10_000);
  tick(r,a.actions[0].endsAt,always);assert.equal(view(r,a).me.busy,null);
 });
-test('how much work a way out needs follows the difficulty the table chose, never the length of the session',()=>{
+test('difficulty and session length are separate: each difficulty means something at every length, and a longer session needs more work but less than in proportion',()=>{
  const need=o=>{const r=game(4,o);return r.routes.map(x=>x.required/x.capacity)};
- const mean=a=>a.reduce((s,v)=>s+v,0)/a.length,by=o=>mean(Array.from({length:40},()=>mean(need(o))));
- const short=by({duration:30}),long=by({duration:60});assert.ok(Math.abs(short-long)/short<.08,short+' vs '+long);
- assert.ok(by({difficulty:'easy'})<by({difficulty:'standard'})&&by({difficulty:'standard'})<by({difficulty:'hard'}));
+ const mean=a=>a.reduce((s,v)=>s+v,0)/a.length,by=o=>mean(Array.from({length:60},()=>mean(need(o))));
+ const short=by({duration:30}),mid=by({duration:45}),long=by({duration:60});
+ assert.ok(short<mid&&mid<long,[short,mid,long].join(' '));
+ // Energy in a 60-minute session is about 1.85 times a 30-minute one; the work asked is clearly less than that much more.
+ assert.ok(long/short>1.25&&long/short<1.7,String(long/short));
+ for(const duration of [30,45,60])assert.ok(by({duration,difficulty:'easy'})<by({duration,difficulty:'standard'})&&by({duration,difficulty:'standard'})<by({duration,difficulty:'hard'}),duration+' min');
 });
 test('hurting, taking, threatening or trapping is refused before any energy or time is spent, whatever the AI made of it',()=>{
  const r=game(),a=r.players[0];

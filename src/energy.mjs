@@ -84,5 +84,10 @@ export const secondsFor=(intent,scope=1)=>(SECONDS[intent]??50)*(SCALES.includes
 export const COMMIT_SECONDS=180;
 // Difficulty is chosen by the table and has nothing to do with how long the session is.
 export const DIFFICULTY={easy:.85,standard:1,hard:1.15};
-// How much work a way out needs is sized for this many chapters of play, whatever the session length.
-export const REFERENCE_CHAPTERS=6;
+// How much work a way out needs is sized for this many chapters of play at the reference length.
+export const REFERENCE_CHAPTERS=6,REFERENCE_MINUTES=45;
+// A shorter session needs less work and a longer one more, but less than in proportion: a longer session keeps some of
+// its extra time as a real advantage. 1 would cancel the advantage of a long session entirely; 0 is the same work at any length.
+export const LENGTH_WEIGHT=.75;
+const energyIn=minutes=>ENERGY+REFILL_A_MINUTE*Math.max(0,minutes-3);
+export const lengthFactor=(minutes,weight=Number(globalThis.process?.env?.JIVE_LENGTH_WEIGHT)||LENGTH_WEIGHT)=>(energyIn(minutes)/energyIn(REFERENCE_MINUTES))**weight;
