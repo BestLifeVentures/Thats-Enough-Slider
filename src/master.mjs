@@ -1,5 +1,6 @@
 // The game master's hands. The AI proposes people, ideas and turns of events; this file decides what they can be worth.
 import { randomUUID } from 'node:crypto';
+import { contentOf } from './settings.mjs';
 import { requiredReadiness } from './world.mjs';
 import { energetic,UNIT } from './energy.mjs';
 import { CAPABILITIES,PERSONALITY } from './characters.mjs';
@@ -10,7 +11,7 @@ export const MAX_PEOPLE=6;
 export const ideaLimit=n=>2+Math.floor(n/4);
 export const inventedCount=room=>room.routes.filter(r=>r.invented).length;
 export function cleanIdea(room,raw){
- const way=WAYS[raw?.way],name=words(raw?.name,36),about=words(raw?.about,160);
+ const way=(contentOf(room).ways??WAYS)[raw?.way],name=words(raw?.name,36),about=words(raw?.about,160);
  if(!way||name.length<3||about.length<8)return null;
  if(room.routes.some(r=>r.name.toLowerCase()===name.toLowerCase()))return null;
  return {name,about,way:raw.way,places:clamp(raw.places,1,Math.max(1,Math.ceil(room.players.length/3)))};
@@ -18,7 +19,7 @@ export function cleanIdea(room,raw){
 // A player's own way out: real, but small, and it has to be worked for like every other.
 export function openIdea(room,p,idea){
  if(inventedCount(room)>=ideaLimit(room.players.length)||room.routes.some(r=>r.name.toLowerCase()===idea.name.toLowerCase()))return null;
- const [source,npc,resource]=WAYS[idea.way];
+ const [source,npc,resource]=(contentOf(room).ways??WAYS)[idea.way];
  const route={id:'idea-'+randomUUID().slice(0,8),name:idea.name,description:idea.about,source,npc,required:requiredReadiness(room,idea.places,4),capacity:idea.places,resourceAssist:resource,progress:1,contributors:{[p.id]:1},dynamic:true,invented:true};
  room.routes.push(route);return route;
 }

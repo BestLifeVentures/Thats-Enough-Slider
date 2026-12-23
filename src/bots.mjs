@@ -2,6 +2,7 @@
 // something to answer. One in three looks out for themselves and sometimes breaks a promise: that is how trust gets tested.
 import { addPlayer,selectProfile,roster,queueAction,accept,propose,shareInfo,discloseInfo,localInterpret,view } from './engine.mjs';
 import { bond } from './bonds.mjs';
+import { settingOf } from './settings.mjs';
 const NAMES=['Ana','Ben','Cleo','Dev','Esme','Finn','Gus','Hana','Ivo','June','Kit'];
 const HELP=['Spend the morning on the {r}, starting with whatever is most broken','Get two neighbors to work on the {r} with me','Go through the {r} step by step and fix what is holding it up','Haul what the {r} needs from the old storehouse'];
 const SELF=[['Practice','Adaptability','Take a quiet hour to get better at changing plans'],['Learn','Reasoning','Study the old island charts by lamplight']];
@@ -14,6 +15,7 @@ export function addBot(room){
 }
 const open=room=>room.routes.filter(r=>r.progress<r.required);
 function focus(room,p){
+ if(settingOf(room).noPassage)return open(room).sort((a,b)=>a.progress/a.required-b.progress/b.required)[0]; // one shared result: go where it is weakest
  const going=r=>room.players.filter(x=>x.plan===r.id&&x.id!==p.id).length;
  return open(room).sort((a,b)=>(b.progress/b.required+going(b)*.15)-(a.progress/a.required+going(a)*.15))[0];
 }

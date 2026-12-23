@@ -31,7 +31,7 @@ const SHAPE={
  own:    {size:1,win:0,gather:1.5,design:2.5,build:2,board:1}
 };
 export function withStages(route){
- const shape=SHAPE[route.invented?'own':route.source??route.id]??SHAPE.ferry,keys=ORDER.filter(k=>shape[k]>0),total=keys.reduce((s,k)=>s+shape[k],0);
+ const shape=route.shape??SHAPE[route.invented?'own':route.source??route.id]??SHAPE.ferry,keys=ORDER.filter(k=>shape[k]>0),total=keys.reduce((s,k)=>s+shape[k],0);
  let left=route.required;route.stages=keys.map((k,i)=>{const need=i===keys.length-1?left:Math.max(1,Math.round(route.required*shape[k]/total));left-=need;return {key:k,need:Math.max(1,need)}});
  const sum=route.stages.reduce((s,x)=>s+x.need,0);if(sum!==route.required)route.stages.at(-1).need=Math.max(1,route.stages.at(-1).need+route.required-sum);
  return route;

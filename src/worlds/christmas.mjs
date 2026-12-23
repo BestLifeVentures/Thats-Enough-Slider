@@ -1,90 +1,94 @@
-// World: Christmas-001 • Toys, Toys, Toys. NOT PLAYABLE YET.
-// What is here is a first sketch that reuses the island's shape (four runs with limited spots) under other names.
-// The real one is a single delivery scored by who got a toy and who got the right one: it needs its own outcome().
-const CHRISTMAS_WORDS=[
- // Whole lines first: the longest match at a place wins.
- ['A storm broke the island. Another one is coming. Get off together before it hits.','A blizzard shut the North Pole down on Christmas Eve. Every town is waiting on presents. Get them all out together before launch.'],
+// World: Christmas-001 • Toys, Toys, Toys.
+// One delivery out of the North Pole on Christmas Eve. Nobody is stranded and nobody needs a seat: the whole table
+// is judged on one delivery. Change this file and only this world changes.
+const ROUTES=[
+ {id:'letters',name:'Letters office',description:'Sort the letters and work out what each town asked for.',npc:'clerk',required:4,assist:'supplies',measure:'correct',shape:{size:2.5,win:1,gather:1,design:1.5,build:1,board:1}},
+ {id:'shop',name:'Toy shop',description:'Get the benches running and the toys built.',npc:'foreman',required:5,assist:'equipment',measure:'delivered',shape:{size:1,win:1,gather:2,design:1,build:2.5,board:1}},
+ {id:'bench',name:'Test bench',description:'Check every toy works before it is wrapped.',npc:'tester',required:4,assist:'equipment',measure:'working',shape:{size:1.5,win:1,gather:1,design:2,build:1.5,board:1}},
+ {id:'sleigh',name:'Sleigh and route',description:'Ready the sleigh and plan a route that can be flown tonight.',npc:'stable',required:5,assist:'supplies',measure:'onTime',shape:{size:1,win:1.5,gather:1,design:1.5,build:1.5,board:2}}
+];
+const NPCS=[
+ {id:'clerk',role:'Letters clerk',interest:'Every letter read and nothing guessed',words:'clerk|letters clerk'},
+ {id:'foreman',role:'Shop foreman',interest:'Benches running and no order jumped unfairly',words:'foreman'},
+ {id:'tester',role:'Toy tester',interest:'Nothing leaves that does not work',words:'tester'},
+ {id:'stable',role:'Stable master',interest:'Rested reindeer and a sound sleigh',words:'stable master'},
+ {id:'weather',role:'Weather watcher',interest:'A clear window and an honest forecast',at:'sleigh',words:'weather watcher|forecaster'},
+ {id:'supplier',role:'Supplier',interest:'A fair price and a returning customer',at:'shop',words:'supplier'}
+];
+const CONDITIONS=[
+ {source:'letters',delta:7,text:'A sack of letters got wet; reading them is harder for now.'},
+ {source:'shop',delta:8,text:'A bench motor is down; building is harder for now.'},
+ {source:'bench',delta:7,text:'The test rig keeps tripping; testing is harder for now.'},
+ {source:'sleigh',delta:8,text:'The wind is up; work on the sleigh is harder for now.'},
+ {source:'letters',delta:-5,text:'Volunteers are sorting letters, making the list easier for now.'},
+ {source:'shop',delta:-6,text:'The night shift came in early, making the benches easier for now.'},
+ {source:'bench',delta:-5,text:'Spare batteries turned up, making testing easier for now.'},
+ {source:'sleigh',delta:-5,text:'The wind dropped, making work on the sleigh easier for now.'}
+];
+// HOW THIS WORLD IS WON. Four things are measured, each as a share of the towns:
+// delivered (the toy shop), on time (the sleigh and route), the correct present (the letters office), a working present (the test bench).
+// A toy that never left cannot be on time, correct or working, so the other three only count for what was delivered.
+// Under half, the night is lost. Everyone shares the one result.
+export const FLOOR=.5;
+export function scoreOf(room){
+ const share=m=>{const r=room.routes.find(x=>x.measure===m);return r?Math.max(0,Math.min(1,r.progress/r.required)):0};
+ const delivered=share('delivered'),onTime=share('onTime'),correct=share('correct'),working=share('working');
+ const rate=delivered*(onTime+correct+working)/3;
+ return {delivered,onTime,correct,working,rate,won:rate>=FLOOR};
+}
+function outcome(room){room.score=scoreOf(room);return new Set(room.score.won?room.players.map(p=>p.id):[])}
+// The words the shared rules use for the first world's own things, and what this world says instead. Longest match wins.
+const WORDS=[
+ ['The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet.','The blizzard stopped the benches, soaked the letters and grounded the sleigh. Nothing can go out yet.'],
+ ['The storm tore up the harbor, killed the radio and buried the runway.','The blizzard stopped the benches, soaked the letters and grounded the sleigh.'],
  ['A storm broke the island.','A blizzard shut the North Pole down.'],
- ['The ferry won’t sail. The radio is dead. The runway is buried.','The sleigh is grounded. The lines are down. The runway is buried.'],
- ["The ferry won't sail. The radio is dead. The runway is buried.",'The sleigh is grounded. The lines are down. The runway is buried.'],
- ['Another storm is coming, and nobody can leave.','Launch is tonight, and nothing can go out.'],
- ['The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet.','The blizzard grounded the sleigh, cut the lines and buried the runway. Nothing can go out yet.'],
- ['The storm tore up the harbor, killed the radio and buried the runway.','The blizzard grounded the sleigh, cut the lines and buried the runway.'],
- ['Get off, or get left behind. The more people who make it, the better everyone does.','Get your town’s presents out, or leave them behind. The more towns that get theirs, the better everyone does.'],
- ['ways off. None of them work.','delivery runs. None of them work.'],
- ['Fix one together. Seats are limited, so not everyone may fit.','Fix one together. Spots are limited, so not every town’s load may fit.'],
- ['people are stuck here.','people, each with one town’s presents.'],
- ['Say which way out this helps: the ferry, the rescue, the air transfer or the refuge.','Say which delivery run this helps: the sleigh, the relay depots, the cargo plane or the sled teams.'],
- ['“I help with the ferry”','“I help with the sleigh”'],['“We build a raft from the barn”','“We borrow the snowmobiles”'],
- ['The ferry crew accepts equipment as practical help repairing the vessel.','The sleigh crew accepts equipment as practical help repairing the sleigh.'],
- ['The radio operator can help coordinate a rescue pickup if communications are restored.','The dispatcher can help arrange a depot hand-off once the lines are restored.'],
- ['Supplies can assist preparations for air transfer.','Supplies can assist preparations for the cargo plane.'],
- ['Supplies can assist preparations for the high-ground refuge.','Supplies can assist preparations for the sled teams.'],
- ['A storm is coming. Get your character onto a way out that is','Launch is tonight. Get your town’s presents onto a delivery run that is'],
- ['for them before it hits.','for them before launch.'],
- ['A personal goal, on top of getting off the island.','A personal goal, on top of getting your town’s presents out.'],
- ['Leave by a way out you helped fix','Send your presents on a delivery run you helped fix'],
- ['Everyone made it.','Every town got its presents.'],
- ['Nobody reached safety.','No presents went out.'],
- ['Did not reach safety','Presents did not go out'],
- ['reached safety','got their presents out'],
- ['gets people to safety','gets presents delivered'],
- ['Paths to safety','Delivery runs'],
- ['safety plan','delivery run'],['safety route','delivery run'],['safety option','delivery run'],
- ['Nobody can leave yet','Nothing can go out yet'],
- ['Room for everyone to leave','Room for every town’s load'],
- ['Room to leave','Room on the runs'],
- ['can leave','can go out'],
- ['plan who leaves, when and how','plan which loads go, when and how'],
- ['plan who leaves and how','plan which loads go and how'],
- ['left by the','sent presents on the'],
- ['was left waiting for the','had presents left waiting for the'],
- ['Promised seats board first.','Promised spots load first.'],
- // The deadline.
- ['Storm arrives in','Launch in'],['Storm in','Launch in'],
- ['When the storm hits','At launch time'],
+ ['The ferry won’t sail. The radio is dead. The runway is buried.','The benches are cold. The letters are soaked. The sleigh is grounded.'],
+ ["The ferry won't sail. The radio is dead. The runway is buried.",'The benches are cold. The letters are soaked. The sleigh is grounded.'],
+ ['Another storm is coming, and nobody can leave.','Launch is tonight, and nothing is ready.'],
+ ['Get off, or get left behind. The more people who make it, the better everyone does.','One delivery, one result. The better it goes, the more everyone keeps.'],
+ ['ways off. None of them work.','stations. None of them are ready.'],
+ ['Fix one together. Seats are limited, so not everyone may fit.','All four feed the one delivery. A weak one drags the whole night down.'],
+ ['people are stuck here.','people, one delivery.'],
+ ['Say which way out this helps: the ferry, the rescue, the air transfer or the refuge.','Say which station this helps: the letters office, the toy shop, the test bench or the sleigh.'],
+ ['“I help with the ferry”','“I help at the toy shop”'],['“I ask the pilot for a seat”','“I ask the supplier for parts”'],['“We build a raft from the barn”','“We borrow the snowmobiles”'],
+ ['Pick a way out any time','All four stations feed the one delivery'],['Pick a way out','Get all four ready'],['It has to be finished, with room for you.','A weak station drags the whole delivery down.'],['Lock in your way out. Then see who made it.','The delivery is counted: delivered, on time, correct, working.'],
+ ['A storm is coming. Get your character onto a way out that is','Launch is tonight. Get all four stations'],
+ ['for them before it hits.','before launch.'],
+ ['A personal goal, on top of getting off the island.','A personal goal, on top of the delivery.'],
+ ['Leave by a way out you helped fix','Help at a station that finishes'],
+ ['Everyone made it.','The delivery went out.'],['Nobody reached safety.','The delivery was lost.'],
+ ['Did not reach safety','Delivery lost'],['Reached safety','Delivery made'],['reached safety','made the delivery'],
+ ['gets people to safety','gets presents delivered'],['Paths to safety','The delivery'],
+ ['safety plan','station'],['safety route','station'],['safety option','station'],
+ ['Nobody can leave yet','Nothing can go out yet'],['can leave','can go out'],
+ ['plan who leaves, when and how','plan what goes, when and how'],['plan who leaves and how','plan what goes and how'],
+ [', and never chose a way out.','.'],['never chose a way out','was there to the end'],
+ ['Storm arrives in','Launch in'],['Storm in','Launch in'],['When the storm hits','At launch time'],
  ['Before the storm','Before launch'],['before the storm','before launch'],['until the storm','until launch'],
- ['The storm is on its way.','Launch is tonight.'],
- ['The storm is coming','Launch is coming'],['the storm is coming','launch is coming'],
- ['The storm is here','Launch time is here'],
- ['the storm is over','launch is over'],
- ['The storm is about','Launch is about'],
- ['The storm','Launch time'],['the storm','launch time'],
- // The place and what it holds.
+ ['The storm is on its way.','Launch is tonight.'],['The storm is coming','Launch is coming'],['the storm is coming','launch is coming'],
+ ['The storm is here. Nothing more can be built. Choose your way out.','Launch time. Nothing more can be done.'],
+ ['The storm is here','Launch time is here'],['the storm is over','launch is over'],['The storm is about','Launch is about'],
+ ['The storm','Launch time'],['the storm','launch time'],['A storm','A blizzard'],['a storm','a blizzard'],['storm','blizzard'],['Storm','Blizzard'],
  ['ISLAND NEWS','NORTH POLE NEWS'],['Island News','North Pole News'],
  ['On the island','At the North Pole'],['on the island','at the North Pole'],
  ['The island’s own people','The North Pole’s own people'],["The island's own people",'The North Pole’s own people'],
- ['The island','The North Pole'],['the island','the North Pole'],
- ['Ways out','Delivery runs'],['ways out','delivery runs'],['Way out','Delivery run'],['way out','delivery run'],
- ['More seats','More seats'],['THE LAST DEPARTURE','CHRISTMAS AT THE NORTH POLE'],
- ['Seats','Spots'],['seats','spots'],['Seat','Spot'],['seat','spot']
+ ['Search the island','Search the North Pole'],['The island','The North Pole'],['the island','the North Pole'],['island','North Pole'],['Island','North Pole'],
+ ['Ways out','Stations'],['ways out','stations'],['Way out','Station'],['way out','station'],
+ ['More seats','More seats'],['THE LAST DEPARTURE','TOYS, TOYS, TOYS'],
+ ['Seats','Places'],['seats','places'],['Seat','Place'],['seat','place'],['safety','the delivery'],['Safety','The delivery']
 ];
-export const CHRISTMAS={id:'christmas',
- id:'christmas',label:'World: Christmas-001',name:'Toys, Toys, Toys',soon:true,line:'A blizzard on Christmas Eve. Get every town’s presents out before launch.',price:3000,freeUntil:'2027-01-02',
-  story:'A blizzard shut the North Pole down on Christmas Eve. Every town is waiting on presents. Get them all out together before launch.',
-  routes:{
-   ferry:{name:'Main sleigh',description:'Repair the big sleigh and get loads cleared to fly.'},
-   rescue:{name:'Relay depots',description:'Restore the lines and arrange hand-offs at the southern depots.'},
-   air:{name:'Cargo plane',description:'Arrange a cargo flight with a clear weather window.'},
-   shelter:{name:'Sled teams',description:'Line up sled teams to carry loads to the nearest towns.'}},
-  npcs:{
-   captain:{role:'Sleigh chief',interest:'A sound sleigh and a safe flight'},
-   radio:{role:'Dispatcher',interest:'Clear lines to every depot'},
-   pilot:{role:'Cargo pilot',interest:'A confirmed weather window and ground support'},
-   director:{role:'Workshop director',interest:'Fair arrangements for every town'},
-   merchant:{role:'Storekeeper',interest:'A fair exchange and future business'},
-   mechanic:{role:'Sleigh mechanic',interest:'Useful equipment and supplies'}},
-  alternatives:{
-   'service-launch':{name:'Spare sleigh',description:'A spare sleigh can be readied for a small supervised run.'},
-   'coastal-patrol':{name:'Ranger patrol',description:'A nearby ranger crew may carry a load if contact is established.'},
-   'survey-airstrip':{name:'Ice airstrip',description:'A second landing strip on the ice may take a small flight after clearance.'},
-   'community-hall':{name:'Village post office',description:'The village post office may send loads out with the morning mail.'},
-   workboat:{name:'Snow tractor',description:'A working tractor crew may offer one more supervised haul.'},
-   'inland-station':{name:'Rail siding',description:'A rail siding may take loads once its arrangements are secured.'}},
-  conditions:{'ferry7':'Safety checks are making work on the sleigh more difficult for now.','rescue8':'The lines are cutting in and out; arranging a depot hand-off is more difficult.','air8':'Visibility is poor; arranging the cargo flight is more difficult for now.','shelter-5':'Volunteers have made the sled teams easier to line up for now.','rescue-6':'The dispatcher has a clearer line, making depot hand-offs easier.','ferry-5':'A sleigh crew has time to help, making work on the sleigh easier for now.','air-5':'A clearer weather window is making the cargo flight easier to arrange.','shelter6':'Trail checks are slowing the sled teams.'},
-  hints:{ferry:'sleigh|runner|harness|reindeer',rescue:'depot|relay|dispatch|phone|lines',air:'plane|cargo|runway|flight',shelter:'sled|dog|team|trail'},
-  locals:{captain:'chief',radio:'dispatcher',merchant:'storekeeper'},
-  words:CHRISTMAS_WORDS,
-  ai:`THE SETTING HAS CHANGED. This game is "Christmas at the North Pole", not the island. A blizzard has shut down a working North Pole on Christmas Eve. Each player's character is responsible for one town's presents and has to get them onto a delivery run that is ready and has a spot for them before launch tonight. Keep it believable: real people, weather, machines and logistics, no magic.
-Everywhere these instructions say island, storm, way out, safety, seat, leaving or escaping, mean instead: the North Pole, launch (the deadline), delivery run, presents delivered, spot, a town's presents going out. Never mention an island, a storm, a ferry, a harbor or a rescue.
-The ids stay exactly as listed and now mean: ferry = the Main sleigh (sleigh, runners, harness, reindeer, the Sleigh chief); rescue = the Relay depots (phone lines, dispatch, hand-offs, the Dispatcher); air = the Cargo plane (runway, fuel, weather window, the Cargo pilot); shelter = the Sled teams (dogs, trails, nearby towns, the Workshop director). Use the names given in the facts.`};
+export const CHRISTMAS={
+ id:'christmas',label:'World: Christmas-001',name:'Toys, Toys, Toys',line:'Christmas Eve at the North Pole. One delivery: on time, correct and working.',price:3000,freeUntil:'2027-01-02',
+ theme:'ice',noPassage:true,work:.66, // nobody boards anything here: no seats, no tickets, no lock-in
+ story:'A blizzard shut the North Pole down on Christmas Eve. One delivery has to go out tonight: every town, on time, the right present, and working.',
+ goal:'Get one delivery out: every town, on time, the right present, and working.',
+ routes:ROUTES,npcs:NPCS,alternatives:[],conditions:CONDITIONS,visible:['foreman','stable'],stockFloor:{supplier:{equipment:2,supplies:2}},
+ leads:['The letters clerk works faster when someone brings supplies for the sorting tables.','The shop foreman takes equipment as real help on the benches.','The toy tester will stay late for someone who brings equipment for the rig.','Supplies help the stable master get the reindeer ready.'],
+ passes:{},ways:{}, // nothing to board, and no new stations to invent
+ hints:{letters:'letters?|wish|list|mail',shop:'toy shop|shop|toys?|workshop',bench:'test|check|rig|quality',sleigh:'sleigh|reindeer|route|runners?|harness|stable'},
+ words:WORDS,outcome,scoreOf,floor:FLOOR,
+ measures:[['delivered','Delivered'],['onTime','On time'],['correct','Correct present'],['working','Working present']],
+ ai:`THE SETTING HAS CHANGED. This game is "Toys, Toys, Toys", at a working North Pole on Christmas Eve, not the island. A blizzard has shut things down and one delivery has to go out tonight. Nobody is stranded and nobody needs a seat: the whole table shares one result, measured four ways: toys delivered, on time, the correct present, a working present. Keep it believable: real people, weather, machines and logistics. No magic.
+Everywhere these instructions say island, storm, way out, safety, seat, leaving or escaping, mean instead: the North Pole, launch (tonight's deadline), station, the delivery, place. Never mention an island, a storm, a ferry, a harbor, a rescue or getting off.
+The stations are exactly the ids in the facts: letters = the Letters office (what each town asked for; the Letters clerk); shop = the Toy shop (benches, parts, building; the Shop foreman); bench = the Test bench (does every toy work; the Toy tester); sleigh = the Sleigh and route (reindeer, runners, the route, the weather window; the Stable master). There are no new stations to invent: an idea helps one of these four or the people working on them.`
+};

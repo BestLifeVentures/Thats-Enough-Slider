@@ -14,7 +14,7 @@ const args=process.argv.slice(2),json=args.includes('--json'),nums=args.filter(a
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function play(players,duration,rnd){
  useRandom((a,b)=>b===undefined?Math.floor(rnd()*a):a+Math.floor(rnd()*(b-a)));
- const live=(Number(process.env.JIVE_RULES)||3)===3,T=1e12,room=createRoom({code:'SIM',hostName:'',duration,fast:!live,screen:true,difficulty:process.env.JIVE_DIFFICULTY,now:T});
+ const live=(Number(process.env.JIVE_RULES)||3)===3,T=1e12,room=createRoom({code:'SIM',hostName:'',duration,fast:!live,screen:true,difficulty:process.env.JIVE_DIFFICULTY,world:process.env.JIVE_WORLD,now:T});
  for(let i=0;i<players;i++)addBot(room);
  const table=process.env.JIVE_TABLE??'workers',mix={workers:null,mixed:['worker','dealer','selfish','cooperator'],cooperative:['cooperator','dealer','cooperator']}[table];
  // Who plays whom is shuffled every game, so each of the ten is seen at every table and in every seat.
@@ -31,11 +31,11 @@ const pct=(a,b)=>b?Math.round(a/b*100):0,one=n=>+n.toFixed(1),at=(sorted,q)=>sor
 const safety=[],scores=[],energy=[],routes=[],work=[],goals={},cast={};
 for(const duration of [30,45,60])for(const players of [3,4,5,6,8,10,12]){
  const rnd=mulberry(seed*100003+duration*131+players);
- let grown=0,kept=0,broken=0,all=0,any=0,safe=0,helper=[],selfish=[],done=0,total=0,spent={survival:0,development:0,other:0},had=0,moves=0,turns=0,delivered=0,needed=0,seats=0;
+ let rate=0,grown=0,kept=0,broken=0,all=0,any=0,safe=0,helper=[],selfish=[],done=0,total=0,spent={survival:0,development:0,other:0},had=0,moves=0,turns=0,delivered=0,needed=0,seats=0;
  const ready=Object.fromEntries(BASE.map(k=>[k,0])),left=Object.fromEntries(BASE.map(k=>[k,0]));let leftOther=0,readyOther=0;
  for(let g=0;g<games;g++){
   const room=play(players,duration,rnd),out=room.results.filter(x=>x.escaped).length;
-  safe+=out;all+=out===players?1:0;any+=out>0?1:0;needed+=room.needed;seats+=room.seats;
+  rate+=room.score?.rate??0;safe+=out;all+=out===players?1:0;any+=out>0?1:0;needed+=room.needed;seats+=room.seats;
   for(const r of room.routes){const fin=r.progress>=r.required;if(BASE.includes(r.id)){if(fin)ready[r.id]++}else if(fin)readyOther++}
   for(const x of room.results){
    const p=room.players.find(q=>q.id===x.playerId);(p.selfish?selfish:helper).push(x.score);
@@ -51,7 +51,7 @@ for(const duration of [30,45,60])for(const players of [3,4,5,6,8,10,12]){
   }
  }
  const every=[...helper,...selfish].sort((a,b)=>a-b),mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0,key={minutes:duration,players};
- safety.push({...key,'everyone safe %':pct(all,games),'at least one safe %':pct(any,games),'average % safe':pct(safe,games*players)});
+ safety.push({...key,'everyone safe %':pct(all,games),'at least one safe %':pct(any,games),'average % safe':pct(safe,games*players),'average score %':Math.round(rate/games*100)});
  scores.push({...key,'goals done %':pct(done,total),'traits grown':one(grown/(games*players)),'deals kept':kept,'deals broken':broken,'score low (10th)':one(at(every,.1)),'score middle':one(at(every,.5)),'score high (90th)':one(at(every,.9)),'helper average':one(mean(helper)),'selfish average':selfish.length?one(mean(selfish)):null});
  energy.push({...key,'on getting out %':pct(spent.survival,had),'on development %':pct(spent.development,had),'on other %':pct(spent.other,had),'unused %':pct(had-spent.survival-spent.development-spent.other,had),[(process.env.JIVE_RULES??'3')==='3'?'actions a session':'moves a round']:(process.env.JIVE_RULES??'3')==='3'?one(moves/(games*players)):one(moves/turns)});
  routes.push({...key,...Object.fromEntries(BASE.flatMap(k=>[[k+' ready %',pct(ready[k],games)],[k+' leavers %',pct(left[k],safe)]])),'found or invented leavers %':pct(leftOther,safe)});

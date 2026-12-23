@@ -207,3 +207,9 @@ button.newsline{display:block;width:100%;text-align:left;background:none;color:i
 .grid.three{grid-template-columns:repeat(3,1fr)}
 .pct{font-weight:800}
 #lookup .modal{text-align:center}#lookup h2{font-size:34px;margin:0}
+/* Ice: the Christmas world. Light blue and white behind the same dark cards, with a red accent. */
+body[data-theme=ice]{--bg:#d6ecf8;--yellow:#e5383b;background:linear-gradient(180deg,#f4fbff 0,#d6ecf8 45%,#bfe0f3 100%) fixed;background-color:#d6ecf8}
+body[data-theme=ice]::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.55;background-image:radial-gradient(#fff 1.6px,transparent 2px),radial-gradient(#fff 1.1px,transparent 1.6px);background-size:90px 90px,56px 56px;background-position:12px 20px,40px 64px}
+body[data-theme=ice] #app,body[data-theme=ice] main{position:relative;z-index:1}
+body[data-theme=ice] .world.w-christmas{border-color:#e5383b}
+.scorecard .meter{display:grid;gap:4px}.scorecard .pct{font-size:22px}

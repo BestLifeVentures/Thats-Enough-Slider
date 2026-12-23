@@ -10,7 +10,7 @@ export const SETTINGS={island:ISLAND,christmas:CHRISTMAS};
 export const outcomeOf=room=>settingOf(room).outcome??ISLAND.outcome;
 export const settingOf=room=>SETTINGS[room?.setting]??SETTINGS.island;
 // What a world is made of. A world that does not say otherwise uses the first world's shape, renamed by dress().
-export const contentOf=room=>{const s=settingOf(room),base=SETTINGS.island;return {routes:Array.isArray(s.routes)?s.routes:base.routes,npcs:Array.isArray(s.npcs)?s.npcs:base.npcs,alternatives:Array.isArray(s.alternatives)?s.alternatives:base.alternatives,conditions:Array.isArray(s.conditions)?s.conditions:base.conditions,visible:s.visible??base.visible,stockFloor:s.stockFloor??base.stockFloor,leads:s.leads??base.leads,passes:s.passes??base.passes,story:s.story??base.story}};
+export const contentOf=room=>{const s=settingOf(room),base=SETTINGS.island;return {routes:Array.isArray(s.routes)?s.routes:base.routes,npcs:Array.isArray(s.npcs)?s.npcs:base.npcs,alternatives:Array.isArray(s.alternatives)?s.alternatives:base.alternatives,conditions:Array.isArray(s.conditions)?s.conditions:base.conditions,visible:s.visible??base.visible,stockFloor:s.stockFloor??base.stockFloor,ways:s.ways,leads:s.leads??base.leads,passes:s.passes??base.passes,story:s.story??base.story}};
 const compiled=new Map();
 export function relex(text,setting){
  if(!setting?.words||typeof text!=='string'||!text)return text;

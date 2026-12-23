@@ -102,7 +102,7 @@ export function finishLives(room,vaults){
  if(room.vaultSettled||room.phase!=='finished')return;
  for(const p of room.players){const a=vaults[p.accountId];const v=a?.variations.find(x=>x.id===p.variationId);if(!v)continue;
    Object.assign(v,{character:structuredClone(p.character),level:p.level,xp:p.xp,wealth:p.wealth,reputation:publicReputation(p.reputation),activeRoom:null,games:(v.games??0)+1,escapes:(v.escapes??0)+(p.escaped?1:0)});p.record={games:v.games,escapes:v.escapes};
-   if((room.rules??1)>=3){bankOf(a);p.banked=p.escaped?Math.max(0,Math.round(p.coin??0)):0;a.bank+=p.banked;p.bank=a.bank}
+   if((room.rules??1)>=3){bankOf(a);p.banked=p.escaped?Math.max(0,Math.round((p.coin??0)*(room.score?.rate??1))):0;/* a world that scores the night pays on that score */a.bank+=p.banked;p.bank=a.bank}
    for(const other of room.players.filter(x=>x.id!==p.id)){
      const deals=room.proposals.filter(d=>d.status==='accepted'&&[d.from,d.to].includes(p.id)&&[d.from,d.to].includes(other.id));if(!deals.length)continue;
      const key=p.variationId+'|'+other.variationId;const h=a.history[key]||{experiences:0,fulfilled:0,broken:0};

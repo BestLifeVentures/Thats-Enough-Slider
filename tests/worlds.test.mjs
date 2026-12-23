@@ -12,7 +12,7 @@ test('every world has a name, a label, a one-line pitch and a price',()=>{
 test('a playable world brings its own places, people, passage, story and way of winning',()=>{
  for(const w of playable){const c=contentOf({setting:w.id}),ids=c.routes.map(r=>r.id),people=c.npcs.map(n=>n.id),at=w.id+': ';
   assert.ok(c.routes.length>=2,at+'things to get ready');
-  for(const r of c.routes){for(const k of ['id','name','description','npc'])assert.equal(typeof r[k],'string',at+r.id+' '+k);assert.ok(r.required>0,at+r.id);assert.ok(['equipment','supplies'].includes(r.assist),at+r.id+' assist');assert.ok(people.includes(r.npc),at+r.id+' is run by someone who exists');assert.ok(c.passes[r.id]?.name&&typeof c.passes[r.id].hand==='boolean',at+r.id+' passage');assert.ok(w.hints?.[r.id],at+r.id+' typed words')}
+  for(const r of c.routes){for(const k of ['id','name','description','npc'])assert.equal(typeof r[k],'string',at+r.id+' '+k);assert.ok(r.required>0,at+r.id);assert.ok(['equipment','supplies'].includes(r.assist),at+r.id+' assist');assert.ok(people.includes(r.npc),at+r.id+' is run by someone who exists');if(!w.noPassage)assert.ok(c.passes[r.id]?.name&&typeof c.passes[r.id].hand==='boolean',at+r.id+' passage');assert.ok(w.hints?.[r.id],at+r.id+' typed words')}
   for(const n of c.npcs)for(const k of ['id','role','interest'])assert.equal(typeof n[k],'string',at+n.id+' '+k);
   for(const v of c.visible)assert.ok(people.includes(v),at+'known at the start: '+v);
   for(const a of c.alternatives){assert.ok(ids.includes(a.source),at+a.id+' source');assert.ok(people.includes(a.npc),at+a.id+' npc');assert.ok(a.name&&a.description&&a.work>0,at+a.id)}

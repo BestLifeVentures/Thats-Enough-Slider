@@ -293,21 +293,22 @@ test('a long shot takes longer as well as failing more often',()=>{
  const r=game(3),p=r.players[0];p.knowledge=[];const fits=view(r,p).me.fits,best=fits.reduce((a,b)=>b.chance>a.chance?b:a),worst=fits.reduce((a,b)=>b.chance<a.chance?b:a);
  assert.ok(worst.chance<50&&best.chance>=60);assert.ok(worst.seconds>best.seconds*1.15,worst.seconds+' vs '+best.seconds);
 });
-test('the Christmas world tells its own story on the same rules, and the island is untouched',async()=>{
- const {SETTINGS,relex}=await import('../src/settings.mjs');
- assert.equal(game(3,{world:'christmas'}).setting,'island'); // not playable until it is finished
- SETTINGS.christmas.soon=false;const r=game(3,{world:'christmas'}),v=view(r,r.players[0]);SETTINGS.christmas.soon=true;
- assert.equal(r.setting,'christmas');assert.equal(v.setting.id,'christmas');assert.ok(v.setting.words.length>40);
- assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.id),['ferry','rescue','air','shelter']); // the rules keep their own ids
- assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.name),['Main sleigh','Relay depots','Cargo plane','Sled teams']);
- assert.equal(r.npcs.find(n=>n.id==='captain').role,'Sleigh chief');assert.match(r.story[0],/North Pole/);
- for(const c of r.world.candidates)assert.ok(SETTINGS.christmas.alternatives[c.id].name===c.name);
- for(const c of r.world.conditions)assert.doesNotMatch(c.text,/harbor|radio|refuge|vessel/i);
- assert.equal(localInterpret('I help fix the sleigh',r,r.players[0]).target,'ferry');assert.equal(localInterpret('work on the sled teams',r,r.players[0]).target,'shelter');
- const said=relex('Storm in 5:00. Pick a way out: 3 seats. Nobody is seated on the island. The storm is here.',SETTINGS.christmas);
- assert.equal(said,'Launch in 5:00. Pick a delivery run: 3 spots. Nobody is seated at the North Pole. Launch time is here.');
- assert.doesNotMatch(relex(JSON.stringify([v.story,v.routes.map(x=>[x.name,x.description]),v.me.knowledge.map(k=>k.text)]),SETTINGS.christmas),/island|storm|ferry|harbor/i);
- const i=game(3),iv=view(i,i.players[0]);assert.equal(iv.setting.id,'island');assert.equal(iv.setting.words,null);assert.equal(i.routes[0].name,'Harbor ferry');assert.equal(relex('the storm',SETTINGS.island),'the storm');
+test('the Christmas world is its own world: one delivery, four measures, no seats, paid on the score',async()=>{
+ const {SETTINGS,relex}=await import('../src/settings.mjs');const {finishLives,accountFor,attach,prepareLives,chooseVariation,bankOf}=await import('../src/vault.mjs');
+ const r=game(3,{world:'christmas'}),v=view(r,r.players[0]);
+ assert.equal(r.setting,'christmas');assert.equal(v.setting.noPassage,true);assert.equal(v.setting.theme,'ice');
+ assert.deepEqual(r.routes.map(x=>x.id),['letters','shop','bench','sleigh']);assert.ok(r.routes.every(x=>x.capacity===3&&x.stages.length>=5));
+ assert.equal(r.npcs.find(n=>n.id==='foreman').role,'Shop foreman');assert.match(r.story[0],/North Pole/);
+ assert.equal(localInterpret('I help at the toy shop',r,r.players[0]).target,'shop');assert.equal(localInterpret('get the reindeer ready',r,r.players[0]).target,'sleigh');assert.equal(localInterpret('talk to the foreman',r,r.players[0]).npc??'foreman','foreman');
+ assert.equal(v.score.rate,SETTINGS.christmas.scoreOf(r).rate);assert.ok(v.score.rate<.5);
+ const [letters,shop,bench,sleigh]=r.routes;shop.progress=shop.required;sleigh.progress=sleigh.required;letters.progress=letters.required;bench.progress=0;
+ let sc=SETTINGS.christmas.scoreOf(r);assert.equal(sc.delivered,1);assert.equal(sc.working,0);assert.ok(Math.abs(sc.rate-2/3)<1e-9);assert.equal(sc.won,true); // everything out, on time and correct, nothing tested
+ shop.progress=shop.required/2;sc=SETTINGS.christmas.scoreOf(r);assert.ok(Math.abs(sc.rate-1/3)<1e-9);assert.equal(sc.won,false); // half the toys never left
+ shop.progress=shop.required;bench.progress=bench.required/2;r.placesTaken=0;
+ for(let i=0;i<r.rounds;i++)tick(r,r.deadline+1,()=>99);tick(r,r.deadline+1,()=>99);
+ assert.equal(r.phase,'finished');assert.equal(r.placesTaken,0);assert.ok(r.players.every(p=>p.escaped));assert.ok(r.score.rate>.8&&r.score.rate<1); // no lock-in, no islanders buying seats
+ assert.doesNotMatch(relex(JSON.stringify([r.story,r.updates.map(u=>u.publicEvents)]),SETTINGS.christmas),/\b(island|storm|ferry|harbor|way out|seat)\b/i);
+ const i=game(3),iv=view(i,i.players[0]);assert.equal(iv.setting.id,'island');assert.equal(iv.setting.words,null);assert.equal(iv.score,undefined);assert.equal(i.routes[0].name,'Harbor ferry');
 });
 test('a deal can ask for goods, and Coin for work can wait until they have tried or until it works',()=>{
  const r=game(),[a,b]=r.players;b.inventory.supplies=2;const had=a.inventory.supplies??0,coin=a.coin;
