@@ -52,7 +52,7 @@ const TEN=[
   skill:{name:'Stay Focused',explain:'better odds on big jobs, and fewer jobs that come to nothing',bigJobs:8,steady:8},
   background:'Robot has kept the same schedule for eleven years: checks at seven, repairs by noon, log closed at five. Things Robot is responsible for work. Robot is on the island servicing the harbor pumps and has not yet missed a day.',
   development:'Trying an approach with no manual, and telling people what Robot needs from them.'},
- {id:'origin-octopus',name:'Octopus',art:null,c:[61,84,60,85,46,45],p:[92,76,46,59,57,65],m:[92,43,64,88,54,59],w:[44,76,91,60,59,44,61,85],coin:300,
+ {id:'origin-octopus',name:'Octopus',art:'Origins/octopus-evolved.webp',c:[61,84,60,85,46,45],p:[92,76,46,59,57,65],m:[92,43,64,88,54,59],w:[44,76,91,60,59,44,61,85],coin:300,
   skill:{name:'Adapt',explain:'bad conditions bite half as hard, and odd plans go better',weather:.5,odds:{improvise:8}},
   background:'Octopus has been a cook, a deckhand, a stage rigger and a courier, sometimes in the same year. When a plan stops fitting, Octopus is already rebuilding it from what is in reach. Octopus arrived on the island with one bag and no return ticket.',
   development:'Checking before trusting, and doing the same thing well twice.'},
