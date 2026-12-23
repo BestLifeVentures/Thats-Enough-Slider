@@ -122,12 +122,14 @@ function terms(room,p,input){
  const resource=['supplies','equipment'].includes(input.resource)?input.resource:'';
  const quantity=resource?Number(input.quantity??1):0;if(!finiteInt(quantity,0,20))fail('Invalid resource amount.');
  const undertaking=safeText(input.undertaking,40);
+ const seat=safeText(input.seat,40);if(seat&&!holdsSeat(room.routes.find(r=>r.id===seat),p))fail('You can only pass on a place that is yours by right.');
  if(effort&&!room.routes.some(r=>r.id===undertaking))fail('Effort must be associated with a safety route.');
+ if(seat&&kind!=='immediate')fail('A place changes hands at once, in a plain deal.');
  if(kind==='conditional'&&(!effort||!coin||requestCoin||quantity||information))fail('Prototype conditional deals support Coin paid on successful route effort only.');
  if(kind==='commitment'&&!effort)fail('A commitment must include effort.');
  if(kind==='immediate'&&effort)fail('Use a commitment or conditional agreement for effort.');
- if(!coin&&!requestCoin&&!information&&!quantity&&!effort)fail('The offer is empty.');
- return {from:p.id,to:to.id,kind,coin,requestCoin,information,resource,quantity,effort,undertaking,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
+ if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat)fail('The offer is empty.');
+ return {from:p.id,to:to.id,kind,coin,requestCoin,information,resource,quantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
 }
 export function propose(room,p,input){assertConnect(room);const t=terms(room,p,input);
  const previous=input.replace?room.proposals.find(x=>x.id===input.replace&&x.from===p.id&&x.status==='pending'):null;if(input.replace&&!previous)fail('Only a pending proposal can be edited.');
@@ -161,6 +163,8 @@ export function accept(room,p,dealId){
  if(from.coin-heldCoin(room,from.id)-reservedActionCoin(from)<a.coin||p.coin-heldCoin(room,p.id)-reservedActionCoin(p)<a.requestCoin)fail('Coin is already committed or unavailable.');
  if(a.quantity>Math.max(0,(from.inventory[a.resource]??0)-reservedResource(from,a.resource)))fail('Resource is already committed or unavailable.');
  if(a.information&&!from.knowledge.some(k=>k.id===a.information))fail('Information is no longer available.');
+ const seatRoute=a.seat?room.routes.find(r=>r.id===a.seat):null;if(a.seat&&!holdsSeat(seatRoute,from))fail('That place is no longer theirs to give.');
+ if(a.seat&&holdsSeat(seatRoute,p))fail('You already hold a place there.');
  const promised=room.proposals.filter(b=>b.status==='accepted'&&b.to===p.id&&b.round===room.round).reduce((s,b)=>s+b.effort,0);
  if(promised+a.effort>promisedLimit(room,p))fail('The recipient has already committed their available effort.');
  a.status='accepted';a.acceptedAt=Date.now();
@@ -169,6 +173,7 @@ export function accept(room,p,dealId){
  if(a.kind!=='conditional'){from.coin+=a.requestCoin-a.coin;p.coin+=a.coin-a.requestCoin;a.settled=true;if(a.publicReputation){notePayment(from,a.coin);notePayment(p,a.requestCoin)}}
  if(a.quantity){from.inventory[a.resource]-=a.quantity;p.inventory[a.resource]=(p.inventory[a.resource]??0)+a.quantity}
  if(a.information)transferInfo(room,from,p,a.information);
+ if(seatRoute){const held=seatRoute.reserved.find(x=>x.player===from.id);held.player=p.id;held.why='given';}
  for(const b of room.proposals)if(b.status==='pending'&&b.id!==a.id&&proposalsConflict(a,b))b.status='conflicted';
  room.ledger.push({type:'agreement',id:a.id,from:from.id,to:p.id,round:room.round,kind:a.kind});
  return a;
@@ -280,7 +285,7 @@ function resolveTrade(room,p,a,publicEvents,round){
  n.done=true;if(a.spend){p.coin-=a.spend;n.coin+=a.spend}if(a.resourceUse)p.inventory[a.resourceUse.resource]-=a.resourceUse.quantity;
  room.ledger.push({type:'trade',id:a.id,round,by:p.id,npc:n.id});
  if(g.kind==='work'){const gain=Math.min(g.amount,route.required-route.progress);route.progress+=gain;route.contributors[p.id]=(route.contributors[p.id]??0)+gain;record(p,{type:'contribution',round,target:route.id,gain});noteImpact(p,gain)}
- else if(g.kind==='place'){route.capacity++;route.contributors[p.id]=(route.contributors[p.id]??0)+1;record(p,{type:'contribution',round,target:route.id,gain:1});publicEvents.push('There is room for one more on the '+route.name+'.')}
+ else if(g.kind==='place'){route.capacity++;reserve(route,p,'arranged');route.contributors[p.id]=(route.contributors[p.id]??0)+1;record(p,{type:'contribution',round,target:route.id,gain:1});publicEvents.push('There is room for one more on the '+route.name+'.')}
  else if(g.kind!=='lead')p.inventory[g.kind]=(p.inventory[g.kind]??0)+g.amount;
  if(!p.contacts.includes(n.id))p.contacts.push(n.id);develop(p,'Communication',2);
  p.privateUpdates.push('The '+n.role.toLowerCase()+' kept the deal: '+givesText(room,n)+'.');return 'success';
@@ -351,6 +356,15 @@ function assess(room,p,a,roll){
 const OUTCOME={exceptional:'Better than you hoped',success:'It worked',partial:'It partly worked',failure:'It did not work',complication:'It went wrong',unavailable:'It came to nothing'};
 function successful(result){return ['success','exceptional'].includes(result)}
 function record(p,event){p.events.push(event)}
+// A seat that is someone's by right: a local who controls it made room for them, or a holder passed theirs on in an
+// accepted deal. Finding or opening a way out is not ownership of it, and neither is work put into it. Rights are honored first, in the order they were established. Only people with no right draw lots.
+function reserve(route,p,why){route.reserved??=[];if(route.reserved.some(x=>x.player===p.id))return;route.reserved.push({player:p.id,why});p.privateUpdates?.push('A place on the '+route.name+' is yours by right, if you choose it.')}
+const holdsSeat=(route,p)=>!!route?.reserved?.some(x=>x.player===p.id);
+export function seatOrder(room,route,roll){
+ const claim=room.players.filter(p=>p.plan===route.id),byRight=(route.reserved??[]).map(x=>claim.find(p=>p.id===x.player)).filter(Boolean),rest=claim.filter(p=>!byRight.includes(p));
+ for(let i=rest.length-1;i>0;i--){const j=Math.min(i,Math.floor(roll()/100*(i+1)));[rest[i],rest[j]]=[rest[j],rest[i]]}
+ return [...byRight,...rest];
+}
 const live=room=>(room?.rules??1)>=3;
 // Energy for work that could not be used: back next round, or straight away when there are no rounds.
 function giveBack(room,p,a){if(live(room))p.ap=Math.min(ENERGY,p.ap+a.ap);else p.refund=(p.refund??0)+a.ap}
@@ -475,8 +489,7 @@ function settleDeals(room,round){
 function finale(room,roll){
    const escaped=new Set();
    // Explicit chosen safety plans only; randomized fair lottery within an overbooked route.
-   for(const r of room.routes){if(r.progress<r.required)continue;let candidates=room.players.filter(p=>p.plan===r.id);for(let i=candidates.length-1;i>0;i--){const j=Math.min(i,Math.floor(roll()/100*(i+1)));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
-     candidates.slice(0,r.capacity).forEach(p=>escaped.add(p.id));}
+   for(const r of room.routes){if(r.progress<r.required)continue;seatOrder(room,r,roll).slice(0,r.capacity).forEach(p=>escaped.add(p.id));}
    room.players.forEach(p=>{p.escaped=escaped.has(p.id);updateObjectives(room,p,true)});
    const ratio=escaped.size/room.players.length;const teamMultiplier=ratio**2;
    room.results=room.players.map(p=>{
@@ -578,8 +591,8 @@ export function moves(room,p){
 }
 export const opportunities=(room,p)=>moves(room,p).map(m=>m.text);
 export function view(room,p=null){
- const base={code:room.code,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8),condition:u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,paused:room.paused?{left:room.paused.left,by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:room.story.at(-1),condition:worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
+ const base={code:room.code,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8),condition:u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,paused:room.paused?{left:room.paused.left,by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:room.story.at(-1),condition:worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
- return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
+ return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
 }
