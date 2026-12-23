@@ -10,7 +10,7 @@ import { cleanRuling,cleanIdea,openIdea,inventedCount,ideaLimit,addPerson,knowsP
 import { CAPABILITIES,PERSONALITY,MOTIVATIONS,availableProfiles,template,publicIdentity,summaryOf } from './characters.mjs';
 import { continuous,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS,DIFFICULTY,defaultRules,energetic,ENERGY,UNIT,COST,STYLES,STYLE_DOES,styleOf,styleRatings,styleBand,styleSummary,energyCost ,timeSaving} from './energy.mjs';
 export { STYLES };
-import { STAGES,withStages,stageOf,stagesView,goodsAt,GOODS_ODDS } from './stages.mjs';
+import { STAGES,ORDER,withStages,stageOf,stagesView,goodsAt,GOODS_ODDS } from './stages.mjs';
 import { stamp,refresh,usable,holds,informedCount,give,tellEveryone,makeClaim,CLAIMS_A_ROUND } from './information.mjs';
 export { CAPABILITIES,PERSONALITY,MOTIVATIONS };
 export const CATEGORIES=['Explore','Engage','Create','Acquire','Contribute','Protect','Learn','Practice','Reflect'];
@@ -44,11 +44,16 @@ const localAt=(room,a,route)=>room.npcs.find(n=>n.id===(a.npc??route?.npc))??nul
 const LOCAL_WORDS={captain:/\bcaptain\b/,radio:/\b(?:radio )?operator\b/,pilot:/\bpilot\b/,director:/\bdirector\b/,merchant:/\b(?:merchant|trader|shopkeeper)\b/,mechanic:/\bmechanic\b/};
 // A lead helps the one way out it is about. Older saved leads carry no route, so they are matched by whole word.
 const leadFor=(k,route)=>k.status==='superseded'?false:k.route!==undefined?k.route===route.id:new RegExp('\\b'+route.id.replace(/[^a-z0-9-]/gi,'')+'\\b').test(k.id+' '+String(k.text).toLowerCase());
+export const SHORT={10:3,15:2,20:1.5}; // minutes asked for : how much faster the 30-minute game runs
 export function createRoom({code,hostName,duration=45,balanced=true,christmas=false,fast=false,screen=false,rules=defaultRules(),difficulty='standard',now=Date.now()}){
- const minutes=[30,45,60].includes(Number(duration))?Number(duration):45;
+
+ // A short game is the 30-minute game played faster: the same work, the same odds, everything on a quicker clock.
+ // So nothing has to be rebalanced for it, and a ten-minute table plays the same game as a thirty-minute one.
+ const quick=rules===3&&!fast?SHORT[Number(duration)]:undefined;
+ const minutes=quick?30:[30,45,60].includes(Number(duration))?Number(duration):45;
  const host=makePlayer(hostName,'host');const rounds=rules===3?Math.round(minutes/4):minutes===30?4:minutes===60?8:6;
  // Started on a TV or computer: nobody is seated yet, the first phone to join leads, and the screen has its own key.
- return {code,rules:[1,2,3].includes(rules)?rules:2,difficulty:DIFFICULTY[difficulty]?difficulty:'standard',hostId:screen?null:host.id,screenToken:screen?id()+id():null,phase:'lobby',players:screen?[]:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,createdAt:now,deadline:0,roundMs:fast?(rules===3?Math.round(480000/rounds):120000):Math.floor((minutes*60000-180000)/rounds),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
+ return {code,rules:[1,2,3].includes(rules)?rules:2,difficulty:DIFFICULTY[difficulty]?difficulty:'standard',hostId:screen?null:host.id,screenToken:screen?id()+id():null,phase:'lobby',players:screen?[]:[host],duration:minutes,rounds,round:0,balanced:!!balanced,christmas:!!christmas,fast:!!fast,speed:quick??null,length:quick?Number(duration):null,createdAt:now,deadline:0,roundMs:fast?(rules===3?Math.round(480000/rounds):120000):Math.floor((minutes*60000-180000)/rounds/(quick??1)),routes:[],npcs:NPCS.map(n=>({...n,coinPreference:randomInt(0,3),coin:0,visible:['captain','director'].includes(n.id)})),proposals:[],ledger:[],story:['A storm broke the island. Another one is coming. Get off together before it hits.'],updates:[],aiCalls:0,results:null};
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
 export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);room.hostId??=p.id;return p}
@@ -95,7 +100,7 @@ export function startRoom(room,now=Date.now(),{opening=false}={}){
    p.reputation=publicReputation(p.reputation);p.npcReputation={};p.privateUpdates=['Your private lead is available. Share it only if you choose.'];
  });
  for(const p of room.players)p.began={level:p.level,wealth:p.wealth,workStyles:styleRatings(p.character),...Object.fromEntries(keys.map(k=>[k,{...p.character[k]}]))};
- room.round=1;stamp(room);room.phase='connect';room.deadline=now+room.roundMs+(room.fast?0:45000);
+ room.round=1;stamp(room);room.phase='connect';room.deadline=now+room.roundMs+(room.fast?0:45000/(room.speed??1));
  if(live(room)){room.routes.forEach(withStages);room.startedAt=now;room.now=now;room.clockAt=now;room.stormAt=room.deadline+(room.rounds-1)*room.roundMs;room.broadcasts=[];room.chapterEvents=[];room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));
   // The session's time starts when the host has finished the opening, not while it is being read out.
   if(opening)room.paused={at:now,by:null,opening:true}}/* time for the opening */room.story.push('The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet. '+(worldCondition(room)?.text??''));if(live(room))say(room,now,room.story.at(-1),1,'broadcast');
@@ -116,7 +121,8 @@ const conditionOn=(room,route)=>route?conditionDifficulty(room,route):0;
 // The price of one action for this character. Set once when the action is added, and never changed after.
 const priceOf=(room,p,intent,{scope=1,method=null,style=null,text='',route=null,units=null,forced=false}={})=>energyCost({intent,scope,units,style:forced?style:styleOf(intent,method,style,text),character:p.character,condition:conditionOn(room,route)});
 // How long an action keeps a character busy: the kind of work, its size, how well the work suits them, and conditions.
-const timeFor=(room,p,intent,scope,priced)=>Math.max(10,Math.round(secondsFor(intent,scope)*(1-timeSaving(p.character,priced?.style))*(priced?.world??1)));
+// Real seconds on the clock: a short game runs everything faster.
+const timeFor=(room,p,intent,scope,priced)=>Math.max(5,Math.round(secondsFor(intent,scope)*(1-timeSaving(p.character,priced?.style))*(priced?.world??1)/pace(room)));
 // A promise of work is counted in jobs. With energy, each job is one unit of work on a way out.
 const promisedLimit=(room,p)=>energetic(room)?Math.floor(ENERGY/UNIT):p.ap;
 const unitsOf=(room,e)=>energetic(room)?(e.units??1):e.ap;
@@ -322,9 +328,9 @@ function fitFor(p,a,room=null){
 }
 export function queueAction(room,p,text,interpretation){if(live(room)&&(interpretation?.intent==='ask'||isQuestion(text)))return previewAction(room,p,text,interpretation);assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
 // Continuous play: one action at a time. It is paid for and timed the moment it starts, and cannot be called off.
-const pace=room=>room.fast?4:1;
+const pace=room=>room.fast?4:room.speed??1;
 function idle(room,p){if(live(room)&&p.actions.length)fail((p.character?.name??'Your character')+' is busy until this is done. Talking and deals are still open.')}
-function begin(room,p,a){if(!live(room))return;const now=room.now??Date.now();a.paid=true;a.startedAt=now;a.endsAt=now+(a.seconds??secondsFor(a.intent,a.scope))*1000/pace(room);tell(p,'you',a.text);tell(p,'gm','Started. About '+clockWords(Math.round((a.endsAt-a.startedAt)/1000))+'.',{kind:'started'})}
+function begin(room,p,a){if(!live(room))return;const now=room.now??Date.now();a.paid=true;a.startedAt=now;a.endsAt=now+(a.seconds??secondsFor(a.intent,a.scope)/pace(room))*1000;tell(p,'you',a.text);tell(p,'gm','Started. About '+clockWords(Math.round((a.endsAt-a.startedAt)/1000))+'.',{kind:'started'})}
 const clockWords=s=>s>=90?Math.round(s/60)+' minutes':s+' seconds';
 // ---- Talking with the game master ----
 // Asking is free and never takes a turn: what do I know, could this work, what does she want. Only doing something costs.
@@ -409,7 +415,7 @@ export function readMove(room,p,a){
  if(a.intent==='develop'||a.intent==='trade')return {odds:'sure',uses:null,fit:null,...how};
  const c=chanceOf(room,p,a,false);let fit=fitFor(p,a,room);if(fit==='stretch'&&c>=64)fit='fine';/* never "good odds" beside "not your thing" */
  const by=[...attrsOf(a,room)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
- return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',chance:c===null?null:Math.round(c),seconds:live(room)?Math.round((a.seconds??secondsFor(a.intent,a.scope))/pace(room)):undefined,stageName:a.stage?STAGES[a.stage].name:undefined,leans:live(room)?by.slice(0,3):undefined,uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
+ return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',chance:c===null?null:Math.round(c),seconds:live(room)?Math.round(a.seconds??secondsFor(a.intent,a.scope)/pace(room)):undefined,stageName:a.stage?STAGES[a.stage].name:undefined,leans:live(room)?by.slice(0,3):undefined,uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
 }
 function assess(room,p,a,roll){
  if(a.intent==='develop'||a.intent==='trade')return {result:'success',amount:0};
@@ -758,6 +764,12 @@ function liveIdeas(room,p){
  const all=[...found,...jobs.slice(0,4),...goods,...meet,idea((CAPABILITIES.includes(weakest)?'Learn ':'Practice ')+weakest,'Get better at '+weakest)].filter(Boolean);
  return [...new Map(all.map(m=>[m.text,m])).values()];
 }
+// How this character does at each of the six kinds of work, on a way out that is still open: its chance and its time.
+// This is what the character card and the manual show, so a player sees how the numbers are applied to them.
+export function fitsOf(room,p){
+ const route=room.routes.find(r=>r.progress<r.required)??room.routes[0];if(!live(room)||!route||!p.character)return undefined;
+ return ORDER.map(k=>({key:k,name:STAGES[k].name,traits:STAGES[k].traits,style:STAGES[k].style,chance:Math.round(chanceOf(room,p,{intent:'advance',target:route.id,stage:k,scope:1,spend:0},false)),seconds:timeFor(room,p,'advance',1,{style:STAGES[k].style})}));
+}
 export function moves(room,p){
  if(!p.character||!room.routes.length)return [];
  if(live(room))return liveIdeas(room,p);
@@ -784,5 +796,5 @@ export function view(room,p=null){
  const base={code:room.code,island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{left:room.paused?Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at):undefined,now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).map(b=>({...b})):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8).map(e=>(room.rules??1)>=3?forNow(e):e),condition:(room.rules??1)>=3?forNow(u.condition??null):u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,opening:room.paused?.opening||undefined,paused:room.paused&&!room.paused.opening?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,stages:stagesView(r),stage:stageOf(r)?(({name,does,traits,key,done,need})=>({name,does,traits,key,done,need,goods:goodsAt(key)}))(stageOf(r)):undefined,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,locals:room.phase==='finished'?room.locals??undefined:undefined,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
- return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',summary:p.character?summaryOf(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,chat:live(room)?(p.chat??[]).slice(-40):undefined,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
+ return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',summary:p.character?summaryOf(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,fits:fitsOf(room,p),moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,chat:live(room)?(p.chat??[]).slice(-40):undefined,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};
 }

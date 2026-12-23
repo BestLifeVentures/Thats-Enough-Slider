@@ -171,3 +171,8 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .stage-now{display:grid;gap:2px;margin:8px 0;padding:8px 10px;border-left:3px solid var(--yellow,#f5c542);background:rgba(255,255,255,.05);border-radius:0 10px 10px 0}
 .pips{display:flex;gap:4px;margin:8px 0 2px}.pips i{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.18)}.pips i.done{background:#6fd08c}.pips i.now{background:var(--yellow,#f5c542)}
 .needs{display:block;color:var(--gold);font-weight:600;margin:2px 0}
+
+/* The manual and the "good at" table. */
+.manual .man{border-top:1px solid var(--border);padding:6px 0}.manual .man summary{min-height:40px;display:flex;align-items:center;cursor:pointer}.manual p{margin:0}.plain{margin:0;padding-left:18px;display:grid;gap:8px}
+.kind{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--border)}.kind small{color:var(--muted)}.kind b{color:var(--type)}
+.fits{display:grid;gap:8px;margin:6px 0}.fit{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 44px 44px;gap:8px;align-items:center}.fit strong{font-size:14px}.fit .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}.fit .bar i{display:block;height:100%;background:var(--gold)}.fit b{text-align:right}.fit small{text-align:right;color:var(--muted)}
