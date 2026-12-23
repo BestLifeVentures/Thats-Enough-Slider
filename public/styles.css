@@ -186,3 +186,14 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .ws-bar{display:flex}.ws-bar i.grown{background:#7fe08f!important;border-radius:0 99px 99px 0}
 .record{display:block;color:var(--gold)}
 .legend i.l-now{border-top:3px solid #fff}
+
+/* Island News: a button on the World tab, a timeline in a pop-up. */
+.news-open{display:grid;gap:4px;text-align:left;width:100%;color:var(--type);cursor:pointer;font:inherit}.news-open small{color:var(--soft);font-size:15px;line-height:1.4}.news-open span{color:var(--gold);font-size:13px;font-weight:700}
+button.newsline{display:block;width:100%;text-align:left;background:none;color:inherit;font:inherit;cursor:pointer;border-top:0;border-right:0;border-bottom:0}
+.timeline{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--border);display:grid;gap:18px}
+.timeline li{position:relative;display:grid;gap:3px}.timeline li::before{content:"";position:absolute;left:-25px;top:5px;width:12px;height:12px;border-radius:50%;background:#6d6880;border:2px solid var(--panel)}
+.timeline li.big::before{background:var(--gold)}.timeline li.round::before{background:var(--purple)}.timeline li.latest::before{box-shadow:0 0 0 4px rgba(255,196,107,.25)}
+.timeline small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.timeline strong{font-size:16px;line-height:1.35;font-weight:600}.timeline li.big strong{color:var(--gold)}.timeline p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+/* The Act tab: what a move can be. */
+.can{list-style:none;margin:0;padding:0;display:grid;gap:8px}.can li{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted)}.can li .ic{width:18px;height:18px;flex:none;margin-top:2px}.can strong{color:var(--type);display:block}
+.busy .doing{font-size:18px;font-weight:600;margin:0}

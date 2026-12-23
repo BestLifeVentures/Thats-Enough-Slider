@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { energetic,jobs,continuous,DIFFICULTY,REFERENCE_CHAPTERS,lengthFactor } from './energy.mjs';
+import { energetic,jobs,continuous,DIFFICULTY,REFERENCE_CHAPTERS,lengthFactor,LIVE_WORK } from './energy.mjs';
 
 // A finite, server-owned catalog of believable assets. These are mechanical test
 // opportunities, not character lore. Each session selects a subset; AI never mints
@@ -28,7 +28,7 @@ const CONDITIONS=[
 export const apFor=n=>n<=4?4:n<=8?3:2;
 export function requiredReadiness(room,capacity,base,discovered=false){
  // Continuous play: the table's difficulty sets the work, and the session's length moves it less than in proportion.
- const n=room.players.length,rounds=continuous(room)?REFERENCE_CHAPTERS:room.rounds,share=((n>=9?.5:n>=5?.45:.38)+(rounds-4)*.02)*(continuous(room)?(DIFFICULTY[room.difficulty]??1)*lengthFactor(room.duration):1);
+ const n=room.players.length,rounds=continuous(room)?REFERENCE_CHAPTERS:room.rounds,share=((n>=9?.5:n>=5?.45:.38)+(rounds-4)*.02)*(continuous(room)?(DIFFICULTY[room.difficulty]??1)*lengthFactor(room.duration)*LIVE_WORK:1);
  // With energy everyone gets about the same number of jobs a round, whatever the table size.
  return Math.max(base,Math.round(capacity*(energetic(room)?jobs():apFor(n))*rounds*share*(discovered?.85:1)));
 }

@@ -80,7 +80,11 @@ export function energyCost({intent,scope=1,style=null,character=null,condition=0
 export const REFILL_A_MINUTE=12;
 // How long each kind of action keeps a character busy, in seconds. A bigger job takes proportionally longer.
 // Long enough that the natural thing to do while a character works is talk to the table.
-export const SECONDS={advance:80,protect:80,discover:60,contact:70,passage:70,acquire:60,activate:90,develop:90,trade:45,invent:120,improvise:80};
+// Time is the one cost, so an action has to be worth choosing: about two minutes in a 30-minute game.
+export const SECONDS={advance:120,protect:120,discover:90,contact:105,passage:105,acquire:90,activate:135,develop:135,trade:70,invent:180,improvise:120};
+// A long shot is slower as well as less likely: fumbling through work that does not suit you takes longer.
+// At 60% or better nothing is added; a 30% job takes half as long again, and the worst nearly twice as long.
+export const slowFor=chance=>chance==null||chance>=60?1:1+(60-chance)/60;
 export const secondsFor=(intent,scope=1)=>(SECONDS[intent]??50)*(SCALES.includes(intent)?clamp(Math.round(scope)||1,1,3):1);
 // The protected time at the end to talk and choose a way out, once nothing more can be built.
 export const COMMIT_SECONDS=180;
@@ -102,3 +106,7 @@ export function timeSaving(character,style){
  const rating=style?clamp(Number(character?.workStyles?.[style])||50,0,100):50;
  return clamp(TIME_SWING*(rating-50)/50+clamp(1-(Number(character?.skill?.time)||1),-.2,.2),-TIME_CAP,TIME_CAP);
 }
+
+// Continuous play: actions are longer (time is the one cost), so a table gets fewer of them. The work a way out needs
+// is sized down to match. Measured at .68: silent tables rarely all get out in 30 minutes, tables that share the work usually do.
+export const LIVE_WORK=.68;

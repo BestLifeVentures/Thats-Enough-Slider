@@ -3,12 +3,12 @@
 // only kind that counts. Anyone may try any stage; how well it goes depends on who is doing it.
 // Stages are stretches of a way out's work, in order. They are read from its progress, so nothing else has to change.
 export const STAGES={
- size:  {name:'Investigate',        does:'find out what is wrong',          traits:['Discernment','Patience'],        style:'Analyzing',   verb:'sizes up'},
- win:   {name:'Persuade',     does:'get the people in charge to agree',    traits:['Communication','Confidence'],    style:'Promoting',   verb:'wins people over at'},
- gather:{name:'Gather', does:'find and bring the materials',        traits:['Resourcefulness','Assertiveness'],style:'Delivering', verb:'brings what is needed to'},
- design:{name:'Design',      does:'figure out how to fix it',       traits:['Creativity','Adaptability'],     style:'Altering',    verb:'works out how to fix'},
- build: {name:'Build',          does:'do the hands-on work',                         traits:['Execution','Composure'],         style:'Constructing',verb:'builds on'},
- board: {name:'Organize',does:'plan who leaves, when and how',        traits:['Reasoning','Trust'],             style:'Coordinating',verb:'organizes the leaving at'}
+ size:  {doing:'investigating',name:'Investigate',        does:'find out what is wrong',          traits:['Discernment','Patience'],        style:'Analyzing',   verb:'sizes up'},
+ win:   {doing:'talking round the people who run',name:'Persuade',     does:'get the people in charge to agree',    traits:['Communication','Confidence'],    style:'Promoting',   verb:'wins people over at'},
+ gather:{doing:'gathering materials for',name:'Gather', does:'find and bring the materials',        traits:['Resourcefulness','Assertiveness'],style:'Delivering', verb:'brings what is needed to'},
+ design:{doing:'working out a fix for',name:'Design',      does:'figure out how to fix it',       traits:['Creativity','Adaptability'],     style:'Altering',    verb:'works out how to fix'},
+ build: {doing:'building on',name:'Build',          does:'do the hands-on work',                         traits:['Execution','Composure'],         style:'Constructing',verb:'builds on'},
+ board: {doing:'organizing the leaving at',name:'Organize',does:'plan who leaves, when and how',        traits:['Reasoning','Trust'],             style:'Coordinating',verb:'organizes the leaving at'}
 };
 // What supplies and equipment can do depends on the kind of work, not on which way out it is.
 //   'work' : it does part of the job. If the job works, each unit takes it one step further.

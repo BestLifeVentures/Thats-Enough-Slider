@@ -154,7 +154,7 @@ test('the session clock starts when the host ends the opening, not while it is b
 test('Island News reports work as it lands and marks the big moments; what someone learns or practices stays theirs',()=>{
  const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
  const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
- const news=()=>view(r).broadcasts.slice(1);assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' sizes up the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
+ const news=()=>view(r).broadcasts.slice(1).filter(b=>b.level!=='broadcast'); /* what people did, not the regular round-up */assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' sizes up the Harbor ferry\\.'));assert.equal(news()[0].level,/That part is done/.test(news()[0].text)?'bulletin':'written');
  const look=say(r,b,'Search the island for supplies'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1); // what someone finds or practices is theirs to tell
  ferry.progress=ferry.required-1;a.ap=100;const last=say(r,a,'Help repair the Harbor ferry');tick(r,last.endsAt,works);
  assert.match(news().at(-1).text,/finishes the Harbor ferry\. It is ready, with room for/);assert.equal(news().at(-1).level,'bulletin');
@@ -265,11 +265,11 @@ test('a short game is the 30-minute game on a faster clock: same work, same odds
  const make=duration=>{const r=createRoom({code:'SHORT1',hostName:'Jo',duration,rules:3,now:T0});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,TEN[i],'Balanced'));startRoom(r,T0);r.world.conditions=[];return r};
  const full=make(30),job=r=>say(r,r.players[0],'Help with the Harbor ferry'),base=job(full);
  for(const [minutes,speed] of [[10,3],[15,2],[20,1.5]]){const r=make(minutes),a=job(r);
-  assert.ok(Math.abs((r.stormAt-T0)/60000-minutes)<2,minutes+' min');assert.equal(r.duration,30);assert.ok(r.routes.every(x=>[18,28].includes(x.required))); // sized as the 30-minute gameassert.ok(Math.abs(a.chance-base.chance)<=12); // the same game: only which way out starts ahead is drawn per table
-  assert.ok(Math.abs(a.seconds-base.seconds/speed)<=1);assert.equal(a.endsAt-a.startedAt,a.seconds*1000);assert.equal(view(r,r.players[0]).me.busy.endsAt,T0+a.seconds*1000)}
+  assert.ok(Math.abs((r.stormAt-T0)/60000-minutes)<2,minutes+' min');assert.equal(r.duration,30);const sizes=new Set([1,2,3,4,5,6].flatMap(()=>make(30).routes.map(x=>x.required)));assert.ok(r.routes.every(x=>sizes.has(x.required))); // sized as the 30-minute gameassert.ok(Math.abs(a.chance-base.chance)<=12); // the same game: only which way out starts ahead is drawn per table
+  assert.ok(Math.abs(a.seconds-base.seconds/speed)<=base.seconds/speed*.3,'about '+speed+' times quicker');assert.equal(a.endsAt-a.startedAt,a.seconds*1000);assert.equal(view(r,r.players[0]).me.busy.endsAt,T0+a.seconds*1000)}
 });
 test('the character card and the manual show how the numbers apply: this character at each kind of work',()=>{
- const r=game(3),p=r.players[0],fits=view(r,p).me.fits;assert.deepEqual(fits.map(f=>f.key),ORDER);
+ const r=game(3),p=r.players[0];p.knowledge=[];const fits=view(r,p).me.fits;assert.deepEqual(fits.map(f=>f.key),ORDER);
  for(const f of fits){p.actions=[];const route=r.routes[0];let n=0;for(const s of route.stages){if(s.key===f.key)break;n+=s.need}route.progress=n;p.knowledge=[];const a=say(r,p,'Help with the Harbor ferry');assert.equal(a.stage,f.key);assert.equal(a.seconds,f.seconds)}
  const page=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  for(const k of ORDER){const s=STAGES[k];assert.ok(page.includes("['"+s.name+"','"+s.does+"','"+s.traits[0]+"','"+s.traits[1]+"','"+s.style+"'"),'the manual is out of step for '+s.name);const g=goodsAt(k),row=page.slice(page.indexOf("['"+s.name+"','"));for(const kind of ['supplies','equipment'])if(g[kind])assert.match(row.slice(0,row.indexOf(']')),new RegExp(kind,'i'))}
@@ -281,4 +281,14 @@ test('the card can show how far a character has come: its level-1 sheet, and eac
  p.character.capabilities.Reasoning+=7;p.character.workStyles.Analyzing+=5;const now=view(r,p).me;
  assert.equal(now.character.capabilities.Reasoning-now.origin.capabilities.Reasoning,7);const a=now.workStyles.find(w=>w.style==='Analyzing');assert.equal(a.work,'Investigate');assert.equal(a.rating-a.from,5);
  assert.equal(view(r,r.players[1]).me.origin.capabilities.Reasoning,r.players[1].character.capabilities.Reasoning); // one character's growth is not another's baseline
+});
+
+test('the phone knows how many locals there are and how many this character has met, and says what a busy character is doing',()=>{
+ const r=game(3),p=r.players[0],v=view(r,p);assert.equal(v.met.total,r.npcs.length);assert.equal(v.met.known,v.npcs.length);assert.ok(v.met.known<v.met.total);
+ say(r,p,'Practice Patience');assert.equal(view(r,p).me.busy.doing,'practicing Patience');p.actions=[];
+ say(r,p,'Help with the Harbor ferry');assert.equal(view(r,p).me.busy.doing,'investigating the Harbor ferry');
+});
+test('a long shot takes longer as well as failing more often',()=>{
+ const r=game(3),p=r.players[0];p.knowledge=[];const fits=view(r,p).me.fits,best=fits.reduce((a,b)=>b.chance>a.chance?b:a),worst=fits.reduce((a,b)=>b.chance<a.chance?b:a);
+ assert.ok(worst.chance<50&&best.chance>=60);assert.ok(worst.seconds>best.seconds*1.15,worst.seconds+' vs '+best.seconds);
 });
