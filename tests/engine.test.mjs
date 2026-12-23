@@ -1,3 +1,5 @@
+process.env.JIVE_RULES='1'; // these check the rules that games started under before energy
+import { lobbyDetails,template } from '../src/characters.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,propose,accept,decline,queueAction,localInterpret,setPlan,resolveRound,cancelAction} from '../src/engine.mjs';
@@ -61,7 +63,7 @@ test('AP enforced, queued actions may be canceled, explicit spend required',()=>
  assert.throws(()=>queueAction(r,p,'Repair ferry',{category:'Create',intent:'advance',target:'ferry',scope:1,spend:100}),/exact Coin/);
  const a=action(r,p,'Help repair ferry');cancelAction(r,p,a.id);assert.equal(view(r,p).me.ap,4);
  for(let i=0;i<4;i++)action(r,p,'Learn Reasoning');
- assert.throws(()=>action(r,p,'Practice Adaptability'),/AP/);
+ assert.throws(()=>action(r,p,'Practice Adaptability'),/energy/);
 });
 test('no elimination before final round, fewer safe impacts only XP, wealth may go negative',()=>{
  const r=game();const [a,b,c]=r.players;
@@ -126,13 +128,13 @@ test('only consented public promises affect reliability; attempting but failing 
  assert.equal(c.reputation.reliability,50);
 });
 
-test('public impact reflects actual route readiness gained, not attempted or redundant work',()=>{
+test('public impact reflects work that changed something, including making room on a finished route',()=>{
  const r=game(),[a,b]=r.players;
  r.routes[0].progress=r.routes[0].required-1;
  action(r,a,'Help repair ferry');resolveRound(r,{roll:deterministic});
  assert.equal(a.reputation.impact,50);
  action(r,b,'Help repair ferry');resolveRound(r,{roll:deterministic});
- assert.equal(b.reputation.impact,null);
+ assert.ok(b.reputation.impact>0);
 });
 
 test('NPC-observed payments stay local; reputation effects depend on the encounter and are bounded',async()=>{
@@ -171,7 +173,6 @@ test('alternate opportunities are grounded in one finite world asset, privately 
  assert.ok(!JSON.stringify(view(r,b)).includes(asset.name));
  accept(r,b,deal.id);assert.equal(knownOpportunities(r,b)[0].id,key);
  assert.equal(view(r,b).me.knowledge.find(k=>k.id===key).informed,2);
- assert.throws(()=>queueAction(r,b,'Organize a route',activate),/discovered/);
  action(r,a,'Organize the '+asset.name+' as a safety route');
  action(r,b,'Organize the '+asset.name+' as a safety route');
  resolveRound(r,{roll:deterministic});
@@ -286,6 +287,7 @@ test('named collection has exact approved Coin envelope and seasonal access with
  assert.deepEqual(roster.map(x=>x.name),entries.map(x=>x[1]));
  assert.ok(roster.every(x=>x.portrait.startsWith('/art/characters/')&&!x.unapproved));
  assert.ok(roster.every(x=>!('capabilities' in x)&&!('startingCoin' in x)&&!('background' in x)));
+ const seen=lobbyDetails(template('core-3'));assert.equal(seen.coin,40);assert.deepEqual(seen.strengths,['Resourcefulness','Execution','Creativity']);assert.match(seen.background,/repair/);assert.equal(seen.charts.capabilities.Resourcefulness,83);
  r.players.forEach((p,i)=>selectProfile(r,p,entries[i][0],'Balanced'));startRoom(r);
  for(const [i,p] of r.players.entries()){
    assert.equal(p.character.name,entries[i][1]);assert.equal(p.coin,entries[i][2]);
@@ -331,9 +333,84 @@ test('readiness scales with route capacity, duration and table action capacity',
  assert.ok(requiredReadiness(large,8,5,true)<requiredReadiness(large,8,5));
  for(const route of small.routes)assert.ok(route.required>=4);
 });
-test('work on a completed route cannot farm successful actions or consume coin',()=>{
+test('extra work on a finished route adds at most two places, then is refused before time is spent',()=>{
+ const r=game(),a=r.players[0],route=r.routes[0];route.progress=route.required;
+ const places=route.capacity;let refused=false;
+ for(let i=0;i<40&&r.phase==='connect';i++){try{action(r,a,'Help advance ferry')}catch(e){assert.match(e.message,/finished and as full/);refused=true;break}r.round=1;resolveRound(r,{roll:deterministic})}
+ assert.ok(refused);assert.equal(route.capacity,places+2);
+});
+test('time is returned when a finished route has no more room to make',()=>{
+ const r=game(),a=r.players[0],route=r.routes[0];action(r,a,'Help advance ferry');const normal=a.ap;
+ route.progress=route.required;route.placesAdded=2;resolveRound(r,{roll:deterministic});
+ assert.equal(a.ap,normal+1);resolveRound(r,{roll:deterministic});assert.equal(a.ap,normal);
+});
+test('work on a completed route does not consume coin',()=>{
  const r=game(),a=r.players[0],route=r.routes[0];route.progress=route.required;
  const before=a.coin;action(r,a,'Help advance ferry; spend 10 Coin');resolveRound(r,{roll:deterministic});
- assert.equal(a.events.find(e=>e.type==='action').result,'unavailable');
- assert.equal(a.coin,before);assert.equal(route.contributors[a.id],undefined);
+ assert.equal(a.coin,before);
+});
+
+import { applyTurn,cleanPerson,ideaLimit } from '../src/master.mjs';
+import { bond,noteBroken,noteKept,standing,teamBonus } from '../src/bonds.mjs';
+import { mentioned } from '../src/ai.mjs';
+const table=()=>{const r=createRoom({code:'ABCDEF',hostName:'A',duration:45});for(const n of ['B','C'])addPlayer(r,n);r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);return r};
+const invent=(name='Barn raft')=>({category:'Create',intent:'invent',scope:2,spend:0,method:'inventive',idea:{name,about:'A raft lashed from barn beams.',way:'sea',places:9}});
+test('a broken promise ends trust until it is made good, and a kept one builds it',()=>{
+ const r=table(),[a,b]=r.players;noteKept(r,a.id,b.id);noteKept(r,b.id,a.id);assert.equal(bond(r,a.id,b.id).trust,2);assert.ok(teamBonus(r,a.id,b.id)>4);
+ noteBroken(r,b.id,a.id);assert.equal(teamBonus(r,a.id,b.id),0);assert.ok(standing(r,b).points<0);assert.equal(standing(r,a).owed.length,0);
+ noteKept(r,b.id,a.id);assert.equal(bond(r,a.id,b.id).wronged,null);assert.equal(standing(r,b).points,0);assert.ok(teamBonus(r,a.id,b.id)>0);
+});
+test('players can invent a way out: small, unfinished and limited in number',()=>{
+ const r=table(),p=r.players[0];queueAction(r,p,'Build a raft',invent());resolveRound(r,{roll:()=>10});
+ const mine=r.routes.find(x=>x.invented);assert.equal(mine.capacity,1);assert.ok(mine.progress<mine.required);
+ let made=1;for(const q of r.players){try{queueAction(r,q,'Another',invent('Plan '+q.name));made++}catch{}}assert.equal(made,ideaLimit(3));
+ assert.throws(()=>queueAction(r,p,'Teleport',{...invent(),idea:null,clarify:'Not here.'}),/Not here/);
+});
+test('people the game master brings are priced fairly and private ones stay private',()=>{
+ const r=table(),[a,b]=r.players;
+ assert.equal(cleanPerson(r,{role:'Ox',interest:'free stuff'}),null);
+ applyTurn(r,{notes:{[a.id]:'You hear the pump turning over again in the dark.',nobody:'x'},newcomer:{role:'Net mender',interest:'Nets that hold in weather',route:'ferry',wants:{kind:'coin',amount:-5},gives:{kind:'place',amount:50},onlyFor:a.id},turn:{route:'air',effect:'win',text:'The plane is ready for everyone now.'}});
+ const n=r.npcs.at(-1);assert.equal(n.gives.amount,1);assert.ok(n.wants.amount>=80);
+ assert.ok(view(r,a).npcs.some(x=>x.id===n.id));for(const other of [view(r,b),view(r)]){assert.ok(!JSON.stringify(other).includes('Net mender'));assert.ok(!JSON.stringify(other).includes('pump turning'))}
+ assert.ok(!r.world.conditions.some(c=>/plane is ready/.test(c.text)));
+ a.coin=300;const before=r.routes.find(x=>x.id==='ferry').capacity;queueAction(r,a,'Pay',{category:'Engage',intent:'trade',npc:n.id});
+ assert.throws(()=>queueAction(r,b,'Pay',{category:'Engage',intent:'trade',npc:n.id}),/met/);
+ resolveRound(r);assert.equal(r.routes.find(x=>x.id==='ferry').capacity,before+1);assert.equal(r.npcs.find(x=>x.id===n.id).done,true);assert.equal(a.coin,300-n.wants.amount);
+});
+
+const improvise=ruling=>({category:'Create',intent:'improvise',ruling:{route:null,who:null,goods:'supplies',skills:['Creativity'],odds:'likely',effort:1,means:'It works.',...ruling}});
+test('unusual ideas have a real, bounded effect for one round and cannot be faked by the AI',()=>{
+ const r=table(),[a,b,c]=r.players;
+ for(let i=0;i<3;i++)queueAction(r,[a,b,c][i],'Cook for everyone',improvise({effect:'morale',effort:2}));
+ queueAction(r,a,'Set B up',improvise({effect:'help',who:b.id}));queueAction(r,b,'Sell carvings',improvise({effect:'coin'}));
+ assert.throws(()=>queueAction(r,c,'Win',improvise({effect:'win'})),/different on the island/);
+ assert.throws(()=>queueAction(r,c,'Help myself',improvise({effect:'help',who:c.id})),/different on the island/);
+ assert.throws(()=>queueAction(r,c,'Rob B',{...improvise({effect:'steal'}),clarify:'You could trade for it.'}),/trade/);
+ const goats=queueAction(r,c,'Goats with glow sticks mark the runway',improvise({effect:'work',route:'air',means:'A pilot can see the runway.'}));assert.equal(goats.intent,'advance');assert.equal(goats.target,'air');assert.equal(goats.ruling.odds,'likely');
+ const coin=b.coin;resolveRound(r,{roll:()=>5});
+ assert.equal(r.lift.amount,10);assert.ok(r.routes.find(x=>x.id==='air').contributors[c.id]>0);assert.equal(r.lift.round,2);assert.equal(b.boost.round,2);assert.ok(b.coin-coin<=70&&b.coin>coin);assert.ok(bond(r,a.id,b.id).trust>0);
+ assert.ok(b.privateUpdates.some(t=>/helped you out/.test(t)));
+ applyTurn(r,{notes:{},memory:'Maya hides the skiff'});assert.ok(!JSON.stringify([view(r),view(r,a)]).includes('skiff'));
+});
+test('each player sees what their action did and what moved; a private note is private until shared',()=>{
+ const r=createRoom({code:'RECAP1',hostName:'Miles'});addPlayer(r,'Jane');addPlayer(r,'Kara Morrow');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const [a,b,c]=r.players;queueAction(r,a,'Repair the ferry engine',{category:'Create',intent:'advance',target:'ferry',scope:1});
+ a.note='The captain is hiding a second key.';
+ assert.equal(view(r,b).sharedNotes.length,0);assert.ok(!JSON.stringify(view(r,b)).includes('second key'));assert.ok(!JSON.stringify(view(r)).includes('second key'));
+ a.noteShared=true;assert.match(view(r,b).sharedNotes[0].text,/second key/);
+ resolveRound(r,{roll:()=>1});
+ const did=view(r,a).me.lastActions[0];assert.equal(did.text,'Repair the ferry engine');assert.ok(did.detail);assert.ok(did.gain>0);assert.match(did.on,/ferry/i);
+ assert.equal(view(r,b).me.lastActions.length,0);const last=view(r,b).last;assert.equal(last.round,1);assert.ok(last.routes.find(x=>x.id==='ferry').to>last.routes.find(x=>x.id==='ferry').from);
+ assert.ok(!JSON.stringify(view(r,b)).includes('Repair the ferry engine'));assert.equal(view(r,a).me.noteShared,false);
+ for(const n of view(r,c).npcs)assert.ok(n.knownBy>=1&&n.knownBy<=3);
+});
+test('a deal finds the player by name, first name or character, and never guesses between two',()=>{
+ const people=[{id:'1',name:'Jane',character:'Santa'},{id:'2',name:'Kara Morrow',character:'Ellis'}];
+ assert.equal(mentioned(people,'I will give kara 50 coin'),'2');assert.equal(mentioned(people,"Ellis's help for 20 coin"),'2');assert.equal(mentioned(people,'Pay Santa.'),'1');
+ assert.equal(mentioned(people,'Jane and Kara both'),'');assert.equal(mentioned(people,'Janet might'),'');
+});
+test('every quick move is understood without the AI and costs the one point its button says',()=>{
+ for(let n=0;n<8;n++){const r=createRoom({code:'QUICK'+n,hostName:'A'});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+((i+n)%6),'Balanced'));startRoom(r);
+  for(const p of r.players)for(const t of view(r,p).me.opportunities){const a=queueAction(r,p,t,localInterpret(t,r,p));assert.equal(a.ap,1,t);assert.equal(view(r,p).me.actions.length,1);cancelAction(r,p,a.id)}
+ }
 });

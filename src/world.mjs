@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { energetic,jobs,continuous,DIFFICULTY,REFERENCE_CHAPTERS,lengthFactor } from './energy.mjs';
 
 // A finite, server-owned catalog of believable assets. These are mechanical test
 // opportunities, not character lore. Each session selects a subset; AI never mints
@@ -26,8 +27,18 @@ const CONDITIONS=[
 // development rather than allowing one early work burst to trivialize safety.
 export const apFor=n=>n<=4?4:n<=8?3:2;
 export function requiredReadiness(room,capacity,base,discovered=false){
- const n=room.players.length,share=n>=9?.45:n>=5?.29:.25;
- return Math.max(base,Math.round(capacity*apFor(n)*room.rounds*share*(discovered?.85:1)));
+ // Continuous play: the table's difficulty sets the work, and the session's length moves it less than in proportion.
+ const n=room.players.length,rounds=continuous(room)?REFERENCE_CHAPTERS:room.rounds,share=((n>=9?.5:n>=5?.45:.38)+(rounds-4)*.02)*(continuous(room)?(DIFFICULTY[room.difficulty]??1)*lengthFactor(room.duration):1);
+ // With energy everyone gets about the same number of jobs a round, whatever the table size.
+ return Math.max(base,Math.round(capacity*(energetic(room)?jobs():apFor(n))*rounds*share*(discovered?.85:1)));
+}
+// A finished way out can still be stretched, slowly, to carry up to two more people.
+export const seatCost=route=>Math.max(3,Math.ceil(route.required/(route.baseCapacity??route.capacity)));
+export const canAddPlace=route=>(route.placesAdded??0)<2;
+export function addPlaceWork(route,amount){
+ route.baseCapacity??=route.capacity;route.placeWork=(route.placeWork??0)+amount;
+ if(route.placeWork<seatCost(route)||!canAddPlace(route))return 0;
+ route.placeWork-=seatCost(route);route.placesAdded=(route.placesAdded??0)+1;route.capacity++;return 1;
 }
 const copy=o=>structuredClone(o);
 function shuffled(items,rng){const a=[...items];for(let i=a.length-1;i>0;i--){const j=rng(0,i+1);[a[i],a[j]]=[a[j],a[i]];}return a}
@@ -42,6 +53,8 @@ export function initializeWorld(room,rng=randomInt){
  // Include finite public resources in each session even if some individual NPCs have none.
  stock.mechanic.equipment=Math.max(2,stock.mechanic.equipment);
  stock.director.supplies=Math.max(2,stock.director.supplies);
+ // What is lying about for anyone who goes looking. It is finite: once found, it is gone.
+ stock.island={supplies:Math.max(2,count),equipment:Math.max(2,Math.ceil(count/2)+1)};
  room.world={version:1,candidates,conditions,stock};
  for(const route of room.routes)route.resourceAssist=['ferry','rescue'].includes(route.id)?'equipment':'supplies';
  return room.world;
@@ -56,17 +69,20 @@ export function adaptNextCondition(room,completedRound){
  // Prefer the actual coordination pressure created by players' choices. Only
  // a single local modifier is active; existing progress, capacity and deadlines
  // never change. Otherwise use the original seeded forecast for the round.
+ // A turn the game master announced for this round is kept: it was promised to the table.
+ if(room.world.conditions[completedRound]?.fromMaster)return;
  const busy=ongoing.filter(r=>planned(r)>r.capacity).sort((a,b)=>(planned(b)-b.capacity)-(planned(a)-a.capacity)||a.id.localeCompare(b.id))[0];
  if(busy){
-   room.world.conditions[completedRound]={routeId:busy.id,source:busy.source??busy.id,delta:5,text:busy.name+' has more planned passengers than places. Coordination is more difficult this round.'};
+   room.world.conditions[completedRound]={routeId:busy.id,source:busy.source??busy.id,delta:5,text:'More people plan on the '+busy.name+' than it can hold, and the arguing makes work there harder this round.'};
    return;
  }
  const improved=ongoing.filter(r=>gain(r)>=2).sort((a,b)=>gain(b)-gain(a)||a.id.localeCompare(b.id))[0];
- if(improved)room.world.conditions[completedRound]={routeId:improved.id,source:improved.source??improved.id,delta:-4,text:'Verified progress at '+improved.name+' has simplified the remaining preparations this round.'};
+ if(improved)room.world.conditions[completedRound]={routeId:improved.id,source:improved.source??improved.id,delta:-4,text:'The good work on the '+improved.name+' makes the next jobs there easier this round.'};
 }
 const knowledgeId=a=>'opportunity-'+a.id;
 export function knownOpportunities(room,p){
- return (room.world?.candidates??[]).filter(a=>!a.opened&&p.knowledge.some(k=>k.id===knowledgeId(a))).map(a=>({id:knowledgeId(a),name:a.name,description:a.description,capacity:a.capacity,required:a.required,resource:a.resource,source:a.source,npc:a.npc}));
+ // Yours, or told to the whole table: either way you may act on it.
+ return (room.world?.candidates??[]).filter(a=>!a.opened&&(p.knowledge.some(k=>k.id===knowledgeId(a))||room.public?.some(k=>k.id===knowledgeId(a)))).map(a=>({id:knowledgeId(a),name:a.name,description:a.description,capacity:a.capacity,required:a.required,resource:a.resource,source:a.source,npc:a.npc}));
 }
 export function findKnownOpportunity(room,p,target){return knownOpportunities(room,p).find(a=>a.id===target)}
 export function discoverOpportunity(room,p,route){
@@ -74,7 +90,7 @@ export function discoverOpportunity(room,p,route){
  // transfers access to the same record, not an independent copy of the asset.
  const a=(room.world?.candidates??[]).find(a=>!a.opened&&a.source===(route.source??route.id)&&!p.knowledge.some(k=>k.id===knowledgeId(a)));
  if(!a)return null;
- const entry={id:knowledgeId(a),title:a.name+' opportunity',text:a.description+' Potential places: '+a.capacity+'. Preparation needed: '+a.required+' readiness. '+a.resource+' can assist. You can attempt to organize the '+a.name+' into a new safety option.',source:'Verified local lead'};
+ const entry={id:knowledgeId(a),title:a.name+' opportunity',text:a.description+' Potential places: '+a.capacity+'. Preparation needed: '+a.required+' readiness. '+a.resource+' can assist. You can attempt to organize the '+a.name+' into a new safety option.',source:'Verified local lead',route:a.id};
  p.knowledge.push(entry);return entry;
 }
 export function openOpportunity(room,p,target,eventId){

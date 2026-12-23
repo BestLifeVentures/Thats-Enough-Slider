@@ -1,9 +1,15 @@
-import { randomBytes,createHash,timingSafeEqual } from 'node:crypto';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view } from './engine.mjs';
-import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall } from './ai.mjs';
+import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
+import { availableProfiles,lobbyDetails } from './characters.mjs';
+import { identity,readId } from './identity.mjs';
+import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
+import { applyTurn } from './master.mjs';
+import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
+const live=r=>(r?.rules??1)>=3;
+import { cleanVoice,voiceView,introView,voiceEnabled,voiceJob,voiceKeys,storyDone,storyChanging,record,wholeSound } from './voice.mjs';
 import { imageEnabled } from './image.mjs';
-import { reserveScene,sameScene,renderScene,sceneChunks,decodePng,keysFor,sceneView } from './scene.mjs';
+import { reserveScene,sameScene,renderScene,sceneChunks,decodeImage,keysFor,sceneView } from './scene.mjs';
 
 const DAY=86_400_000, INDEX='room-index';
 const roomKey=code=>'room:'+code, vaultKey=id=>'vault:'+id, tokenKey=t=>'token:'+t;
@@ -14,7 +20,7 @@ const reject=(status,message)=>{throw new HttpError(status,message)};
 const requiredCode=env=>typeof env.PLAYTEST_ACCESS_CODE==='string'&&env.PLAYTEST_ACCESS_CODE.length>=8;
 const digest=text=>createHash('sha256').update(text).digest();
 function gate(env,value){
- if(!requiredCode(env))reject(503,'Private playtest is not configured.');
+ if(!requiredCode(env))reject(503,'Hosting is not switched on.');
  if(typeof value!=='string'||value.length>500||!timingSafeEqual(digest(value),digest(env.PLAYTEST_ACCESS_CODE)))reject(403,'The host access code is incorrect.');
 }
 function auth(req,r){
@@ -22,8 +28,10 @@ function auth(req,r){
  const p=header.startsWith('Bearer ')?r.players.find(x=>x.token===header.slice(7)):null;
  if(!p)reject(401,'Your player session is invalid.');return p;
 }
+// Set by the outer Worker from the BLV record, never by a phone.
+const ownGames=req=>{try{return JSON.parse(req.headers.get('x-own-games')||'[]')}catch{return []}};
 function host(r,p){if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
-function roundCheck(r,b){if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
+function roundCheck(r,b){if(live(r))return; /* no rounds to fall out of step with */if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
 function description(b){if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)reject(400,'Describe your intent in 1–1000 characters.');return b.text}
 async function readBody(req){
  const reader=req.body?.getReader();if(!reader)return {};
@@ -38,7 +46,7 @@ function publicView(r){return {...view(r),sceneImage:sceneView(r)}}
 // serializes room, vault and settlement writes, including cross-room life ownership.
 // No provider network call is permitted to hold the lock.
 export class GameCoordinator{
- constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map()}
+ constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map();this.born=Date.now()}
  locked(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result}
  limit(req,bucket,max){
    const now=Date.now(),minute=Math.floor(now/60000),ip=req.headers.get('cf-connecting-ip')||'local';
@@ -66,19 +74,21 @@ export class GameCoordinator{
  }
  async persist(r,vaults={}){
    const index=await this.index();
-   const prior=index[r.code];index[r.code]={phase:r.phase,deadline:r.deadline,expiresAt:r.phase==='connect'?null:prior?.phase===r.phase?prior.expiresAt:Date.now()+DAY};
+   const prior=index[r.code];index[r.code]={phase:r.phase,paused:!!r.paused,deadline:r.deadline,expiresAt:r.phase==='connect'?null:prior?.phase===r.phase?prior.expiresAt:Date.now()+DAY};
    const writes={[INDEX]:index,[roomKey(r.code)]:r};
    for(const a of Object.values(vaults)){writes[vaultKey(a.id)]=a;writes[tokenKey(a.token)]=a.id}
    // Multi-key put is atomic in Durable Object storage; room and life settlement
    // cannot persist separately. Alarm scheduling is also backed by request-time expiry.
    await this.storage.put(writes);await this.nextAlarm(index);
  }
+ async dropRooms(index,codes){for(const c of codes)delete index[c];await this.storage.transaction(async txn=>{for(const c of codes){await txn.delete([roomKey(c),...voiceKeys(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
  async cleanup(){
    const index=await this.index(),now=Date.now(),expired=Object.entries(index).filter(([,x])=>x.phase!=='connect'&&x.expiresAt<=now).map(([code])=>code);
-   if(expired.length){for(const c of expired)delete index[c];await this.storage.transaction(async txn=>{for(const c of expired){await txn.delete([roomKey(c),...keysFor(c,12)])}await txn.put(INDEX,index)})}
+   if(expired.length)await this.dropRooms(index,expired);
    await this.nextAlarm(index);return index;
  }
- privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
+ boardView(r){return {...publicView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
+ privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
@@ -107,23 +117,63 @@ export class GameCoordinator{
    if(info?.status!=='ready'||String(info.round)!==round)reject(404,'Scene illustration unavailable.');
    const keys=keysFor(r.code,r.sceneImage.chunks),rows=await this.storage.get(keys);
    const values=keys.map(k=>rows.get(k));if(!keys.length||values.some(x=>typeof x!=='string'))reject(404,'Scene illustration unavailable.');
-   return new Response(decodePng(values.join('')),{headers:{'content-type':'image/png','cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
+   const {bytes,type}=decodeImage(values.join(''));return new Response(bytes,{headers:{'content-type':type,'cache-control':'private, max-age=3600','x-content-type-options':'nosniff'}});
  }
  async resolved(r,vaults){
-   resolveRound(r);finishLives(r,vaults);
-   const snapshot=this.reserve(r);await this.sceneFor(r,vaults);
+   seatBots(r);resolveRound(r);finishLives(r,vaults);playBots(r);
+   return this.tell(r,vaults);
+ }
+ // The story is written in the background and never holds up the round; the plain story shows until it lands.
+ async tell(r,vaults){
+   // Two calls: the game master answers each player and may move the island, then the narrator tells it.
+   const masterView=r.phase==='connect'?this.reserve(r):null,snapshot=this.reserve(r);if(snapshot)storyChanging(r);else storyDone(r);await this.sceneFor(r,vaults);if(!snapshot)this.warm(r);
    if(snapshot){
      const marker=snapshot.story.length;
-     const task=narrate(snapshot,this.env).then(story=>this.locked(async()=>{
-       let current;try{current=await this.loadRoom(snapshot.code)}catch{return}
-       if(current.story.length!==marker||current.phase!==snapshot.phase||current.round!==snapshot.round)return;
-       current.story[marker-1]=story;await this.persist(current);
-     })).catch(e=>console.warn('Hosted narration fallback:',e.message));
+     const current=async()=>{let c;try{c=await this.loadRoom(snapshot.code)}catch{return null}return c.story.length===marker&&c.phase===snapshot.phase&&c.round===snapshot.round?c:null};
+     const turn=masterView?direct(masterView,this.env).then(raw=>this.locked(async()=>{
+       const c=await current();if(!c||!raw)return null;applyTurn(c,raw);await this.persist(c);return structuredClone(c);
+     })).catch(e=>{console.warn('Game master skipped:',e.message);return null}):Promise.resolve(null);
+     const task=turn.then(seen=>narrate(seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
+       const c=await current();if(!c)return;
+       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;storyDone(c);await this.persist(c);this.warm(c);
+     })).catch(e=>{console.warn('Hosted narration fallback:',e.message);return this.locked(async()=>{const c=await current();if(c){storyDone(c);await this.persist(c);this.warm(c)}}).catch(()=>{})});
      this.ctx.waitUntil?.(task);
    }
    return r;
  }
+ // Recording begins as soon as the words are final, so most screens find it finished.
+ warm(r,id=r.voiceId){const n=voiceEnabled(this.env)?voiceJob(r,id)?.lines.length??0:0;for(let i=0;i<n;i++)this.ctx.waitUntil?.(this.voice(r.code,id,i).then(v=>v.going).catch(()=>{}))}
+ voice(code,id,part){return this.locked(async()=>{
+   const r=await this.loadRoom(code),job=voiceEnabled(this.env)?voiceJob(r,id):null,text=job?.lines[part];if(!text)reject(404,'No narration yet.');
+   const key=job.key+part,saved=await this.storage.get(key);if(saved?.id===id)return {bytes:saved.bytes};
+   const name=id+':'+part,going=(this.voicing??=new Map()).get(name);if(going)return {going};
+   if((r[job.tries]??0)>=job.cap)reject(404,'No narration.');
+   r[job.tries]=(r[job.tries]??0)+1;await this.storage.put(roomKey(code),r); // counted before it is paid for, so failures are bounded too
+   const rec=record(text,r.voice,this.env);this.voicing.set(name,rec);
+   const kept=rec.then(bytes=>this.locked(async()=>{
+     const c=await this.loadRoom(code).catch(()=>null);if(c&&voiceJob(c,id))await this.storage.put(key,{id,bytes});
+   })).catch(e=>console.warn('Voice failed:',e.message)).finally(()=>this.voicing.delete(name));
+   this.ctx.waitUntil?.(kept);return {going:rec};
+ })}
+ async voiceResponse(code,id,part,range){
+   const v=await this.voice(code,id,part);if(v.bytes)return wholeSound(v.bytes,range);
+   let bytes;try{bytes=await v.going}catch{reject(502,'The voice is unavailable.')}
+   return wholeSound(bytes,range);
+ }
+ // Ends a game early: nothing is scored and nobody's character changes.
+ async ended(r,vaults){r.phase='ended';r.paused=null;r.deadline=0;releaseLives(r,vaults);await this.persist(r,vaults)}
  async expire(r,vaults){
+   // A continuous game moves by the clock. It is saved whenever the clock actually changed something, so an outcome
+   // that was shown is never rolled again; the story is told once a chapter, never per action.
+   if(live(r)){
+     if(r.paused){if(Date.now()-r.paused.at>=7*DAY)await this.ended(r,vaults);return r}
+     if(!['connect','commit'].includes(r.phase))return r;
+     const rev=r.rev??0,round=r.round,was=r.phase,busy=r.players.filter(p=>p.bot&&p.actions.length).length;tick(r);playBotsLive(r);
+     if(r.phase==='finished'&&was!=='finished')finishLives(r,vaults);
+     if(r.round!==round||r.phase!==was)await this.tell(r,vaults);else if((r.rev??0)!==rev||r.players.filter(p=>p.bot&&p.actions.length).length!==busy)await this.persist(r,vaults);
+     return r
+   }
+   if(r.paused){if(Date.now()>=r.deadline)await this.ended(r,vaults);return r}
    if(r.phase==='connect'&&Date.now()>=r.deadline)await this.resolved(r,vaults);
    return r
  }
@@ -138,21 +188,47 @@ export class GameCoordinator{
      await this.nextAlarm(await this.index())
    });
  }
+ // Phones check in every second or so, which can keep this object on the previous version long after a deploy. When a newer
+ // front asks and no game is being played, it lets itself be restarted. Rooms are in storage, so nothing is lost.
+ async refresh(req){
+   const want=req.headers.get('x-game-version'),mine=this.env.VERSION?.id;
+   if(!want||!mine||want===mine||Date.now()-this.born<60000||!this.ctx.abort)return;
+   if(Object.values(await this.index()).some(x=>x.phase==='connect'&&!x.paused))return;
+   this.born=Date.now();this.locked(async()=>this.ctx.abort('new version'));
+ }
  async request(req){
    const url=new URL(req.url),path=url.pathname;
    if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),mode:'hosted-playtest'});
-   if(!requiredCode(this.env))reject(503,'Private playtest is not configured.');
+   if(!requiredCode(this.env))reject(503,'Hosting is not switched on.');
    if(req.method==='POST'&&path==='/api/rooms'){
      this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
      return this.locked(async()=>{
        const index=await this.cleanup();
        const max=Math.min(50,Math.max(1,Number(this.env.MAX_PLAYTEST_ROOMS)||20));
-       if(Object.keys(index).length>=max)reject(503,'The private playtest room limit has been reached.');
+       // Finished games do not use a spot. When it is full, the oldest lobby nobody started within an hour gives up its own.
+       const open=()=>Object.values(index).filter(x=>!['finished','ended'].includes(x.phase)).length;
+       if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
+       if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
-       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast});
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true,difficulty:b.difficulty});
+       r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
+     })
+   }
+   // Your characters: the ones on this phone, or, signed in, the ones on your BLV ID.
+   if(req.method==='POST'&&path==='/api/my-characters'){
+     this.limit(req,'characters',60);const b=await readBody(req),who=readId(req.headers.get('x-blv-id'),this.env);
+     return this.locked(async()=>{
+       const seen={},load=async id=>id?seen[id]??=await this.storage.get(vaultKey(id)):null;
+       const t=b.vaultToken,saved=typeof t==='string'&&t.length>20&&t.length<=100?await load(await this.storage.get(tokenKey(t))):null,local=saved?.token===t?saved:null;
+       if(!who)return json(200,{linked:false,characters:local&&!local.owner?cards(local):[]});
+       // Games already on this person's record point to the characters they played, on whichever phone that was.
+       const found=[local];for(const g of ownGames(req)){const room=await this.storage.get(roomKey(g.room_code)),hits=(room?.results||[]).filter(x=>x.profile===g.character_name&&Math.abs(x.score-g.score)<.01&&x.xp===g.xp);if(hits.length===1)found.push(await load(room.players.find(x=>x.id===hits[0].playerId)?.accountId))}
+       const link='blv-vault:'+who.p;let a=await load(await this.storage.get(link));for(const l of found)a=vaultForPerson(seen,who.p,a??null,l??null);
+       const writes={[link]:a.id};for(const x of [a,...found])if(x){writes[vaultKey(x.id)]=x;writes[tokenKey(x.token)]=x.id}
+       await this.storage.put(writes);return json(200,{linked:true,vaultToken:a.token,characters:cards(a)})
      })
    }
    const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
@@ -160,6 +236,7 @@ export class GameCoordinator{
    const code=match[1].toUpperCase(),op=match[2]||'state';
    if(req.method==='GET'&&op==='board')this.limit(req,'board',240);
    if(req.method==='GET'&&op==='scene')this.limit(req,'scene',240);
+   if(req.method==='GET'&&op==='voice'){this.limit(req,'voice',150);return this.voiceResponse(code,url.searchParams.get('id'),Number(url.searchParams.get('part')??0),req.headers.get('range'))}
    if(req.method==='POST'&&op==='join')this.limit(req,'join',40);
    const b=req.method==='POST'?await readBody(req):{};
    // Provider interpretation is performed against a snapshot outside the mutation lock.
@@ -168,18 +245,22 @@ export class GameCoordinator{
      const prep=await this.locked(async()=>{
        const r=await this.loadRoom(code),p=auth(req,r),vaults=await this.loadVaults(r);
        await this.expire(r,vaults);roundCheck(r,b);
-       if(r.phase!=='connect')reject(409,'The action window is not open.');
+       if(r.phase!=='connect')reject(409,'The action window is not open.');if(r.paused)reject(409,'The game is paused.');
        const reserved=this.reserve(r);if(reserved)await this.persist(r);
        return {snapshot:reserved??structuredClone(r),useProvider:!!reserved,round:r.round,pid:p.id}
      });
-     const p=prep.snapshot.players.find(x=>x.id===prep.pid);
+     const p=prep.snapshot.players.find(x=>x.id===prep.pid),before=prep.snapshot.aiCalls;
      const aiEnv=prep.useProvider?this.env:{...this.env,AI_MAX_CALLS:'0'};
-     const result=op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
+     // A quick move or a listed trade is already understood: no AI call, no waiting, and it costs what the button says.
+     const known=op!=='act'?null:b.npc?{category:'Engage',intent:'trade',npc:String(b.npc)}:b.quick===true&&opportunities(prep.snapshot,p).includes(text)?localInterpret(text,prep.snapshot,p):null;
+     const result=known?known:op==='act'?await interpret(prep.snapshot,p,text,aiEnv):await interpretDeal(prep.snapshot,p,text,aiEnv);
      return this.locked(async()=>{
        const r=await this.loadRoom(code),current=auth(req,r),vaults=await this.loadVaults(r);await this.expire(r,vaults);
-       if(r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,'The round has closed; submit again for the new round.');
+       const extra=prep.useProvider?prep.snapshot.aiCalls-before-1:0;if(extra>0){r.aiCalls+=extra;await this.persist(r)} // a ruling is a second call
+       if(r.paused)reject(409,'The game is paused.');
+       if(live(r)?r.phase!=='connect':r.round!==prep.round||r.phase!=='connect'||Date.now()>=r.deadline)reject(409,live(r)?'The storm is here. Nothing more can be started.':'The round has closed; submit again for the new round.');
        if(op==='draft')return json(200,{draft:result});
-       queueAction(r,current,text,result);await this.persist(r);
+       if(b.preview===true)previewAction(r,current,text,result);else queueAction(r,current,text,result);await this.persist(r);
        return json(200,this.privateView(r,current,vaults))
      })
    }
@@ -188,40 +269,68 @@ export class GameCoordinator{
      if(req.method==='GET'&&op==='scene')return this.sceneResponse(r,url.searchParams.get('round'));
      if(req.method==='GET'&&op==='board'){
        if(r.phase==='connect'&&Date.now()>=r.deadline)await this.expire(r,await this.loadVaults(r));
-       return json(200,{...publicView(r),ai:aiEnabled(this.env)})
+       return json(200,this.boardView(r))
      }
      if(req.method==='POST'&&op==='join'){
-       if(r.phase!=='lobby')reject(409,'Room is closed.');
+       if(r.phase!=='lobby')reject(409,'This game has already started.');
        const vaults=await this.loadVaults(r),p=addPlayer(r,b.name),a=await this.getAccount(vaults,b.vaultToken);
-       attach(p,a);await this.persist(r,vaults);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
+       attach(p,a);await this.persist(r,vaults);if(r.players.length===3)this.warm(r,r.introId);return json(201,{code,token:p.token,vaultToken:a.token,state:this.privateView(r,p,vaults)})
      }
-     const p=auth(req,r),vaults=await this.loadVaults(r);
+     // The screen that started the game may run it (start, add, remove, end a round). It only ever gets the shared view.
+     const screen=!!r.screenToken&&req.headers.get('authorization')==='Bearer '+r.screenToken;
+     if(screen&&!['start','christmas','remove','bot','resolve','pause','resume','end'].includes(op))reject(403,'Do that on a phone.');
+     const p=screen?{id:r.hostId}:auth(req,r),vaults=await this.loadVaults(r);
+     const shown=()=>json(200,screen?this.boardView(r):this.privateView(r,p,vaults));
      await this.expire(r,vaults);
      if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
      if(req.method!=='POST')reject(404,'Not found.');
      roundCheck(r,b);
+     if(r.paused&&!['pause','resume','end','leave'].includes(op))reject(409,'The game is paused.');
      switch(op){
+       // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
+       case 'pause':if(live(r)){pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
+       case 'resume':if(live(r)){resumeRoom(r);break}if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
+       case 'end':host(r,p);if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
+       case 'leave':{if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
-       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);await this.sceneFor(r,vaults);return json(200,this.privateView(r,p,vaults));
-       case 'propose':propose(r,p,b);break;
+       case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
+       case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
+       case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
+       case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
+       case 'propose':{const d=propose(r,p,b);if(live(r))answerBotLive(r,d);else answerBot(r,d);break}
        case 'accept':accept(r,p,b.id);break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
+       case 'share':shareInfo(r,p,b);break;
+       case 'disclose':discloseInfo(r,p,b.id);break;
+       case 'claim':claimInfo(r,p,b);break;
+       case 'commit':commitAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
-       case 'ready':if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;break;
-       case 'resolve':host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return json(200,this.privateView(r,p,vaults));
+       case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
+       case 'commitplan':commitPlan(r,p,b.route);tick(r);if(r.phase==='finished'){finishLives(r,vaults);await this.tell(r,vaults);return shown()}break;
+       case 'ready':if(live(r))reject(409,'There are no rounds in this game.');if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;
+       case 'resolve':if(live(r))reject(409,'There are no rounds in this game.');host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();
        default:reject(404,'Not found.')
      }
-     await this.persist(r);return json(200,this.privateView(r,p,vaults))
+     await this.persist(r);return shown()
    })
  }
- async fetch(req){try{return await this.request(req)}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
+ async fetch(req){try{const res=await this.request(req);await this.refresh(req);return res}catch(e){if(e instanceof HttpError)return json(e.status,{error:e.message});return json(400,{error:e.message||'Request failed.'})}}
 }
 export default {
  async fetch(req,env){
    const path=new URL(req.url).pathname;
    if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
-   const id=env.GAME.idFromName('private-playtest-v1');
-   return env.GAME.get(id).fetch(req)
+   // Answered here, not by the coordinator: a busy coordinator can keep running the previous version after a deploy.
+   if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries(availableProfiles(true).map(c=>[c.id,lobbyDetails(c)])));
+   const room=()=>env.GAME.get(env.GAME.idFromName('private-playtest-v1'));
+   try{
+     const known=await identity(req,env,path,code=>room().fetch(new Request(new URL('/api/rooms/'+code+'/state',req.url),{headers:{authorization:req.headers.get('authorization')||''}})));
+     if(known)return json(known.status,known.data);
+   }catch(e){console.warn('BLV ID:',e.message);return json(502,{error:'BLV ID is unavailable. Try again.'})}
+   const fresh=new Request(req);fresh.headers.delete('x-own-games');
+   if(path==='/api/my-characters'&&readId(req.headers.get('x-blv-id'),env))try{const g=await identity(new Request(new URL('/api/my-games',req.url),{headers:{'x-blv-id':req.headers.get('x-blv-id')}}),env,'/api/my-games');if(g?.status===200)fresh.headers.set('x-own-games',JSON.stringify((g.data.games||[]).map(({room_code,character_name,score,xp})=>({room_code,character_name,score:Number(score),xp:Number(xp)}))))}catch(e){console.warn('BLV ID games:',e.message)}
+if(env.VERSION?.id)fresh.headers.set('x-game-version',env.VERSION.id);
+   return room().fetch(fresh)
  }
 };

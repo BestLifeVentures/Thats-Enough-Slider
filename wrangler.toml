@@ -5,11 +5,29 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 # Preserve provider settings configured by the owner in the dashboard.
 keep_vars = true
+# One address only: no workers.dev or preview copies of a page that can spend AI money.
+workers_dev = false
+preview_urls = false
+# The second line is needed: BLV's router answers *.bestlifeventures.com/*, and only a more specific route beats it.
+routes = [
+ { pattern = "jivelife.bestlifeventures.com", custom_domain = true },
+ { pattern = "jivelife.bestlifeventures.com/*", zone_name = "bestlifeventures.com" }
+]
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
+
+# The narrator's voice (Deepgram Aura 2 on Workers AI): no key, billed by Cloudflare, about 6 cents a game.
+[ai]
+binding = "AI"
+
+[version_metadata]
+binding = "VERSION"
+
+[limits]
+cpu_ms = 30000
 
 [[durable_objects.bindings]]
 name = "GAME"
@@ -21,8 +39,20 @@ new_sqlite_classes = ["GameCoordinator"]
 
 [vars]
 MAX_PLAYTEST_ROOMS = "20"
-AI_MAX_CALLS = "160"
-# PLAYTEST_ACCESS_CODE and optional AI_API_KEY must be added as Worker secrets.
-# AI_PROVIDER=anthropic and AI_MODEL can be set in the dashboard.
-# OPENAI_API_KEY (secret), IMAGE_ENABLED=1, AI_IMAGE_MODEL, IMAGE_QUALITY=low enable world art.
-# IMAGE_MAX_CALLS is optional (default 6, hard maximum 8 per game).
+AI_MAX_CALLS = "360"
+# AI runs through BLV's Supabase function `jive-ai`, which holds the real Claude and GPT keys, fixes the models and sizes,
+# logs the spend and tells the owner at every $5 a month (a notice, never a stop). No provider key ever lives here.
+AI_PROVIDER = "anthropic"
+AI_MODEL = "claude-haiku-5-5"
+AI_NARRATOR_MODEL = "claude-opus-5-6"
+AI_BASE_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-ai"
+# Sign-in and game records (function `jive-id`, same token as jive-ai).
+BLV_ID_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-id"
+IMAGE_ENABLED = "1"
+AI_IMAGE_MODEL = "gpt-image-2"
+AI_IMAGE_BASE_URL = "https://kbbxywhzfejvmsngaivy.supabase.co/functions/v1/jive-ai"
+IMAGE_QUALITY = "low"
+IMAGE_MAX_CALLS = "8"
+# Worker secrets (never in this file): PLAYTEST_ACCESS_CODE = the host code; AI_API_KEY and OPENAI_API_KEY = the SAME random
+# jive-ai token (not provider keys). Only someone with the host code can open a room, so only they can cause AI spend.
+# To change the model, size or quality, change the jive-ai function in the BLV repo; it ignores what is asked for here.

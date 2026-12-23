@@ -3,10 +3,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkS
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,cancelAction,setPlan,resolveRound,view,fail } from './engine.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled } from './ai.mjs';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
+import { applyTurn } from './master.mjs';
+import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
-import { reserveScene,sameScene,renderScene,decodePng,sceneView } from './scene.mjs';
+import { reserveScene,sameScene,renderScene,decodeImage,sceneView } from './scene.mjs';
 import { accountFor,attach,owned,chooseVariation,prepareLives,hydrateHistories,finishLives } from './vault.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const stateFile=process.env.STATE_FILE||resolve(root,'data/rooms.json');
@@ -23,7 +25,7 @@ function startScene(room){
  // Never wait for media; discard stale responses after round/phase changes.
  void renderScene(job).then(b64=>{
    if(!sameScene(room,job))return;
-   const file=sceneFile(room.code);mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',decodePng(b64));renameSync(file+'.tmp',file);
+   const file=sceneFile(room.code);mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',decodeImage(b64).bytes);renameSync(file+'.tmp',file);
    room.sceneImage.status='ready';save();
  }).catch(e=>{console.warn('Scene illustration fallback:',e.message);if(sameScene(room,job)){room.sceneImage.status='unavailable';save()}})
 }
@@ -34,17 +36,25 @@ async function body(req){let str='';for await(const chunk of req){str+=chunk.toS
 async function advance(room){
  if(resolving.has(room.code)||room.phase!=='connect')return;
  resolving.add(room.code);
- try{resolveRound(room);finishLives(room,vaults);startScene(room);
-   // Optional enhancement, not required to advance game. Never overwrite a newer round.
-   const marker=room.story.length;try{const story=await narrate(room);if(room.story.length===marker){room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
+ try{seatBots(room);resolveRound(room);finishLives(room,vaults);playBots(room);startScene(room);
+   await tell(room);
  }finally{resolving.delete(room.code)}
 }
-function expire(room){if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
+// Optional enhancement, not required to advance game. Never overwrite a newer round.
+async function tell(room){
+   const marker=room.story.length,round=room.round;
+   try{const raw=await direct(room);if(raw&&room.round===round&&room.story.length===marker){applyTurn(room,raw);save()}}catch(e){console.warn('Game master skipped:',e.message)}
+   try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
+}
+// Continuous games move by the clock: nothing to close by hand. Practice players start something whenever they are free.
+function expire(room){
+ if((room.rules??1)>=3){const was=room.phase,rev=room.rev??0;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished')finishLives(room,vaults);if((room.rev??0)!==rev)save();return}
+ if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
   if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),images:imageEnabled(),mode:'prototype'});
-  if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
+  if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code,rules:undefined});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
   if(match){const room=getRoom(match[1]);const op=match[2]||'state';expire(room);
     if(req.method==='GET'&&op==='board')return respond(res,200,{...view(room),sceneImage:sceneView(room),ai:aiEnabled()});
@@ -57,13 +67,21 @@ const server=createServer(async(req,res)=>{
     if(b.expectedRound!==undefined&&b.expectedRound!==room.round)return respond(res,409,{error:'The round has changed. Review the new scene and try again.'});
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
-      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);startScene(room);break;
+      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);playBots(room);startScene(room);void tell(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
-      case 'propose':propose(room,p,b);break;
+      case 'bot':host(room,p);if(room.phase!=='lobby')fail('The game has started.');attach(addBot(room),accountFor(vaults,null));break;
+      case 'propose':answerBot(room,propose(room,p,b));break;
       case 'accept':accept(room,p,b.id);break;
       case 'decline':decline(room,p,b.id);break;
-      case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');queueAction(room,p,b.text,raw);break}
+      case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
+      case 'commit':commitAction(room,p,b.id);break;
+      case 'commitplan':commitPlan(room,p,b.route);break;
+      case 'pause':pauseRoom(room,Date.now(),p.name);break;
+      case 'resume':resumeRoom(room);break;
       case 'cancel':cancelAction(room,p,b.id);break;
+      case 'share':shareInfo(room,p,b);break;
+      case 'disclose':discloseInfo(room,p,b.id);break;
+      case 'claim':claimInfo(room,p,b);break;
       case 'plan':setPlan(room,p,b.route);break;
       case 'ready':if(room.phase!=='connect')fail('The round is not open.');p.ready=!!b.ready;break;
       case 'resolve':host(room,p);if(!room.fast&&!room.players.every(x=>x.ready)&&Date.now()<room.deadline)fail('Wait until everyone is ready or time expires.');await advance(room);break;
@@ -73,7 +91,7 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method!=='GET')return respond(res,404,{error:'Not found.'});
   const files={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
-  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:null);if(!file){res.writeHead(404);return res.end('Not found')}
+  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:{'/art/logo.webp':['art/logo.webp','image/webp'],'/art/scribble.jpg':['art/scribble.jpg','image/jpeg'],'/art/icon-512.png':['art/icon-512.png','image/png'],'/fonts/Fredoka-500-latin.woff2':['fonts/Fredoka-500-latin.woff2','font/woff2']}[path]);if(!file){res.writeHead(404);return res.end('Not found')}
   res.writeHead(200,{'Content-Type':file[1]+(file[1].startsWith('image/')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
  }catch(e){respond(res,400,{error:e.message||'Request failed.'})}
 });

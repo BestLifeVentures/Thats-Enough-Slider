@@ -110,3 +110,32 @@ Round image optional; generate asynchronously from resolved public world state/p
 - Prototype fun first: social conversation share, comprehension, replay desire, distinct character paths, causality.
 - Test high-concurrency proposal and AP races on actual cloud DB, engine exploits, fairness at mixed levels, NPC behavior, context cost, round pacing and accessibility for younger/older family members.
 - Actual real-time subscription, user account authorization, external provider adapters, secure server-side secrets, moderation for mixed ages, production deployment (not built/configured).
+
+## Changes 2026-12-21 (Miles: "way too easy", "improve the design to match the logo")
+
+- **Harder.** Each way out needs more work (`requiredReadiness` in `world.mjs`): 38% / 45% / 50% of the seat-adjusted time for 3-4 / 5-8 / 9-12 players, plus 4% per extra two rounds. Simulated with 250 games per table: a table that pulls together still gets everyone out; one where half only work on themselves saves about half; all-selfish saves nobody. This replaces the 25% / 29% / 45% figures above.
+- **No wasted turns.** Work on a finished way out makes room for more people (at most two extra places). After that the game refuses the action before any time is spent; time lost to others finishing first comes back next round. This replaces "no further readiness work on completed routes". Coin is never taken there.
+- **Selfish vs. helpful is unchanged, on purpose.** In the same simulations, players who mostly help and also look after themselves score best; pure takers score lowest; a table of takers fails.
+- **Narrator** gets character names, who helped, places, and its last two passages. Never raw player text, deals or secrets. `AI_NARRATOR_MODEL` picks its model; sorting actions stays on `AI_MODEL`.
+- **Look:** white scribbles, glossy black shapes, one crescent of color each (`public/styles.css`).
+- **Still not possible:** a player cannot invent a brand-new way out. Four are fixed, three of six hidden ones can be discovered.
+
+## Changes 2026-12-21, second pass (Miles: Tit for Tat, a game master, NPCs, own ideas, less white)
+
+- **Trust (`src/bonds.mjs`).** Start friendly, answer a broken promise, forgive once it is made good, be easy to read: what won Axelrod's tournaments. Keeping a promise or working side by side builds trust, which raises the odds beside that person (+4 to +13). Breaking one drops it to zero until the breaker makes good. An honest attempt that fails is not a broken promise. End score: +3 per trusted partner (at most 3), -4 per person still let down.
+- **Game master (`direct` in `src/ai.mjs`, `src/master.mjs`).** One call before the narrator each round. It answers every player privately, may bring a new islander with wants and something to give, and may make one way out easier or harder. The engine checks and prices all of it; the AI can never hand out a win.
+- **Own ideas.** `invent`: a player's own way out, small (at most a third of the table), 2 AP, must be worked for. Limit 2 + players/4 a game. Impossible ones get a question back.
+- **Trades.** `trade`: give an islander what they want, get what they offer. One deal each. People found by one player stay private to that player.
+- **Fit.** A submitted action says "Suits you" or "A stretch for you". Never the odds.
+- **Narrator.** 35 to 50 words, plain and direct.
+- **Look.** Dark cards, white text, darker gray scribbles. This replaces the white look.
+- **Simulated (200 games each, 6 players):** no mistakes 96% of tables get everyone out; 15% mistakes 38%; 30% mistakes 11%. A lone cheat beats people who always forgive (56 to 51) but not people who answer it (55 to 55); in a mixed table the cheat gets 41 and a pure taker 9 against about 53.
+
+## Changes 2026-12-21, third pass (Miles: "the game master needs to be very intelligent ... allow for creativity", "I want to test the game")
+
+- **Unusual ideas get a ruling (`RULING` in `src/ai.mjs`, `cleanRuling` in `src/master.mjs`).** The quick model sorts everyday jobs. Anything it cannot place goes to the game master, which looks for a way to say yes and picks one checked effect: move a way out closer, find a lead, a little equipment or supplies, a little Coin, lift the whole table next round, or set one player up for next round. The engine caps every effect (`improvise` in `src/engine.mjs`): the table lift is at most 10 and lasts one round. Harming another player is refused with a kinder alternative. The player sees "If it works: ..." before the round closes and may cancel.
+- **The game master remembers.** It keeps a private notebook between rounds (`memory`, never sent to any screen), sees each player's open goals and who trusts them, and eases or tightens the island as time runs out.
+- **Practice players (`src/bots.mjs`).** The host can add them in the lobby, so one person can play. Plain rules, no AI cost. They take fair deals; every third one looks out for itself and may break a promise.
+- **Narrator's voice (`src/voice.mjs`).** Deepgram Aura 2 on Cloudflare Workers AI through the `AI` binding, no key. Recorded once per story, played while it records, only the latest kept, deleted with the room. The host picks one of five voices. The shared screen reads each new story by itself after one tap. The device voice is the fallback.
+- Private results are plain sentences ("It worked: ...").
+- **Joining.** The lobby and the shared screen show a QR code for `/?join=CODE`; the link asks only for a name. A phone that closed the page gets "Continue as ..." instead of joining twice (`world-last` in local storage). "Show on this TV or laptop" opens the shared screen from the typed code.

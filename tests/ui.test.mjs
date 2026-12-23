@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check screens of a game on rounds; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -38,10 +39,10 @@ test('round illustration appears on public world only when current image is read
  const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
  r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
  const {update}=harness(),state={...view(r,r.players[0]),vault:[]};
- assert.doesNotMatch(update({...state,sceneImage:{status:'pending',round:1}}),/class="round-scene"/);
+ assert.match(update({...state,sceneImage:{status:'pending',round:1}}),/round-scene drawing"><img src="\/art\/island/);assert.doesNotMatch(update({...state,sceneImage:null}),/round-scene/);
  const current={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
- assert.match(update({...state,sceneImage:current}),/class="round-scene"/);
- assert.doesNotMatch(update({...state,sceneImage:current},'character'),/class="round-scene"/);
+ assert.match(update({...state,sceneImage:current}),/class="round-scene/);
+ assert.doesNotMatch(update({...state,sceneImage:current},'character'),/class="round-scene/);
 });
 
 test('players can plan directly from the World board while shared screens remain read-only',()=>{
@@ -49,9 +50,9 @@ test('players can plan directly from the World board while shared screens remain
  r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
  const {update}=harness();
  const html=update(view(r,r.players[0]));
- assert.match(html,/data-act="plan" data-id=ferry/);
+ assert.match(html,/data-act="plan" data-id="?ferry/);
  assert.match(html,/Choose this route/);
- r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/Your plan ✓/);
+ r.players[0].plan='ferry';assert.match(update(view(r,r.players[0])),/>Your plan</);
  assert.doesNotMatch(harness('?board=ABCDEF').update(view(r)),/data-act="plan"/);
 });
 test('incoming state received during editing appears once focus leaves even without further changes',async()=>{
@@ -69,4 +70,31 @@ test('incoming state received during editing appears once focus leaves even with
  await vm.runInContext('lastPoll=0;poll()',ctx);
  assert.match(ctx.document.querySelector('#app').innerHTML,/An updated scene arrives/);
  assert.equal(vm.runInContext('needsRender',ctx),false);
+});
+
+test('a join link shows only the join form, and the lobby carries the QR space',()=>{
+ const {ctx}=harness('?join=a1b2c3');const page=ctx.document.querySelector('#app').innerHTML;
+ assert.match(page,/Join game A1B2C3/);assert.match(page,/name="code" value="A1B2C3"/);assert.doesNotMatch(page,/Host code/);
+ const bad=harness('?join=%22%3E%3Cscript%3E').ctx.document.querySelector('#app').innerHTML;assert.match(bad,/Host code/);assert.doesNotMatch(bad,/<script/);
+});
+
+test('the microphone turns off when they finish, when the round ends and when the game ends, and keeps the words',()=>{
+ const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const {ctx,update}=harness(),box={value:''},made=[];
+ const layer={dataset:{},innerHTML:'',addEventListener(){}},find=ctx.document.querySelector;
+ ctx.document.querySelector=q=>q==='#action-text'?box:q==='#mic'?layer:find(q);
+ ctx.navigator={userAgent:'iPhone'};ctx.clearTimeout=()=>{};
+ ctx.Fake=class{constructor(){this.on=false;made.push(this)}start(){this.on=true}abort(){this.on=false}};
+ const state=view(r,r.players[0]);update(state,'actions');
+ // Listener is chosen when the page loads, so build a second page with the browser feature present.
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace('const Listener=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;','const Listener=Fake;');
+ const c2=vm.createContext({...ctx,localStorage:{getItem(){return null},setItem(){},removeItem(){}}});vm.runInContext(src,c2);c2.nextState=state;vm.runInContext("state=nextState;tab='actions';render()",c2);
+ vm.runInContext("speech('#action-text')",c2);assert.equal(made.length,0);assert.match(layer.innerHTML,/never the sound/); // asks first
+ const say=t=>made.at(-1).onresult({results:[[{transcript:t}]]});
+ vm.runInContext("startMic('#action-text')",c2);assert.equal(made[0].on,true);say('Fix the ferry');vm.runInContext('endMic()',c2);
+ assert.equal(made[0].on,false);assert.equal(box.value,'Fix the ferry');assert.equal(layer.innerHTML,'');
+ vm.runInContext("startMic('#action-text')",c2);assert.equal(made[1].on,true);
+ c2.nextState={...state,phase:'finished',results:r.players.map(p=>({playerId:p.id,name:p.name,profile:'x',score:0,xp:0,teamMultiplier:0,impact:1}))};
+ vm.runInContext('state=nextState;render()',c2);assert.equal(made[1].on,false);assert.equal(layer.innerHTML,'');
 });

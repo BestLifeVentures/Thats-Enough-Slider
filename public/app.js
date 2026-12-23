@@ -1,8 +1,15 @@
 const el=document.querySelector('#app');
 const toast=document.querySelector('#toast');
 let session=JSON.parse(sessionStorage.getItem('world-session')||'null');let vaultToken=localStorage.getItem('world-vault')||'';
-const boardCode=new URLSearchParams(location.search).get('board');
-let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,dealForm=null,selectedPublic=null,lastPoll=0,speaking=false,needsRender=false;
+const room=k=>{const c=(new URLSearchParams(location.search).get(k)||'').toUpperCase();return /^[A-F0-9]{6}$/.test(c)?c:null};
+let boardCode=room('board')||new URLSearchParams(location.search).get('board');
+let joinCode=room('join');
+// A phone that closed the page can come back as the same player instead of joining twice.
+let last=null;try{last=JSON.parse(localStorage.getItem('world-last')||'null')}catch{}
+if(joinCode&&session&&session.code!==joinCode)session=null;
+let actionDraft='',state=null,tab='board',chart='capabilities',busy=false,askProblem='',mic=null,dealForm=null,selectedPublic=null,preview=null,details={},lastPoll=0,needsRender=false,autoVoice=true,heard=null,asking=false;
+const sound=typeof Audio==='function'?new Audio():{paused:true,ended:true,pause(){},play:async()=>{}};
+let deviceVoice=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n??0).toLocaleString(undefined,{maximumFractionDigits:2});
 const me=()=>state?.me;
@@ -15,143 +22,650 @@ const label=(text,field)=>'<label>'+text+field+'</label>';
 const pill=(text,cls='')=>'<span class="pill '+cls+'">'+text+'</span>';
 const portrait=(path,name,cls='avatar')=>/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.test(path||'')?'<img class="'+cls+'" src="'+esc(path)+'" alt="'+esc(name)+'" decoding="async">':'<span class="'+cls+' portrait-placeholder" aria-hidden="true">'+esc((name||'?').charAt(0))+'</span>';
 
+// Drawn for this game: one line weight, soft fill, takes the color of the text around it.
+const ICON={
+ ferry:'<path class="f" d="M2.5 13.5h19l-3 6h-13z"/><path d="M6 13.5V9h9.5l3 4.5M9 9V4.5h3.5V9"/>',
+ rescue:'<rect class="f" x="3" y="9" width="18" height="11.5" rx="2.5"/><circle cx="8.3" cy="14.8" r="2.6"/><path d="M14 13h4M14 16.5h4M7 9l10-5.5"/>',
+ air:'<path class="f" d="M12 2.5c1.2 0 1.8 1.4 1.8 2.8v3.9l7.2 4.6v2l-7.2-2.3v4l2.3 1.8v1.8L12 20l-4.1 1.1v-1.8l2.3-1.8v-4L3 15.8v-2l7.2-4.6V5.3c0-1.4.6-2.8 1.8-2.8z"/>',
+ shelter:'<path class="f" d="M2 20 9 6.5l4 7 2.5-3.5L22 20z"/><path d="m6.7 11 2.3 1.6 2-1.7"/>',
+ ring:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.8"/><path d="m5.7 5.7 3.6 3.6M18.3 5.7l-3.6 3.6M5.7 18.3l3.6-3.6M18.3 18.3l-3.6-3.6"/>',
+ bulb:'<path class="f" d="M12 3a6.5 6.5 0 0 0-4 11.6c.8.7 1 1.4 1 2.4h6c0-1 .2-1.7 1-2.4A6.5 6.5 0 0 0 12 3z"/><path d="M10 20.5h4"/>',
+ hammer:'<path class="f" d="m10 7.5 4.5-4.5 6.5 6.5-2.8 2.8-2-1-1.7 1.7z"/><path d="m12 9.8-8 8a1.9 1.9 0 0 0 2.7 2.7l8-8"/>',
+ search:'<circle class="f" cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+ talk:'<path class="f" d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4.5V16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 8.5h8M8 12h5"/>',
+ box:'<path class="f" d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+ shield:'<path class="f" d="m12 3 8 3v5.5c0 4.8-3.4 8-8 9.5-4.6-1.5-8-4.7-8-9.5V6z"/>',
+ ticket:'<path class="f" d="M3 7h18v3.2a1.9 1.9 0 0 0 0 3.6V17H3v-3.2a1.9 1.9 0 0 0 0-3.6z"/><path d="M14.5 7v10"/>',
+ key:'<circle class="f" cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.3 20 3.5M16.5 7l3 3"/>',
+ book:'<path class="f" d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+ swap:'<path d="M4 8.5h15.5L15.5 4.5M20 15.5H4.5l4 4"/>',
+ star:'<path class="f" d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3-5.6 3 1.2-6.2L3 9.5l6.3-.8z"/>',
+ island:'<path class="f" d="M2.5 20c2.5-5 16.5-5 19 0z"/><path d="M11 16c0-3.5.5-5.5 2-8M13 8c-2.5-3-6-2.5-7.5.5M13 8c2.5-3 6-2.5 7.5.5M13 8c-.5-2-2-3.5-4-4M13 8c.5-2 2-3.5 4-4"/>',
+ person:'<circle class="f" cx="12" cy="7.5" r="4"/><path class="f" d="M4 20.5c0-4.5 3.5-7 8-7s8 2.5 8 7z"/>',
+ people:'<circle class="f" cx="9" cy="8" r="3.5"/><path class="f" d="M2.5 20c0-4 2.8-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2.2.9 3.5 3 3.5 5.7"/>',
+ pause:'<path d="M9 6v12M15 6v12"/>',
+ wrench:'<path class="f" d="M20.5 7.2a5 5 0 0 1-6.7 5.5l-6.9 6.9a2 2 0 0 1-2.9-2.9l6.9-6.9a5 5 0 0 1 5.9-6.6l-2.9 2.9.6 2.6 2.6.6z"/>',
+ bolt:'<path class="f" d="M13 2.5 4.5 14H11l-1 7.5L19 10h-6.5z"/>',
+ coin:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/>',
+ up:'<path d="M12 20V5M6 11l6-6 6 6"/>',back:'<path d="M4 9h10.5a5.8 5.8 0 0 1 0 11.5H9M8.5 4.5 4 9l4.5 4.5"/>',
+ warn:'<path class="f" d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+ cross:'<path d="m6 6 12 12M18 6 6 18"/>',check:'<path d="m4.5 12.5 5 5 10-11"/>',half:'<path d="M5 12h14"/>',
+ target:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+ flag:'<path class="f" d="M5 4h14l-3.5 4.5L19 13H5z"/><path d="M5 21V4"/>',
+ mic:'<rect class="f" x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V21M8.5 21h7"/>',
+ lock:'<rect class="f" x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ tv:'<rect class="f" x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+ phone:'<rect class="f" x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+ storm:'<path class="f" d="M7 15a4.5 4.5 0 0 1 .5-9A6 6 0 0 1 19 8a3.6 3.6 0 0 1-.5 7z"/><path d="m13 11-3.5 5H13l-2 5"/>',
+ door:'<path class="f" d="M6 21V4h12v17z"/><path d="M3 21h18M14.5 12.5v.1"/>'};
+const ic=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICON[n]||ICON.star)+'</svg>';
 function notify(message){toast.textContent=message;toast.hidden=false;setTimeout(()=>toast.hidden=true,4200)}
 async function request(path,method='GET',payload,token=session?.token){
- const res=await fetch(path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
+ const res=await fetch(path,{method,signal:globalThis.AbortSignal?.timeout?.(method==='GET'?12000:60000),headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
-async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:state?.round});render();return true;}catch(e){notify(e.message);return false;}finally{busy=false}}
-async function enter(op,body){
- busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};sessionStorage.setItem('world-session',JSON.stringify(session));state=response.state;render()}catch(e){notify(e.message)}finally{busy=false}
+async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:v3()?undefined:state?.round});render();return true;}catch(e){askProblem=op==='act'?e.message:'';if(op!=='act')notify(e.message);return false;}finally{busy=false}}
+function saveSession(name){
+ sessionStorage.setItem('world-session',JSON.stringify(session));last={...session,name};localStorage.setItem('world-last',JSON.stringify(last));
+ if(joinCode){joinCode=null;history.replaceState(null,'','/')}
 }
-function clock(){const seconds=Math.max(0,Math.ceil((state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+async function comeBack(){
+ busy=true;try{const next=await request('/api/rooms/'+last.code+'/state','GET',null,last.token);session={code:last.code,token:last.token};state=next;saveSession(last.name);render()}
+ catch(e){last=null;localStorage.removeItem('world-last');render();notify('That game is over. Join again or start a new one.')}finally{busy=false}
+}
+// The join code as a picture: drawn by the same pinned library the other games use. The typed code always works without it.
+const joinLink=()=>location.origin+'/?join='+state.code;
+let qrFor=null,qrSvg='';
+async function drawQr(){
+ const link=joinLink();if(qrFor!==link){
+  try{
+   if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+   const q=window.qrcode(0,'M');q.addData(link);q.make();qrSvg=q.createSvgTag({cellSize:8,margin:2,scalable:true});qrFor=link;
+  }catch{return}
+ }
+ const box=document.querySelector('[data-qr]');if(box&&!box.firstChild)box.innerHTML=qrSvg;
+}
+const qrBox=()=>'<div class="qrbox" data-qr role="img" aria-label="QR code to join this game">'+(qrFor===joinLink()?qrSvg:'')+'</div>';
+async function enter(op,body){
+ busy=true;try{const response=await request(op==='create'?'/api/rooms':'/api/rooms/'+body.code+'/join','POST',{...body,vaultToken},null);vaultToken=response.vaultToken;localStorage.setItem('world-vault',vaultToken);session={code:response.code,token:response.token};saveSession(body.name||body.hostName);state=response.state;render();scrollTo(0,0)}catch(e){notify(e.message)}finally{busy=false}
+}
+// BLV ID: one tap, and the games you play stay on your record. The phone keeps a signed note, never a BLV session.
+let blv=null,claimed='',claiming=false,claimAt=0,games=null;
+// Signing out also takes that person's characters off this phone. They stay on the BLV ID.
+function forgetBlv(){blv=null;localStorage.removeItem('world-blv');if(localStorage.getItem('world-vault-owned')){vaultToken='';localStorage.removeItem('world-vault');localStorage.removeItem('world-vault-owned')}}
+const signedOutAt=()=>Number((String(document.cookie||'').match(/(?:^|; )blv_out=(\d+)/)||[])[1])||0;
+try{blv=JSON.parse(localStorage.getItem('world-blv')||'null');if(blv&&blv.at<signedOutAt())forgetBlv()}catch{}
+const blvPost=(path,body,token)=>fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(blv?{'X-BLV-Id':blv.id}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+const isSaved=()=>!!session&&claimed===session.token+':finished';
+function paintBlv(){
+ const b=document.querySelector('#blv');if(!b)return;b.hidden=!!boardCode;b.className=blv?'on':'';b.textContent=blv?blv.name.split(' ')[0]:'Sign in with BLV ID';
+ b.title=blv?'Your games are saved to your BLV ID':'';
+ if(blv)for(const i of document.querySelectorAll('[name=name],[name=hostName]'))if(!i.value)i.value=blv.name;
+}
+async function useCode(code,quiet){
+ try{const r=await blvPost('/api/signin',{code}),d=await r.json();if(!r.ok)throw new Error(d.error);
+  blv={id:d.id,name:d.name,at:Date.now()};localStorage.setItem('world-blv',JSON.stringify(blv));claimed='';games=null;myCards=null;paintBlv();void drawGames();void drawCards();void claim(true);if(!quiet)notify('Signed in as '+d.name+'.');
+ }catch(e){if(!quiet)notify(e.message||'Sign-in did not work. Try again.')}
+}
+function signIn(){location.href='https://bestlifeventures.com/play/sign-in/?return='+encodeURIComponent(location.origin+'/'+(joinCode?'?join='+joinCode:''))}
+// Puts this seat on the signed-in person's record: once while playing, once more when the game is finished.
+async function claim(now){
+ if(!blv||!session||!state?.me||boardCode||claiming||state.phase==='ended')return;const want=session.token+(state.phase==='finished'?':finished':':playing');
+ if(claimed===want||!now&&Date.now()-claimAt<8000)return;claiming=true;claimAt=Date.now();
+ try{const r=await blvPost('/api/rooms/'+session.code+'/claim',{},session.token),d=await r.json();
+  if(r.status===401&&/BLV ID/.test(d.error||'')){forgetBlv();paintBlv()}
+  else if(r.ok&&d.ok){claimed=want;games=null;if(state?.phase==='finished')void loadCards().catch(()=>{})}
+  else if(r.ok){claimed=want+':no';notify(d.why==='other_seat'?'You already have another player in this game on your record.':'This player is already on someone else’s record.')}
+ }catch{}finally{claiming=false}
+ if(state?.phase==='finished')render();
+}
+const recordCard=()=>boardCode?'':'<section class="card stack"><h2>Your record</h2>'+(!blv?'<p class="muted">Sign in and this game stays on your BLV ID.</p>'+button('Sign in with BLV ID','blv',''):isSaved()?'<p>Saved to your BLV ID, '+esc(blv.name)+'.</p>':claimed.endsWith(':no')?'<p class="muted">This game is not on your record.</p>':'<p class="muted">Saving to your BLV ID…</p>')+'</section>';
+let myCards=null,cardsLinked=false,drawingCards=false;
+const grewList=list=>list?.length?'<div class="grew">'+list.map(g=>'<div><span>'+ic('up')+esc(g.trait)+'</span><strong><small>'+fmt(g.from)+'</small> '+fmt(g.to)+'</strong></div>').join('')+'</div>':'<p class="muted">No trait changes yet.</p>';
+async function loadCards(){
+ if(!blv&&!vaultToken){myCards=[];return}
+ const r=await blvPost('/api/my-characters',{vaultToken});if(!r.ok)throw new Error();const d=await r.json();if(blv&&!d.linked){forgetBlv();paintBlv()}
+ myCards=d.characters;cardsLinked=d.linked;if(d.linked){vaultToken=d.vaultToken;localStorage.setItem('world-vault',vaultToken);localStorage.setItem('world-vault-owned','1')}
+}
+// Every character: the ones you have played, with their level, then the ones you have not.
+async function drawCards(){
+ if(state||boardCode||drawingCards)return;
+ if(!myCards){drawingCards=true;try{await loadCards();if(!Object.keys(details).length)details=await request('/api/characters')}catch{return}finally{drawingCards=false}}
+ const box=document.querySelector('[data-cards]');if(!box||state||!myCards)return;
+ const face=(id,c,level,cls='')=>'<button type="button" class="face '+cls+'" data-act="life" data-id="'+esc(id)+'">'+portrait(c.portrait,c.name,'face-art')+'<strong>'+esc(c.name)+'</strong><small>'+level+'</small></button>';
+ const rest=Object.entries(details).filter(([id,c])=>c.collection!=='Guest'&&!myCards.some(m=>m.fixtureId===id));
+ box.innerHTML='<section class="card stack" id="your-characters"><h2>Your characters</h2>'+(myCards.length?(cardsLinked?'':'<p class="muted">Saved on this phone only. Sign in to keep them on your BLV ID.</p>')+'<div class="faces">'+myCards.map(c=>face(c.id,c,'Level '+c.level)).join('')+'</div>':'<p class="muted">'+(blv?'Play a game and your character shows up here.':'Sign in with your BLV ID to see the ones you have played.')+'</p>')+(rest.length?'<h3>Not played yet</h3><div class="faces">'+rest.map(([id,c])=>face(id,c,'Level 1','new')).join('')+'</div>':'')+'</section>';
+}
+const saved=n=>fmt(Math.abs(n))+' Coin '+(n<0?'lost':'saved');
+let lifeOpen=null,lifeChart='capabilities';
+function openLife(id){lifeOpen=id;lifeChart='capabilities';paintLife()}
+function paintLife(){
+ let n=document.querySelector('#life');const mine=myCards?.find(c=>c.id===lifeOpen),c=mine||details[lifeOpen];
+ if(!c){n?.remove();return}
+ if(!n){n=document.createElement('div');n.id='life';document.body.append(n);n.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='lifechart'){lifeChart=b.dataset.id;paintLife()}else{lifeOpen=null;paintLife()}})}
+ const grew=t=>mine?.grew.find(g=>g.trait===t);
+ n.innerHTML='<div class="modal-shade" data-act="closelife"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(c.name)+'"><div class="public-hero">'+portrait(c.portrait,c.name,'public-portrait')+'<div><h2>'+esc(c.name)+'</h2><strong>Level '+(mine?mine.level:1)+'</strong><br><small>'+(mine?fmt(mine.xp)+' of '+fmt(mine.next)+' XP to level '+(mine.level+1)+' · '+saved(mine.wealth):'Not played yet')+'</small></div></div>'+(mine?'<div class="progress"><span style="width:'+Math.min(100,mine.xp/mine.next*100)+'%"></span></div>':'')
+ +'<div class="chart-tabs">'+['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'lifechart',k===lifeChart?'':'ghost','data-id="'+k+'"')).join('')+'</div>'+radar(c.charts[lifeChart])
+ +'<div>'+Object.entries(c.charts[lifeChart]).sort((a,b)=>b[1]-a[1]).map(([t,v])=>'<div class="trait"><div class="row"><strong>'+esc(t)+'</strong><strong>'+(grew(t)?'<span class="up">'+ic('up')+'+'+fmt(v-grew(t).from)+'</span> ':'')+fmt(v)+'</strong></div>'+(lifeChart==='motivations'?'':'<small>Good for '+(GOOD_FOR[t]||'ideas of your own')+'</small>')+'</div>').join('')+'</div><p class="muted">'+esc(c.background)+'</p><div class="preview-actions">'+button('Close','closelife','')+'</div></div>';
+}
+async function drawGames(){
+ if(!blv||state||boardCode)return;if(!games)try{const r=await blvPost('/api/my-games');if(!r.ok)return;games=(await r.json()).games}catch{return}
+ const box=document.querySelector('[data-games]');if(!box||!games?.length)return;
+ box.innerHTML='<details class="card more"><summary>Past games</summary>'+games.map(g=>'<div class="line row"><div><strong>'+esc(g.character_name||'Player')+'</strong><br><small>'+new Date(g.finished_at).toLocaleDateString()+' · '+(g.escaped?'Reached safety':'Did not reach safety')+'</small></div><div style="text-align:right"><strong>#'+g.place+' of '+g.players+'</strong><br><small>'+fmt(g.score)+' pts</small></div></div>').join('')+'</details>';
+}
+// Signed in on another BLV page already? Ask quietly in a hidden frame; nobody is moved or prompted.
+function askHub(){
+ const tried=Number(sessionStorage.getItem('world-hub'))||0;
+ if(blv||boardCode||location.protocol!=='https:'||!String(location.hostname).endsWith('.bestlifeventures.com')||window.self!==window.top||Date.now()-tried<1800000)return;
+ sessionStorage.setItem('world-hub',Date.now());
+ const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:absolute;width:0;height:0;border:0;visibility:hidden';
+ const done=()=>{clearTimeout(t);removeEventListener('message',on);f.remove()},t=setTimeout(done,7000);
+ const on=e=>{if(e.origin!=='https://bestlifeventures.com'||e.source!==f.contentWindow||e.data?.type!=='blv-sso')return;done();if(e.data.blv_code)void useCode(e.data.blv_code,true)};
+ addEventListener('message',on);f.src='https://bestlifeventures.com/sso?frame=1&origin='+encodeURIComponent(location.origin);document.body.appendChild(f);
+}
+function startBlv(){
+ const u=new URLSearchParams(location.search),code=u.get('blv_code'),said=u.get('blv_sso');
+ if(code||said){u.delete('blv_code');u.delete('blv_sso');history.replaceState(null,'','/'+(u.size?'?'+u:''));sessionStorage.setItem('world-hub',Date.now())}
+ paintBlv();if(code)void useCode(code);else askHub();
+}
+function clock(){if(v3()&&!state.paused)return mmss((storming()?state.clock.commitUntil:state.clock.stormAt)-Date.now());const seconds=Math.max(0,Math.ceil((state?.paused?state.paused.left:state?.deadline-Date.now())/1000)||0);return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+// The narrator speaks from recordings loaded whole before they play, so a slow connection never makes a stutter.
+// A browser only allows sound after a tap: until then the button says so, and the first tap anywhere turns it on.
+let playing=null,voiceLoading=false,blocked=false,unlocked=false,soundAt=0;const clips=new Map();
+function clip(url){
+ if(!clips.has(url)){const p=fetch(url).then(r=>{if(!r.ok)throw new Error('No voice');return r.blob()}).then(b=>URL.createObjectURL(b));p.catch(()=>clips.delete(url));clips.set(url,p);
+  if(clips.size>30){const [old,was]=clips.entries().next().value;clips.delete(old);was.then(u=>URL.revokeObjectURL(u)).catch(()=>{})}}
+ return clips.get(url);
+}
+function hush_(){const p=playing;playing=null;p?.stop?.();sound.pause();if(deviceVoice)speechSynthesis.cancel();deviceVoice=false;voiceLoading=false}
+async function playClips(urls){
+ hush_();const run=playing={};voiceLoading=true;paintVoice();urls.forEach(u=>clip(u).catch(()=>{}));
+ try{for(const u of urls){
+  const src=await clip(u);if(playing!==run)return false;
+  const over=new Promise(done=>{run.stop=done;sound.onended=done;sound.onerror=done});sound.src=src;await sound.play();voiceLoading=false;paintVoice();await over;if(playing!==run)return false;
+ }playing=null;paintVoice();return true}
+ catch(e){if(playing===run){playing=null;voiceLoading=false}if(e.name==='NotAllowedError')blocked=true;paintVoice();if(e.name==='AbortError')return false;throw e}
+}
+const SILENT=()=>'data:audio/wav;base64,'+btoa('RIFF\xb4\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x90\x01\0\0'+'\x80'.repeat(400));
+function unlock(){if(unlocked||playing)return;unlocked=true;if(blocked)soundAt=Date.now();blocked=false;sound.onended=sound.onerror=null;sound.src=SILENT();sound.play().then(()=>followStory()).catch(e=>{if(e.name==='NotAllowedError')unlocked=false})}
+const voiceOn=()=>!!playing||deviceVoice;
+const voiceLabel=()=>boardCode?(blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
+function paintVoice(){document.querySelectorAll('[data-act=narrate]').forEach(b=>b.textContent=voiceLabel())}
+function quiet(){hush_();paintVoice()}
+function deviceRead(){if(!window.speechSynthesis)return notify('The voice is unavailable. Read it aloud.');const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>{deviceVoice=false;paintVoice()};deviceVoice=true;speechSynthesis.speak(u);paintVoice()}
+async function speak(){
+ const v=state?.voice;if(!v?.url)return state?.voicePending?notify('The narrator is still writing. One moment.'):deviceRead();
+ heard=v.url;try{await playClips(v.urls??[v.url])}catch{if(blocked)heard=null;else deviceRead()}
+}
+// The shared screen reads each new story by itself, after the opening has been told.
+function followStory(){if(!boardCode||!autoVoice||blocked)return;state?.intro?.forEach(u=>clip(u).catch(()=>{}));if(state?.voice?.url&&state.voice.url!==heard&&!introDue())void speak()}
+const joinForm=()=>'<form id="join" class="card stack"><h2>'+(joinCode?'Join game '+joinCode:'Join a game')+'</h2>'+(joinCode?'<input type="hidden" name="code" value="'+joinCode+'">':label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required autocomplete="off" style="text-transform:uppercase">'))+label('Your name','<input name="name" placeholder="Name" required maxlength="30" autocomplete="given-name">')+'<button class="btn'+(joinCode?'':' secondary')+'">Join room</button>'+(joinCode?'':button('Show on this TV or laptop','tv','ghost'))+'</form>';
+const backCard=()=>last&&(!joinCode||last.code===joinCode)?'<section class="card stack"><h2>Back to game '+esc(last.code)+'</h2>'+button('Continue as '+esc(last.name||'yourself'),'back','')+'</section>':'';
+// Where a game runs. A TV or computer only shows it; a phone also plays.
+const WHERE=[['screen','tv','On this screen','TV or computer. Everyone joins by phone.'],['phone','phone','On my phone','I am playing too.']];
+let hostWhere=typeof innerWidth!=='undefined'&&innerWidth>=900?'screen':'phone';
+let screenKey='';try{const k=JSON.parse(localStorage.getItem('world-screen')||'null');if(k&&k.code===boardCode?.toUpperCase())screenKey=k.token}catch{}
+function openBoard(code,key=''){boardCode=code;screenKey=key;state=null;lastPoll=0;history.pushState(null,'','/?board='+code);render();paintBlv();scrollTo(0,0)}
+async function startOnScreen(body){
+ busy=true;try{const d=await request('/api/rooms','POST',{...body,screen:true},null);localStorage.setItem('world-screen',JSON.stringify({code:d.code,token:d.screenToken}));openBoard(d.code,d.screenToken)}catch(e){notify(e.message)}finally{busy=false}
+}
+async function screenDo(op,body={}){
+ if(busy)return;busy=true;try{state=await request('/api/rooms/'+boardCode+'/'+op,'POST',{...body,expectedRound:state.round},screenKey);needsRender=true}catch(e){notify(e.message)}finally{busy=false}render();
+}
+const screenButton=(text,op,cls='secondary',extra='')=>button(text,'screen',cls,'data-op="'+op+'" '+extra);
+function joinScreen(){
+ const ps=state.players,choosing=ps.filter(p=>!p.profile),ready=ps.length>=3&&!choosing.length;
+ return '<div class="hero join-screen"><div class="stack"><div><div class="eyebrow">Join the game</div><h1>'+state.code+'</h1><p>Point your phone camera at the code, or go to '+esc(location.host)+' and type '+state.code+'.</p></div><div>'+ps.map(p=>'<div class="line row"><div><strong>'+esc(p.name)+'</strong> <small>'+esc(p.profile||'Choosing a character')+'</small></div>'+(screenKey?screenButton('Remove','remove','ghost small','data-id="'+p.id+'" aria-label="Remove '+esc(p.name)+'"'):'')+'</div>').join('')+'</div>'
+ +(screenKey?'<div class="row wrap">'+screenButton('Start game','start','',ready?'':'disabled')+(ps.length<12?screenButton('Add a practice player','bot','ghost'):'')+'</div>':'')+'<div class="row">'+button(voiceLabel(),'narrate','ghost small')+'</div>'
+ +'<p class="muted">'+(ps.length<3?(ps.length?3-ps.length+' more to start.':'Waiting for phones. You need at least 3 players.'):choosing.length?'Waiting for '+choosing.map(p=>esc(p.name)).join(', ')+' to choose a character.':screenKey?'Everyone is ready.':'Ready to start.')+'</p></div>'+qrBox()+'</div>';
+}
 function landing(){
- return html`<div class="stack"><section class="hero"><div class="eyebrow">A social strategy experience</div><h1>The Last<br>Departure.</h1><p>An island in crisis. Different lives. One shared destination. Negotiate, act and discover what changes when you work together.</p></section>
- <div class="grid"><form id="create" class="card stack"><h2>Host a game</h2>${label('Your name','<input name="hostName" placeholder="Name" required maxlength="30">')}${label('Host access code (hosted playtest only)','<input name="accessCode" type="password" maxlength="500" autocomplete="off">')}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced character difficulty</label><label class="check"><input type="checkbox" name="christmas"> Christmas collection · Santa, Elf and duplicate lives</label><label class="check"><input type="checkbox" name="fast"> Development mode · host may resolve early</label><button class="btn">Create room</button></form>
+ if(joinCode)return '<div class="stack"><section class="hero island"><div class="eyebrow">You are invited</div><h1>The Last<br>Departure.</h1><p>A storm broke the island. Another one is coming. Get off together before it hits.</p></section>'+backCard()+joinForm()+button('This is the TV: just show the game','tv','ghost')+'</div>';
+ return html`<div class="stack"><section class="hero island"><div class="eyebrow">A game about people</div><h1>The Last<br>Departure.</h1><p>A storm broke the island. Another one is coming. Talk, trade and work together to get off before it hits.</p>${button(ic('person')+'Your characters','characters','')}</section>
+ ${backCard()}<div class="grid"><form id="create" class="card stack"><h2>Start a game</h2><div class="where">${WHERE.map(([k,icon,t,d])=>'<button type="button" data-act="where" data-id="'+k+'" aria-pressed="'+(hostWhere===k)+'">'+ic(icon)+'<strong>'+t+'</strong><small>'+d+'</small></button>').join('')}</div><div data-hostname ${hostWhere==='screen'?'hidden':''}>${label('Your name','<input name="hostName" placeholder="Name" maxlength="30">')}</div>${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off" required>')}<details class="more"><summary>Settings</summary><div class="stack">${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}${label('Duration',opt('duration',[[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],45))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · stronger characters get harder goals</label><label class="check"><input type="checkbox" name="christmas"> Christmas characters · Santa and Elf</label><label class="check"><input type="checkbox" name="fast"> Quick game · 2-minute rounds</label><label>How hard<select name="difficulty"><option value="easy">Easy</option><option value="standard" selected>Standard</option><option value="hard">Hard</option></select></label></div></details><button class="btn" data-go>${hostWhere==='screen'?'Show the QR code':'Create game'}</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
- <p class="footer">Private playtest · Character art and balancing may change. No paid integrations.</p></div>`;
+ <div data-cards></div><div data-games></div></div>`;
 }
 function lobby(){
  const mine=state.players.find(p=>p.id===me()?.id),selected=me()?.character;
- const card=r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length,disabled=count>=(state.christmas?2:1);return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'" '+(disabled?'disabled':'')+'>'+portrait(r.portrait,r.name,'selector-portrait')+'<span class="selector-caption"><strong>'+esc(r.name)+'</strong><small>'+(mine?.fixtureId===r.id?'Selected':disabled?'Taken':count?'One other life in play':'Available')+'</small></span></button>'};
+ const card=r=>{const count=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length,disabled=count>=(state.christmas?2:1);return '<button class="profile-button '+(mine?.fixtureId===r.id?'selected':'')+'" data-act="profile" data-id="'+r.id+'">'+portrait(r.portrait,r.name,'selector-portrait')+'<span class="selector-caption"><strong>'+esc(r.name)+'</strong><small>'+(mine?.fixtureId===r.id?'Selected':disabled?'Taken':count?'One other life in play':'Available')+'</small></span></button>'};
  const named=state.roster.filter(r=>r.collection!=='Guest'),guests=state.roster.filter(r=>r.collection==='Guest');
- return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Share this code and the game's address with your table. Each player joins on their own device.</p><div class="top-actions">${button('Open shared screen','shared')}${button('Copy room code','copy')}</div></section>
+ return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Room code</div><h1>${state.code}</h1></div>${pill(state.players.length+'/12 joined','good')}</div><p>Point a phone camera here to join. Everyone plays on their own phone.</p>${qrBox()}<div class="top-actions">${button('Send the link','invite','')}${button('Open shared screen','shared')}</div></section>
  <div class="split"><section class="card stack"><h2>Choose a character</h2>
- ${state.vault?.length?'<div class="stack"><h3>Continue a life</h3>'+state.vault.map(v=>'<div class="card flat stack"><div class="row"><div class="person-line">'+portrait(v.portrait,v.name)+'<div><strong>'+esc(v.name)+'</strong><br><small>Level '+v.level+' · '+fmt(v.wealth)+' wealth</small></div></div>'+button(me()?.variationId===v.id?'Selected':'Continue','continue',me()?.variationId===v.id?'':'secondary','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>'+button('Retire and restart','retire','ghost','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>').join('')+'</div>':''}<h3>Start a new life</h3><div class="character-grid">${named.map(card).join('')}</div>${guests.length?'<details class="extra-profiles" '+(state.players.length>6&&!state.christmas?'open':'')+'><summary>Extra-seat playtest guests</summary><div class="character-grid">'+guests.map(card).join('')+'</div></details>':''}
+ ${state.vault?.length?'<div class="stack"><h3>Continue a life</h3>'+state.vault.map(v=>'<div class="card flat stack"><div class="row"><div class="person-line">'+portrait(v.portrait,v.name)+'<div><strong>'+esc(v.name)+'</strong><br><small>Level '+v.level+' · '+fmt(v.wealth)+' wealth</small></div></div>'+button(me()?.variationId===v.id?'Selected':'Continue','continue',me()?.variationId===v.id?'':'secondary','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>'+button('Retire and restart','retire','ghost','data-id="'+v.id+'" '+(v.active||!state.roster.some(r=>r.id===v.fixtureId)?'disabled':''))+'</div>').join('')+'</div>':''}<h3>Start a new life</h3><div class="character-grid">${named.map(card).join('')}</div>${guests.length?'<details class="extra-profiles" '+(state.players.length>6&&!state.christmas?'open':'')+'><summary>More seats</summary><div class="character-grid">'+guests.map(card).join('')+'</div></details>':''}
  ${selected?'<section class="card flat stack"><div class="row"><h3>'+esc(selected.name)+'</h3>'+pill(fmt(selected.startingCoin)+' base Coin')+'</div><p>'+esc(selected.background)+'</p><small>Development opportunity: '+esc(selected.development||'')+'</small></section>':''}
- ${label('Ambition',opt('ambition',[['Steady','Steady · easier personal goal'],['Balanced','Balanced'],['Ambitious','Ambitious · harder personal goal']],me()?.ambition||'Balanced'))}
- </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong>'+pill(p.profile?esc(p.profile):'Choosing')+'</div>').join('')}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
- ${button('Leave this device session','leave','ghost')}</div>`;
+ ${selected?'<div class="row"><div><small>Ambition</small><br><strong>'+esc(me().ambition)+'</strong></div>'+button('Change','ambition','ghost')+'</div>':''}
+ </section><section class="card stack"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><strong>'+esc(p.name)+'</strong><div class="row">'+pill(p.profile?esc(p.profile):'Choosing')+(isHost()&&p.id!==me().id?button('Remove','remove','ghost small','data-id="'+p.id+'" aria-label="Remove '+esc(p.name)+'"'):'')+'</div></div>').join('')}${isHost()?button(state.christmas?'Remove Santa and Elf':'Add Santa and Elf','christmas','ghost'):''}${isHost()&&state.players.length<12?button('Add a practice player','bot','ghost'):''}${isHost()&&state.players.length<3?'<small>You need at least 3. Practice players are run by the game, so you can try it alone.</small>':''}${state.players.some(p=>!p.profile)?'<small class="waiting">Waiting for '+state.players.filter(p=>!p.profile).map(p=>p.id===me()?.id?'you':esc(p.name)).join(', ')+' to choose a character.</small>':''}${isHost()?button('Start world','start','',state.players.length<3||state.players.some(p=>!p.profile)?'disabled':''):'<p class="muted">Waiting for the host to start.</p>'}</section></div>
+ ${button('Leave this device session','leave','ghost')}</div>${previewModal()}${ambitionModal()}`;
+}
+// Right after a character is chosen. The numbers match the personal goal in the engine; a higher level can ask for a little more.
+let askAmbition=false;
+const AMBITIONS=[['Steady','The easy goal',1,6],['Balanced','The middle goal',3,10],['Ambitious','The hard goal',5,14]];
+function ambitionModal(){
+ if(!askAmbition||!me()?.character)return '';
+ return '<div class="modal-shade"></div><div class="modal stack preview ambitions" role="dialog" aria-modal="true" aria-label="Choose your ambition"><h2>How ambitious is '+esc(me().character.name)+'?</h2><p class="muted">A personal goal, on top of getting off the island.</p>'+AMBITIONS.map(([k,t,n,pts])=>'<button type="button" class="ambition '+k.toLowerCase()+'" data-act="setambition" data-id="'+k+'"><strong>'+k+'</strong><span>'+t+': at least '+n+' successful action'+(n>1?'s':'')+'</span><b>'+pts+' points</b></button>').join('')+'</div>';
+}
+function previewModal(){
+ const r=state.roster?.find(x=>x.id===preview),a=details[preview];if(!r||!a)return '';
+ const mine=me()?.fixtureId===r.id||state.players.find(p=>p.id===me()?.id)?.fixtureId===r.id,taken=state.players.filter(p=>p.fixtureId===r.id&&p.id!==me()?.id).length>=(state.christmas?2:1);
+ const row=(t,list)=>'<div class="line"><small>'+t+'</small><div class="row wrap" style="justify-content:flex-start;margin-top:6px">'+esc(list.join(', '))+'</div></div>';
+ return '<div class="modal-shade" data-act="closepreview"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(r.name)+'"><div class="public-hero">'+portrait(r.portrait,r.name,'public-portrait')+'<div><h2>'+esc(r.name)+'</h2><small>Starts with '+fmt(a.coin)+' Coin</small></div></div><p>'+esc(a.background)+'</p>'+(a.charts?'<div class="chart-tabs">'+['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')+'</div>'+radar(a.charts[chart]):'')+row('Best at',a.strengths)+row('By nature',a.nature)+row('Cares most about',a.cares)+row('Works best by',a.styles)+'<div class="line"><small>Room to grow</small><p style="margin:6px 0 0">'+esc(a.development)+'</p></div><div class="preview-actions">'+button(mine?'Keep '+esc(r.name):taken?'Taken':'Choose '+esc(r.name),mine?'closepreview':'choose','','data-id="'+r.id+'" '+(taken&&!mine?'disabled':''))+button('Back','closepreview','ghost')+'</div></div>';
+}
+// Sections that open with a tap. What a player opened stays open while the page refreshes itself.
+const folds=new Set(['goals']);
+const sec=(icon,title,extra='')=>'<header class="sec">'+ic(icon)+'<h2>'+title+'</h2>'+extra+'</header>';
+const fold=(id,title,extra,body,open=false)=>'<details class="fold" data-fold="'+id+'" '+(open||folds.has(id)?'open':'')+'><summary><span>'+title+'</span>'+(extra||'')+'</summary><div class="stack">'+body+'</div></details>';
+// Between rounds: what you did, what came of it, what moved. Round 1 explains the game instead.
+let recapSeen=sessionStorage.getItem('world-recap')||'',recapAgain=false,npcDeal=null;
+const recapKey=()=>state.code+':'+state.round;
+const MARK={exceptional:'star',success:'check',partial:'half',failure:'cross',complication:'warn',unavailable:'half',skipped:'half'};
+// Pictures first: one icon per way out and per kind of action, points as dots, and short chips for what changed.
+const WAY=['ferry','rescue','air','shelter'];
+const wayName=r=>WAY.includes(r?.id)?r.id:r?.invented?'bulb':'ring';
+const DO={advance:'hammer',discover:'search',contact:'talk',acquire:'box',protect:'shield',passage:'ticket',activate:'key',develop:'book',invent:'bulb',trade:'swap',improvise:'star'};
+const doName=a=>['advance','protect','passage'].includes(a.intent)&&WAY.includes(a.target)?a.target:DO[a.intent]||'star';
+const tile=(name,mark='')=>'<span class="tile c-'+name+'">'+ic(name)+(mark?'<b>'+ic(mark)+'</b>':'')+'</span>';
+const ODDS={good:'Good odds',even:'Even odds',long:'Long shot',sure:'Sure thing'};
+// Why a move suits this character: the trait it leans on, and the odds.
+const reads=m=>'<span class="reads '+esc(m.odds||'')+'">'+(m.odds?ODDS[m.odds]:'')+(m.uses?'<small>'+(m.fit==='suits'?'Plays to your '+esc(m.uses):m.fit==='stretch'?esc(m.uses)+' is not your thing':'Uses '+esc(m.uses))+'</small>':'')+'</span>';
+// With energy (100 a round) the dots become one bar; older games keep their dots.
+const v2=()=>(state?.rules||1)>=2;
+// Continuous play: no rounds. The storm has a clock; when it arrives there is a protected time to choose a way out.
+const v3=()=>(state?.rules||1)>=3,inPlay=()=>state?.phase==='connect'||state?.phase==='commit',storming=()=>state?.phase==='commit';
+const mmss=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const ago=at=>{const m=Math.floor(Math.max(0,(state.clock?.now||Date.now())-at)/60000);return m<1?'just now':m+' min ago'};
+const dots=(left,total,small)=>total>12?'<span class="energy-bar'+(small?' small':'')+'" role="img" aria-label="'+left+' of '+total+' energy"><i style="width:'+Math.max(0,Math.min(100,left/total*100))+'%"></i></span>':'<span class="dots'+(small?' small':'')+'" role="img" aria-label="'+left+' of '+total+' energy">'+Array.from({length:total},(_,i)=>'<i class="'+(i<left?'on':'')+'">'+ic('bolt')+'</i>').join('')+'</span>';
+const cost=n=>'<span class="cost" aria-label="Costs '+n+' energy">−'+n+ic('bolt')+'</span>';
+const GOODS={supplies:'box',equipment:'wrench'};
+// What is left to spend this round: everything already promised to an action is taken off.
+function purse(){
+ const p=me(),spent=p.actions.reduce((n,a)=>n+(a.spend||0),0),free=k=>(p.inventory[k]||0)-p.actions.reduce((n,a)=>n+(a.resourceUse?.resource===k?a.resourceUse.quantity:0),0);
+ return '<div class="purse">'+[['bolt','Energy',p.ap+'<small>/'+(v3()?p.energy:p.ap+usedPoints())+'</small>'],['coin','Coin',fmt(p.coin-spent)],['box','Supplies',fmt(free('supplies'))],['wrench','Equipment',fmt(free('equipment'))]].map(([i,t,v])=>'<button type="button" class="k-'+i+'" data-act="about" data-id="'+t.toLowerCase()+'" aria-label="'+t+': what is this?">'+ic(i)+'<div><strong>'+v+'</strong><small>'+t+'</small></div></button>').join('')+'</div>';
+}
+const usedPoints=()=>me().actions.reduce((n,a)=>n+a.ap,0);
+const chip=(t,cls='',icon='')=>'<span class="got '+cls+'">'+(icon?ic(icon):'')+esc(t)+'</span>';
+// The long sentences stay under Details; a chip says the same thing in a few words.
+const SHORT=[[/^([A-Z][A-Za-z]+) \+(\d+)$/,m=>[''+m[1],'','up']],[/^You learned: /,()=>['New secret','new','key']],[/^Discovered a new private opportunity: (.+)\.$/,m=>['Found '+m[1],'new','flag']],
+ [/^You earned (\d+) Coin/,m=>['+'+m[1],'new','coin']],[/^You came away with (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new',GOODS[m[2]]||'box']],[/^Acquired (\d+) (\w+)/,m=>['+'+m[1]+' '+m[2],'new',GOODS[m[2]]||'box']],[/^Used (\d+) (\w+)/,m=>['−'+m[1]+' '+m[2],'',GOODS[m[2]]||'box']],
+ [/^(\d+) Coin accepted/,m=>['−'+m[1],'','coin']],[/^Everyone works better/,()=>['Team boost','new','bolt']],[/^You set (.+) up well/,m=>['Boosted '+m[1],'new','bolt']],[/^(.+) helped you out/,m=>[''+m[1]+' helped you','new','bolt']],
+ [/kept the deal: (.+)\.$/,m=>[''+m[1],'new','swap']],[/^Your idea holds up: ([^.]+)\./,m=>['Opened '+m[1],'new','bulb']],[/^Your effort opened ([^.]+)\./,m=>['Opened '+m[1],'new','door']],[/energy back/,()=>['Energy back','','back']],[/^A setback/,()=>['Setback','bad','warn']],
+ [/nothing new\.$/,()=>['Nothing new','']],[/^Nothing changed/,()=>['No change','']],[/^(The .+) knows you now/,m=>['Met t'+m[1].slice(1),'new','talk']],[/^Action skipped: Coin/,()=>['Not enough Coin','bad']],[/no longer available locally/,()=>['All gone','bad']],[/already done, so your work/,()=>['Making room','new','people']],
+ [/^Agreement fulfilled/,()=>['Deal kept','new','swap']],[/^Agreement attempted/,()=>['Deal tried','','swap']],[/^Agreement broken/,()=>['Deal broken','bad','cross']]];
+// The part a trait played. Only said when it is true: a strong trait on a win, a weak one on a miss, luck otherwise.
+const why=a=>!a.uses?'':['exceptional','success'].includes(a.result)?(a.fit==='suits'?'Your '+a.uses+' paid off':a.odds==='long'?'Against the odds':''):['failure','complication'].includes(a.result)?(a.fit==='stretch'?a.uses+' is not your thing':a.odds==='good'?'Good odds, bad luck':''):'';
+function inShort(t){for(const [re,say] of SHORT){const m=t.match(re);if(m){const [w,c,n]=say(m);return chip(w,c,n)}}return ''}
+function whatHappened(){
+ const done=me()?.lastActions??[],last=state.last;if(!last)return '';
+ const told=new Set(done.flatMap(a=>a.told)),more=(me()?.privateUpdates??[]).filter(t=>!told.has(t)&&!done.some(a=>t===a.detail+': '+a.text)),of=state.players.length,seats=state.routes.filter(r=>r.progress>=r.required).reduce((n,r)=>n+r.capacity,0);
+ const long=[...done.flatMap(a=>a.told),...more].filter(t=>!/ \+\d+$/.test(t)&&!/^(Nothing changed|It went fine)/.test(t)),extra=more.map(inShort).filter(Boolean).join('');
+ return (me()?(done.length?done.map(a=>'<div class="did '+esc(a.result)+'">'+tile(doName(a),MARK[a.result]||'half')+'<div><strong class="res">'+esc(a.detail)+'</strong><p class="one">'+esc(a.text)+'</p><div class="chips">'+(why(a)?chip(why(a),'why'):'')+(a.gain?chip('+'+fmt(a.gain)+' work','new','hammer'):'')+[...new Set(a.told.map(inShort))].join('')+'</div></div></div>').join(''):'<p class="muted">You did nothing this round.</p>')+(extra?'<div class="chips">'+extra+'</div>':''):'')
+ +'<div class="ways-now">'+last.routes.map(r=>{const now=state.routes.find(x=>x.id===r.id)??r,up=r.to-r.from,ready=r.to>=r.required;return '<div class="way-now'+(up>0||r.fresh?' up':'')+'"><span class="c-'+wayName(now)+'">'+ic(wayName(now))+'</span><div><small>'+esc(r.name)+'</small><span class="fill"><i style="width:'+Math.min(100,r.from/r.required*100)+'%"></i><i class="gain" style="width:'+Math.min(100-Math.min(100,r.from/r.required*100),Math.max(0,up)/r.required*100)+'%"></i></span></div><strong>'+(ready?ic('check'):r.fresh?'New':up>0?'+'+fmt(up):'')+'</strong></div>'}).join('')+'</div>'
+ +'<div class="seats" role="img" aria-label="Room for '+Math.min(seats,of)+' of '+of+' people">'+Array.from({length:of},(_,i)=>'<span class="'+(i<seats?'on':'')+'">'+ic('person')+'</span>').join('')+'<small>'+(seats>=of?'Room for everyone':'Room for '+seats+' of '+of)+'</small></div>'
+ +(long.length||last.events.length?'<details class="more"><summary>Details</summary>'+[...long,...last.events].map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':'');
+}
+// The last chance to choose. Without a way out picked, a player is left behind even when there is room.
+const noWayOut=()=>inPlay()&&state.round>=state.rounds&&!me()?.plan;let warnedWay='';
+const steps=()=>'<div class="steps">'+(v3()?[['talk','Talk','Out loud, at the table. Make deals. Always free.'],['bolt','Act','One thing at a time. It costs energy, and energy comes back.'],['box','Use what you have','Tap Energy, Coin, Supplies or Equipment at the top to see what each is for.'],['ring','Pick a way out','It has to be finished, with room for you.'],['storm','When the storm hits','Lock in your way out. Then see who made it.']]:[['talk','Talk','Out loud, at the table. Make deals.'],['bolt','Act','Spend your energy on what your character does.'],['ring','Pick a way out','It has to be finished, with room for you.'],['check','Tap Ready','Then see what happened.']]).map(([n,t,d])=>tile(n)+'<div><strong>'+t+'</strong><small>'+d+'</small></div>').join('')+'</div>';
+// The opening: who you are, what broke, why it is urgent. Lives outside the page so a refresh never restarts it.
+let introAt=0,introNext=0;const introKey=()=>'world-intro-'+state.code+(boardCode?'-tv':'');
+const numberWord=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'][n]||n;
+function introScenes(){
+ const c=me()?.character,goal=me()?.objectives?.[0],best=c?Object.entries(c.capabilities).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]):[];
+ return [
+  '<div class="view island-view"></div><div class="say"><h1>A storm broke the island.</h1><p>The ferry won’t sail. The radio is dead. The runway is buried.</p><p><strong>Another storm is coming, and nobody can leave.</strong></p></div>',
+  c?'<div class="view who"><img src="'+esc(/^\/art\/characters\/[a-z]+\.webp$/.test(c.portrait||'')?c.portrait:'/art/island.webp')+'" alt=""></div><div class="say"><small>You are</small><h1>'+esc(c.name)+'</h1><p>'+esc(c.background.split(/(?<=\.)\s+/).filter(t=>!/^Values/.test(t)).join(' '))+'</p><div class="who-row">'+tile('star')+'<div><small>You are good at</small><strong>'+esc([...new Set(best.flatMap(k=>(GOOD_FOR[k]||'').split(', ')).filter(Boolean))].slice(0,3).join(', ').replace(/^./,x=>x.toUpperCase()))+'</strong><small>Because of your '+esc(best.join(' and '))+'</small></div></div>'+(goal?'<div class="who-row">'+tile('target')+'<div><small>What you want most</small><strong>'+esc(goal.label)+'</strong></div></div>':'')+'</div>'
+   :'<div class="say mid"><h1>'+numberWord(state.players.length)+' people are stuck here.</h1><div class="cast">'+state.players.map(p=>'<figure>'+portrait(p.portrait,p.profile,'cast-face')+'<figcaption><strong>'+esc(p.profile)+'</strong><small>'+esc(p.name)+'</small></figcaption></figure>').join('')+'</div></div>',
+  '<div class="say mid"><h1>'+numberWord(state.routes.length)+' ways off. None of them work.</h1><p>Fix one together. Seats are limited, so not everyone may fit.</p><div class="outs">'+state.routes.map(r=>tile(wayName(r))+'<div><strong>'+esc(r.name)+'</strong><small>Room for '+r.capacity+' of '+state.players.length+'</small></div>').join('')+'</div></div>',
+  '<div class="say mid"><h1>'+numberWord(state.rounds)+' rounds until the storm.</h1>'+steps()+'<p>Get off, or get left behind. The more people who make it, the better everyone does.</p></div>'];
+}
+const introDue=()=>state?.phase==='connect'&&state.round===1&&(me()?.character||boardCode)&&!sessionStorage.getItem(introKey());
+// On the shared screen each scene stays up until the narrator has finished it.
+function tellScene(at){
+ const url=boardCode&&autoVoice&&!blocked&&state.intro?.[at];if(!url)return;
+ introNext=Date.now()+40000;const next=ms=>{if(introAt===at)introNext=Date.now()+ms};
+ playClips([url]).then(done=>next(done?700:5000)).catch(()=>{next(9000);const h=document.querySelector('#intro .sound-hint');if(h&&blocked)h.hidden=false});
+}
+function paintIntro(){
+ if(!document.body)return;let n=document.querySelector('#intro');
+ const on=introDue();
+ if(!on){if(n)n.remove();introAt=0;return}
+ if(n&&n.dataset.at===String(introAt))return;
+ if(!n){n=document.createElement('div');n.id='intro';document.body.append(n);n.addEventListener('click',e=>{if(boardCode&&Date.now()-soundAt<500){n.querySelector('.sound-hint').hidden=true;return tellScene(introAt)}if(e.target.closest('[data-skip]'))introAt=99;else if(boardCode||e.target.closest('[data-next]'))introAt++;else return;nextIntro()})}
+ const all=introScenes();n.dataset.at=introAt;introNext=Date.now()+9000;
+ n.innerHTML='<div class="scene" role="dialog" aria-modal="true" aria-label="The story so far">'+all[introAt]+'<div class="intro-foot"><span class="bars">'+all.map((_,i)=>'<i class="'+(i<=introAt?'on':'')+'"></i>').join('')+'</span>'+(boardCode?'':button(introAt===all.length-1?'Begin':'Next','','',' data-next'))+(introAt<all.length-1&&!boardCode?'<button type="button" class="link" data-skip>Skip</button>':'')+(boardCode?'<small class="sound-hint" '+(blocked?'':'hidden')+'>Tap the screen for sound</small>':'')+'</div></div>';
+ tellScene(introAt);
+}
+function nextIntro(){
+ if(introAt>3){if(boardCode)hush_();sessionStorage.setItem(introKey(),'1');if(!boardCode){recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen)}render()}
+ paintIntro();
+}
+function recapModal(){
+ if(!me()||!inPlay()||!recapAgain&&recapSeen===recapKey())return '';
+ if(v3()&&state.last&&!recapAgain)return ''; // no pop-ups mid-conversation: results sit quietly under Act
+ const first=!state.last,left=state.rounds-state.round;
+ return '<div class="modal-shade"></div><div class="modal stack preview recap" role="dialog" aria-modal="true" aria-label="'+(first?'How this works':'Round results')+'">'+(first
+  ?'<h2>How a round works</h2>'+steps()
+  :'<h2>'+(v3()?'What changed':'Round '+state.last.round+' results')+'</h2>'+whatHappened())+'<div class="preview-actions">'+button(recapAgain?'Close':first?'Start':left?'Start round '+state.round:'Start the last round','closerecap','')+'</div></div>';
+}
+function npcModal(){
+ const n=npcDeal&&state.npcs.find(x=>x.id===npcDeal);if(!n||n.done)return '';
+ return '<div class="modal-shade" data-act="closenpc"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Make this deal"><h2>'+esc(n.role)+'</h2><p class="muted">'+esc(n.interest)+'</p><div class="line"><small>You give</small><br><strong>'+esc(n.wants)+'</strong></div><div class="line"><small>You get</small><br><strong>'+esc(n.gives)+'</strong></div><div class="row"><span>'+cost(n.cost||1)+'</span>'+dots(me().ap,me().ap+usedPoints())+'</div>'+(askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':'')+'<div class="preview-actions">'+button(asking?'Working it out…':'Make the deal','npcyes','',asking?'disabled':'')+button('Not now','closenpc','ghost')+'</div></div>';
+}
+const knows=(n,of)=>(n>=of?ic('people'):ic('lock'))+(n>=of?'Everyone knows this':n<=1?'Only you know this':n+' of '+of+' know this');
+// The picture takes a while to draw. Until the new one is fully here, the last one (or the island) stays up.
+let art={src:'/art/island.webp',url:''};
+function loadArt(){
+ const s=state?.sceneImage,url=s?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(s.url)?s.url:'';if(!url||art.url===url||art.getting===url)return;art.getting=url;
+ fetch(url).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{const src=URL.createObjectURL(b),i=new Image();i.src=src;return (i.decode?.()??Promise.resolve()).catch(()=>{}).then(()=>{const old=art.src;art={src,url};document.querySelectorAll('.round-scene img').forEach(x=>x.src=src);document.querySelectorAll('.round-scene').forEach(x=>x.classList.remove('drawing'));if(old.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(old),3000)})}).catch(()=>{art.getting=''});
+}
+const scene=()=>{const s=state.sceneImage;if(!s||s.status==='unavailable'&&!art.url)return '';if(typeof fetch==='function')loadArt();return '<figure class="round-scene'+(s.status==='pending'||s.status==='ready'&&art.url!==s.url?' drawing':'')+'"><img src="'+esc(art.src)+'" alt="The island this round"></figure>'};
+// The phone's World: the story, your message, then one line per way out, person and player. Tap a line for the rest.
+const stormIn=()=>{if(v3())return ic('storm')+(storming()?'The storm is here. Choose your way out.':'The storm is coming');const n=state.rounds-state.round;return ic('storm')+(n>0?'The storm hits in '+(n+1)+' rounds':'Last round before the storm')};
+const canLeave=(seats,of)=>seats>=of?'Room for everyone to leave':seats?seats+' of '+of+' can leave':'Nobody can leave yet';
+function phoneWorld(){
+ const room=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0),of=state.players.length,gain=id=>{const x=state.last?.routes.find(r=>r.id===id);return x&&x.to>x.from?'+'+fmt(x.to-x.from):''};
+ const people=state.npcs.filter(n=>n.wants&&!n.done).length;
+ return html`<div class="stack world"><section class="hero"><div class="eyebrow">${stormIn()}</div><p class="story">${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(canLeave(room,of),room>=of?'good':'gold')}${v3()&&state.last?button('How to play','howto','ghost small'):''}${state.last?button(v3()?'What changed':'Last round','recap','ghost small'):button('How it works','recap','ghost small')}${button(voiceLabel(),'narrate','ghost small')}</div></section>
+ ${me().note?'<section class="card stack private-note"><div class="row"><div class="eyebrow">Private message</div>'+pill(knows(me().noteShared?of:1,of),'gold')+'</div><p>'+esc(me().note)+'</p>'+(me().noteShared?'':button('Share with everyone','sharenote','ghost small'))+'</section>':''}
+ ${(state.sharedNotes??[]).filter(n=>n.id!==me().id).map(n=>'<section class="card stack private-note"><div class="row"><div class="eyebrow">Shared by '+esc(n.name)+'</div>'+pill(knows(of,of),'gold')+'</div><p>'+esc(n.text)+'</p></section>').join('')}
+ <section class="card ways">${sec('ring','Ways out','<small>'+(me().plan?'Tap to change':'Tap to choose')+'</small>')}${state.routes.map(r=>{const ready=r.progress>=r.required;return fold('way-'+r.id,'<strong><span class="ico" aria-hidden="true">'+ic(wayName(r))+'</span>'+esc(r.name)+(me().plan===r.id?' '+ic('check'):'')+'</strong><span class="progress"><span style="width:'+Math.min(100,r.progress/r.required*100)+'%"></span></span>','<span class="side">'+pill(ready?'Ready':fmt(r.progress)+'/'+fmt(r.required)+(gain(r.id)?' · '+gain(r.id):''),ready?'good':'')+'<small>'+r.planned+' going, room for '+r.capacity+(r.spokenFor?' · '+r.spokenFor+' spoken for':'')+'</small></span>','<p class="muted">'+esc(r.description)+'</p>'+(r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.invented?' A player\'s own idea.':r.dynamic?' Discovered by the table.':'')+'</small>':'')+(ready&&r.placeCost?'<small>Extra work makes room: '+(r.placeWork||0)+'/'+r.placeCost+'</small>':'')+button(me().plan===r.id?'Your plan':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id="'+esc(r.id)+'"'))}).join('')}</section>
+ ${scene()}
+ ${v3()&&(state.broadcasts||[]).length?fold('news','<strong>'+ic('storm')+'Island News</strong>',pill(state.broadcasts.length+''),state.broadcasts.slice().reverse().slice(0,30).map(b=>'<div class="line"><small>'+ago(b.at)+'</small><p>'+esc(b.text)+'</p></div>').join('')):''}
+ ${publicPanels()}
+ ${fold('people','<strong>'+ic('people')+'Known people</strong>',pill(people?people+' with a deal':state.npcs.length+''),state.npcs.map(n=>'<div class="line stack"><div class="row"><strong>'+esc(n.role)+'</strong>'+(n.private?pill(knows(n.knownBy,of),'gold'):'')+'</div><small>'+esc(n.interest)+'</small>'+(n.wants?'<small>'+(n.done?'Has made a deal.':'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.')+'</small>'+(n.done?'':button('Make this deal','deal-npc','ghost small','data-id="'+esc(n.id)+'"')):'')+(n.stock?'<small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join(''))}
+ ${fold('table','<strong>'+ic('person')+'The table</strong>',pill(of+' players'),state.players.map(p=>'<div class="row line"><div class="person-line">'+portrait(p.portrait,p.profile)+'<div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div></div>'+button('Public profile','public','ghost small','data-id="'+p.id+'"')+'</div>').join(''))}</div>`;
 }
 function worldBoard(){
+ if(!boardCode&&me())return phoneWorld();
  const progress=state.routes.filter(r=>r.progress>=r.required).reduce((s,r)=>s+r.capacity,0);
- return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">Round ${state.round} of ${state.rounds} · Connect & choose</div><h1>Reach safety.</h1></div><div class="clock" data-clock>${clock()}</div></div><p>${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(Math.min(progress,state.players.length)+'/'+state.players.length+' potential safe places','good')}${pill(state.balanced?'Balanced':'Unrestricted')}${button('Read aloud','narrate','ghost')}</div></section>
- ${state.sceneImage?.status==='ready'&&/^\/api\/rooms\/[A-F0-9]{6}\/scene\?round=\d+$/.test(state.sceneImage.url)?'<figure class="round-scene"><img src="'+esc(state.sceneImage.url)+'" alt="Illustration of the island in this round"><figcaption>Scene illustration · decisions use the world facts above.</figcaption></figure>':''}
- <section class="stack"><div class="row"><h2>Paths to safety</h2><small>${boardCode?'Readiness and available places':me()?.plan?'Change your plan any time':'Choose your safety plan below'}</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p>${r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.dynamic?' Discovered by the table.':'')+'</small>':''}<div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress}/${r.required} readiness</small><small>${r.planned}/${r.capacity} planned places</small></div>${!boardCode&&me()?button(me().plan===r.id?'Your plan ✓':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id='+esc(r.id)):''}</article>`).join('')}</div></section>
- <div class="split"><section class="card"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><div class="person-line">'+portrait(p.portrait,p.profile)+'<div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div></div>'+(boardCode?pill(p.ready?'Ready':'Talking'):button('Public profile','public','ghost','data-id="'+p.id+'"'))+'</div>').join('')}</section><section class="card"><h2>Known people</h2>${state.npcs.map(n=>'<div class="line"><strong>'+esc(n.role)+'</strong><br><small>'+esc(n.interest)+'</small>'+(n.stock?'<br><small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join('')}</section></div></div>`;
+ return html`<div class="stack"><section class="hero"><div class="row"><div><div class="eyebrow">${v3()?'Island News':'Round '+state.round+' of '+state.rounds}</div><h1>${stormIn()}</h1></div>${boardCode?'<div class="clock" data-clock>'+clock()+'</div>':''}</div><p class="story">${esc(state.story)}</p>${state.condition&&!state.story.includes(state.condition)?'<p class="notice">'+esc(state.condition)+'</p>':''}<div class="row wrap">${pill(canLeave(progress,state.players.length),progress>=state.players.length?'good':'gold')}${button(voiceLabel(),'narrate',boardCode&&!autoVoice?'':'ghost')}</div></section>
+ ${!boardCode&&me()?.note?'<section class="card stack private-note"><div class="eyebrow">Only you see this</div><p class="story">'+esc(me().note)+'</p></section>':''}
+ ${scene()}
+ ${state.last?'<section class="card stack"><h2>Round '+state.last.round+' results</h2>'+whatHappened()+'</section>':''}
+ <section class="stack"><div class="row"><h2>Paths to safety</h2><small>${boardCode?'What is ready, and how many fit':me()?.plan?'Change your plan any time':'Choose your safety plan below'}</small></div><div class="grid">${state.routes.map(r=>html`<article class="card ${r.progress>=r.required?'route-ready':''}"><div class="row"><h3>${esc(r.name)}</h3>${pill(r.progress>=r.required?'Ready':'Needs work',r.progress>=r.required?'good':'')}</div><p class="muted">${esc(r.description)}</p>${r.resourceAssist?'<small>'+esc(r.resourceAssist[0].toUpperCase()+r.resourceAssist.slice(1))+' can assist.'+(r.invented?' A player\'s own idea.':r.dynamic?' Discovered by the table.':'')+'</small>':''}<div class="progress"><span style="width:${Math.min(100,r.progress/r.required*100)}%"></span></div><div class="row"><small>${r.progress>=r.required?(r.placeCost?'Extra work makes room: '+(r.placeWork||0)+'/'+r.placeCost:'Done'):r.progress+' of '+r.required+' work done'}</small><small>${r.planned} going · room for ${r.capacity}</small></div>${!boardCode&&me()?button(me().plan===r.id?'Your plan':'Choose this route','plan',me().plan===r.id?'':'secondary','data-id='+esc(r.id)):''}</article>`).join('')}</div></section>
+ <div class="split"><section class="card"><h2>The table</h2>${state.players.map(p=>'<div class="row line"><div class="person-line">'+portrait(p.portrait,p.profile)+'<div><strong>'+esc(p.name)+'</strong><br><small>'+esc(p.profile)+' · Level '+p.level+'</small></div></div>'+(boardCode?pill(p.ready?'Ready':'Talking'):button('Public profile','public','ghost','data-id="'+p.id+'"'))+'</div>').join('')}</section><section class="card"><h2>Known people</h2>${state.npcs.map(n=>'<div class="line"><strong>'+esc(n.role)+'</strong>'+(n.private?' '+pill('Only you know','gold'):'')+'<br><small>'+esc(n.interest)+'</small>'+(n.wants?'<br><small>'+(n.done?'Has made a deal.':'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.')+'</small>'+(!n.done&&!boardCode&&me()?button('Make this deal','deal-npc','ghost','data-text="Give the '+esc(n.role.toLowerCase())+' '+esc(n.wants)+'"'):''):'')+(n.stock?'<br><small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join('')}</section></div></div>`;
 }
 function radar(values){
  const entries=Object.entries(values||{});if(!entries.length)return '<p class="muted">No public evidence yet.</p>';
  const n=entries.length,rad=93,cx=165,cy=135;
  const pos=(i,v)=>[cx+rad*v*Math.sin(i*2*Math.PI/n),cy-rad*v*Math.cos(i*2*Math.PI/n)];
  const points=(f)=>entries.map((x,i)=>pos(i,f(x,i)).join(',')).join(' ');
- return '<svg class="radar" role="img" aria-label="Character attribute radar chart" viewBox="0 0 330 270">'+[.25,.5,.75,1].map(v=>'<polygon points="'+points(()=>v)+'"/>').join('')+entries.map(([k,v],i)=>{const [x,y]=pos(i,1.23),[a,b]=pos(i,1);return '<line x1="'+cx+'" y1="'+cy+'" x2="'+a+'" y2="'+b+'" stroke="#6a8187" stroke-opacity=".45"/><text text-anchor="middle" x="'+x+'" y="'+(y+3)+'">'+esc(k)+'</text>'}).join('')+'<polygon class="data" points="'+points(x=>(x[1]??0)/100)+'"/></svg>';
+ return '<svg class="radar '+chart+'" role="img" aria-label="Character attribute radar chart" viewBox="0 0 330 270">'+[.25,.5,.75,1].map(v=>'<polygon points="'+points(()=>v)+'"/>').join('')+entries.map(([k,v],i)=>{const [x,y]=pos(i,1.23),[a,b]=pos(i,1);return '<line x1="'+cx+'" y1="'+cy+'" x2="'+a+'" y2="'+b+'" stroke="#b9b4c4" stroke-opacity=".6"/><text text-anchor="middle" x="'+x+'" y="'+(y+3)+'">'+esc(k)+'</text>'}).join('')+'<polygon class="data" points="'+points(x=>(x[1]??0)/100)+'"/></svg>';
 }
 function reputationPanel(values){
  const labels={wealth:'Wealth',impact:'Impact',reliability:'Reliability'};
  const descriptions={wealth:'Demonstrated purchasing power, not actual balance.',impact:'Verified contributions known to the world.',reliability:'Follow-through on publicly recorded promises.'};
  return '<details class="reputation"><summary>Reputation</summary><small>How the fictional world sees this character.</small>'+Object.keys(labels).map(k=>{const v=values?.[k];return '<div class="line"><div class="row"><strong>'+labels[k]+'</strong><small>'+(Number.isFinite(v)?v+'/100':'Unknown')+'</small></div>'+(Number.isFinite(v)?'<div class="progress" role="meter" aria-label="'+labels[k]+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v+'"><span style="width:'+v+'%"></span></div>':'')+'<small>'+descriptions[k]+'</small></div>'}).join('')+'</details>';
 }
-function character(){
- const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="character-hero">${portrait(c.portrait,c.name,'hero-portrait')}<div class="title-group"><small>Your character</small><h1>${esc(c.name)}</h1><small>Level ${p.level} · ${esc(p.ambition)} ambition</small>${c.unapproved?pill('Extra-seat profile'):''}</div></div><div class="grid three stats"><div class="card flat"><small>Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>AP left</small><div class="stat">${p.ap}</div></div><div class="card flat"><small>Wealth</small><div class="stat">${fmt(p.wealth)}</div></div></div><div class="row wrap">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<div class="grid three">${Object.entries(c[chart]).map(([k,v])=>'<div class="row"><small>'+esc(k)+'</small><strong>'+v+'</strong></div>').join('')}</div><div class="row wrap"><small>Natural work styles</small>${c.styles.map(s=>pill(esc(s))).join('')}</div><details class="backstory"><summary>Backstory</summary><p>${esc(c.background)}</p><p><strong>Development opportunity</strong><br>${esc(c.development||'Explore how this life develops.')}</p></details></section>
- <section class="card row"><div><small>Equipment</small><div class="stat">${fmt(p.inventory.equipment)}</div></div><div><small>Supplies</small><div class="stat">${fmt(p.inventory.supplies)}</div></div></section>
- <section class="card">${reputationPanel(state.players.find(x=>x.id===p.id)?.reputation)}</section>
- <section class="card stack"><h2>Your plan for safety</h2><p class="muted">Select one planned destination. You can change it until the final deadline; readiness and capacity matter.</p>${state.routes.map(r=>button(esc(r.name)+' · '+(r.progress>=r.required?'ready':'needs work'),'plan',p.plan===r.id?'':'ghost','data-id="'+r.id+'"')).join('')}</section>
- <section class="card"><h2>Your objectives</h2>${p.objectives.map(o=>'<div class="line objective"><span class="dot '+(o.done?'done':'')+'"></span><div class="desc">'+esc(o.label)+'<br><small>'+esc(o.type)+'</small></div><strong>'+o.points+' pts</strong></div>').join('')}</section>
- <section class="card"><h2>Private discoveries</h2>${p.knowledge.map(k=>'<div class="line stack"><div class="row"><strong>'+esc(k.title)+'</strong>'+pill(k.informed+'/'+k.total+' informed','gold')+'</div><p>'+esc(k.text)+'</p><small>'+esc(k.source)+'</small></div>').join('')}</section>
- ${p.sharedHistory?.length?'<section class="card"><h2>Shared experiences</h2>'+p.sharedHistory.map(h=>'<div class="line"><strong>'+esc(h.player)+'</strong><p>'+h.experiences+' shared experiences · '+h.fulfilled+' verified fulfilled agreements · '+h.broken+' broken promises</p></div>').join('')+'</section>':''}
- <section class="card"><h2>Your latest changes</h2>${p.privateUpdates.length?p.privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join(''):'<p class="muted">Your experiences will appear here after resolution.</p>'}</section></div>`;
+// What each trait is good for. It mirrors the jobs in the engine; the rest only count when your own idea calls on them.
+const GOOD_FOR={Reasoning:'finding things out, protecting work',Creativity:'repairs, new ideas',Communication:'winning people over, getting supplies',Discernment:'finding things out, reading people',Resourcefulness:'repairs, getting supplies',Execution:'repairs, organizing',Confidence:'winning people over',Composure:'protecting work',Adaptability:'protecting work'};
+const CHART_SAYS={capabilities:'The higher it is, the more often that kind of job works.',personality:'Helps with some jobs, and with ideas of your own.',motivations:'What you care about most is worth the most points.'};
+// What this character knows: what holds now, then what players have said (unchecked), then what is out of date.
+// Nothing is ever removed. Sharing is free; telling everyone cannot be taken back, so it asks twice.
+let tellAsk=null;
+const infoRow=k=>{const p=me(),others=state.players.filter(x=>x.id!==p.id),old=k.status==='superseded',can=!old&&!k.public&&inPlay();
+ return '<div class="line stack info'+(old?' old':'')+(k.claim?' claim':'')+'"><div class="row"><strong>'+esc(k.title)+'</strong>'+pill(k.claim?'Not checked':old?'Out of date':knows(k.informed,k.total),k.claim||old?'':'gold')+'</div><p>'+esc(k.text)+'</p>'+(k.note?'<small>'+esc(k.note)+'</small>':'')+(k.was?.length?'<details><summary>Earlier</summary>'+k.was.map(w=>'<p class="muted">'+esc(w.text)+' <small>(until round '+w.until+')</small></p>').join('')+'</details>':'')+'<small>'+esc(k.source||'')+' · Round '+(k.round||1)+(k.from?' · From '+esc(k.from):'')+(k.public?' · Told to everyone':'')+'</small>'
+  +(can?'<div class="row info-acts"><select aria-label="Share with">'+others.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.profile||o.name)+'</option>').join('')+'</select>'+button('Share','shareinfo','ghost small','data-id="'+esc(k.id)+'"')+button(tellAsk===k.id?'Sure? All will see':'Tell everyone','tellall','ghost small','data-id="'+esc(k.id)+'"')+'</div>':'')+'</div>'};
+function knowledgePanel(p){
+ const now=p.knowledge.filter(k=>k.status!=='superseded'&&!k.claim),said=p.knowledge.filter(k=>k.claim),old=p.knowledge.filter(k=>k.status==='superseded'&&!k.claim),others=state.players.filter(x=>x.id!==p.id);
+ return (now.map(infoRow).join('')||'<p class="muted">Nothing yet.</p>')+(said.length?'<small class="eyebrow">Said by players</small>'+said.map(infoRow).join(''):'')+(old.length?'<small class="eyebrow">Out of date</small>'+old.map(infoRow).join(''):'')
+  +(inPlay()?'<form id="claim" class="stack info-say"><small>Put something in your own words on the record. It is marked as not checked. Sharing and saying things are free.</small><input name="text" maxlength="200" aria-label="What you want on the record" placeholder="What do you want on the record?" required><div class="row"><select name="to" aria-label="Who sees it"><option value="">Everyone</option>'+others.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.profile||o.name)+'</option>').join('')+'</select><button class="btn ghost small">Put on record</button></div></form>':'');
 }
+// For the whole table: what has been told to everyone, and what has happened each round so far.
+const publicPanels=()=>((state.publicInfo||[]).length?fold('told','<strong>'+ic('people')+'Told to everyone</strong>',pill(state.publicInfo.length+''),state.publicInfo.map(k=>'<div class="line stack info'+(k.status==='superseded'?' old':'')+(k.claim?' claim':'')+'"><div class="row"><strong>'+esc(k.title)+'</strong>'+pill(k.claim?'Not checked':k.status==='superseded'?'Out of date':'Checked',k.claim||k.status==='superseded'?'':'good')+'</div><p>'+esc(k.text)+'</p>'+(k.note?'<small>'+esc(k.note)+'</small>':'')+'<small>'+(k.claim?'':'Told by '+esc(k.by||'')+' · ')+'Round '+(k.round||1)+'</small></div>').join('')):'')
+ +((state.chronicle||[]).length?fold('sofar','<strong>'+ic('book')+'So far</strong>',pill(state.chronicle.length+(state.chronicle.length===1?' round':' rounds')),state.chronicle.slice().reverse().map(c=>'<div class="line stack"><strong>Round '+c.round+'</strong>'+(c.condition?'<small>'+esc(c.condition)+'</small>':'')+(c.events.length?c.events.map(e=>'<p>'+esc(e)+'</p>').join(''):'<p class="muted">Nothing moved.</p>')+'</div>').join('')):'');
+function character(){
+ const p=me(),c=p.character;return html`<div class="stack"><section class="card stack"><div class="character-hero">${portrait(c.portrait,c.name,'hero-portrait')}<div class="title-group"><small>Your character</small><h1>${esc(c.name)}</h1><small>Level ${p.level} · ${esc(p.ambition)} ambition · ${fmt(p.wealth)} wealth</small>${c.unapproved?pill('Extra-seat profile'):''}</div></div><div class="grid three stats"><div class="card flat"><small>${ic('coin')} Coin</small><div class="stat">${fmt(p.coin)}</div></div><div class="card flat"><small>${ic('wrench')} Equipment</small><div class="stat">${fmt(p.inventory.equipment)}</div></div><div class="card flat"><small>${ic('box')} Supplies</small><div class="stat">${fmt(p.inventory.supplies)}</div></div></div><div class="chart-tabs">${['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'chart',k===chart?'':'ghost','data-id="'+k+'"')).join('')}</div>${radar(c[chart])}<p class="muted center">${CHART_SAYS[chart]}</p>${fold('traits','<strong>What each one does</strong>','',Object.entries(c[chart]).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="trait"><div class="row"><strong>'+esc(k)+'</strong><strong>'+v+'</strong></div><small>'+(chart==='motivations'?esc(p.objectives.find(o=>o.id===k)?.label||'')+' · '+(p.objectives.find(o=>o.id===k)?.points??0)+' points':'Good for '+(GOOD_FOR[k]||'ideas of your own'))+'</small></div>').join(''))}${v2()&&p.workStyles?.length?'<div class="workstyles stack"><strong>'+ic('bolt')+'Work styles</strong><small>How much energy each kind of work costs you. A fuller bar costs less.</small>'+p.workStyles.map(w=>'<div class="ws"><div class="row"><strong>'+esc(w.style)+'</strong><small>'+esc(w.band)+'</small></div><div class="ws-bar" role="meter" aria-label="'+esc(w.style)+' energy efficiency" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+w.rating+'"><i style="width:'+w.rating+'%;background:hsl('+Math.round(w.rating*1.2)+' 70% 48%)"></i></div><small>'+esc(w.does)+'</small></div>').join('')+'<p class="muted">'+esc(p.styleSummary)+'</p></div>':'<div class="row wrap"><small>Natural work styles</small><span>'+esc(c.styles.join(', '))+'</span></div>'}<details class="backstory"><summary>Backstory</summary><p>${esc(c.background)}</p><p><strong>Development opportunity</strong><br>${esc(c.development||'Explore how this life develops.')}</p></details></section>
+ ${p.seats?.length?'<section class="card stack"><strong>'+ic('ticket')+'Places that are yours</strong>'+p.seats.map(x=>'<div class="line"><strong>'+esc(x.name)+'</strong><br><small>'+({arranged:'A local made room for you.',given:'Passed to you in a deal.'}[x.why]||'')+' Yours if you choose it. Nobody else is told whose it is.</small></div>').join('')+'</section>':''}
+ ${fold('goals','<strong>'+ic('target')+'Your objectives</strong>',pill(p.objectives.filter(o=>o.done).length+' of '+p.objectives.length+' done'),p.objectives.map(o=>'<div class="line objective"><span class="dot '+(o.done?'done':'')+'"></span><div class="desc">'+esc(o.label)+'</div><strong>'+o.points+' pts</strong></div>').join(''))}
+ ${p.standing?fold('word','<strong>'+ic('shield')+'Your word</strong>',pill((p.standing.points>0?'+':'')+p.standing.points+' pts',p.standing.points<0?'gold':'good'),standingPanel(p)):''}
+ <section class="card">${reputationPanel(state.players.find(x=>x.id===p.id)?.reputation)}</section>
+ ${fold('secrets','<strong>'+ic('lock')+'What you know</strong>',pill(p.knowledge.filter(k=>k.status!=='superseded').length+''),knowledgePanel(p))}
+ ${p.sharedHistory?.length?'<section class="card"><h2>Shared experiences</h2>'+p.sharedHistory.map(h=>'<div class="line"><strong>'+esc(h.player)+'</strong><p>'+h.experiences+' shared experiences · '+h.fulfilled+' verified fulfilled agreements · '+h.broken+' broken promises</p></div>').join('')+'</section>':''}
+ ${state.last?button('See last round\'s results','recap','ghost'):''}</div>`;
+}
+// A deal in plain words, for the person sending it, the person getting it and the list.
+const both=id=>{const p=state.players.find(x=>x.id===id);return p?p.name+(p.profile&&p.profile!==p.name?' ('+p.profile+')':''):'Someone'};
+const DEAL={pending:'Waiting',accepted:'Agreed',declined:'Declined',withdrawn:'Taken back',expired:'Ran out of time',superseded:'Changed',conflicted:'Replaced'};
+function dealLines(d){
+ const n=id=>id===me().id?'You':(state.players.find(x=>x.id===id)?.name.split(' ')[0]??'They'),v=(id,one,you)=>n(id)+' '+(id===me().id?you:one),out=[],way=state.routes.find(r=>r.id===d.undertaking)?.name;
+ if(d.seat)out.push(['ticket',v(d.from,'gives','give')+' '+(d.from&&d.from!==me().id?'their':'your')+' place on the '+(state.routes.find(r=>r.id===d.seat)?.name||'way out')]);
+ if(+d.effort)out.push(['bolt',v(d.to,'spends','spend')+' '+(v2()?(+d.effort===1?'one job':d.effort+' jobs'):d.effort+' energy')+' on '+(way||'a way out')]);
+ if(+d.coin)out.push(['coin',v(d.from,'pays','pay')+' '+fmt(+d.coin)+' Coin'+(d.kind==='conditional'?', only if the work succeeds':'')]);
+ if(+d.requestCoin)out.push(['coin',v(d.to,'pays','pay')+' '+fmt(+d.requestCoin)+' Coin']);
+ if(+d.quantity&&d.resource)out.push([GOODS[d.resource]||'box',v(d.from,'gives','give')+' '+d.quantity+' '+d.resource]);
+ if(d.information)out.push(['key',v(d.from,'shares','share')+' a secret']);
+ return '<div class="deal-lines">'+out.map(([i,t])=>tile(i)+'<strong>'+esc(t)+'</strong>').join('')+'</div>';
+}
+// A new deal comes up on the phone by itself, whatever screen is open and even while typing.
+const laterDeals=new Set();
+function paintDeal(){
+ if(!document.body)return;let n=document.querySelector('#deal-in');
+ const d=state?.phase==='connect'&&me()?.character&&!introDue()&&!state.paused&&!mic&&!document.querySelector('.modal.recap')?me().proposals.find(x=>x.to===me().id&&x.status==='pending'&&!laterDeals.has(x.id)):null;
+ if(!d){n?.remove();return}if(n?.dataset.id===d.id)return;n?.remove();
+ n=document.createElement('div');n.id='deal-in';n.dataset.id=d.id;document.body.append(n);
+ n.innerHTML='<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="New deal"><div class="eyebrow">New deal</div><h2>'+esc(both(d.from))+' wants a deal</h2>'+dealLines(d)+(d.note?'<p class="muted">“'+esc(d.note)+'”</p>':'')+'<div class="preview-actions"><button type="button" class="btn" data-do="accept">Accept</button><div class="row links"><button type="button" class="link" data-do="later">Decide later</button><button type="button" class="link" data-do="decline">Decline</button></div></div></div>';
+ n.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||busy)return;const op=b.dataset.do;if(op==='later'){laterDeals.add(d.id);paintDeal();return notify('It is waiting under Deals until the round ends.')}
+  stashDeal();if(await mutate(op,{id:d.id}))notify(op==='accept'?'Deal made with '+both(d.from)+'.':'Declined.');else laterDeals.add(d.id);paintDeal()});
+}
+// Tells the sender what became of it.
+function dealNews(before){
+ if(!before?.me||!state?.me)return;for(const d of state.me.proposals){const was=before.me.proposals.find(x=>x.id===d.id)?.status;
+  if(d.from===me().id&&was==='pending'&&d.status!=='pending'){const say={accepted:' accepted your deal.',declined:' declined your deal.',expired:' did not answer in time. Your deal is gone.'}[d.status];if(say)notify(both(d.to)+say)}}
+}
+const hasTerms=d=>+d.coin||+d.requestCoin||+d.effort||+d.quantity&&d.resource||d.information||d.seat;
+// One button: reads the sentence if nothing is filled in, checks it, then shows it in plain words before it goes.
+async function checkDeal(){
+ stashDeal();if(!hasTerms(dealForm)&&dealForm.note?.trim())await draftDeal();
+ const d=dealForm;if(!d)return;const miss=m=>{folds.add('terms');render();notify(m)};
+ if(!d.to)return miss('Who is it for? Choose them in the list.');
+ if(!hasTerms(d))return miss('Say what changes hands: Coin, goods or energy.');
+ if(+d.effort&&!d.undertaking)return miss('Which way out should they work on?');
+ // How it is paid follows from what is in it, so nobody has to pick a deal type.
+ d.kind=!+d.effort?'immediate':+d.coin&&!+d.requestCoin&&!(+d.quantity&&d.resource)&&!d.information&&d.kind!=='commitment'?'conditional':'commitment';
+ if(!+d.effort)d.undertaking='';d.from=me().id;d.check=true;document.activeElement?.blur?.();render();
+}
+const dealCheck=()=>!dealForm?.check?'':'<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Send this deal"><h2>Send this to '+esc(both(dealForm.to))+'?</h2>'+dealLines(dealForm)+'<p class="muted">They have until the round ends to accept.</p><div class="preview-actions">'+button('Send it','senddeal','')+'<button type="button" class="link" data-act="changedeal">Change it</button></div></div>';
 function agreements(){
  const p=me();
  const deals=p.proposals.slice().reverse();
- return html`<div class="stack"><div class="row"><h2>Agreements</h2>${button('Propose','newdeal','')}</div><p class="muted">Talk first. Agree to the exact same terms to make a deal binding. Pending offers expire when the round ends.</p>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
- const incoming=d.to===p.id,other=incoming?d.fromName:d.toName;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'} ${esc(other)}</small><h3>${esc(d.kind[0].toUpperCase()+d.kind.slice(1))} agreement</h3></div>${pill(esc(d.status),d.status==='accepted'?'good':'')}</div>
- ${d.coin?'<div class="row"><span>'+esc(d.fromName)+' pays</span><strong>'+fmt(d.coin)+' Coin</strong></div>':''}${d.requestCoin?'<div class="row"><span>'+esc(d.toName)+' pays</span><strong>'+fmt(d.requestCoin)+' Coin</strong></div>':''}${d.quantity?'<div>'+d.quantity+' '+esc(d.resource)+' transferred</div>':''}${d.information?'<div>Private information revealed upon acceptance.</div>':''}${d.effort?'<div>'+esc(d.toName)+' commits '+d.effort+' AP to '+esc(state.routes.find(r=>r.id===d.undertaking)?.name||d.undertaking)+'.</div>':''}
- ${d.coin&&d.effort?'<small>Payment '+(d.refund?'only on verified success':'upfront; no automatic refund')+'</small>':''}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
- ${d.status==='pending'&&state.phase==='connect'?'<div class="grid">'+(incoming?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+button('Edit','editdeal','secondary','data-id="'+d.id+'"'))+'</div>':''}</section>`
+ return html`<div class="stack"><section class="card row"><div><h2>Deals</h2><small>Agree out loud, then send it.</small></div>${button('New deal','newdeal','')}</section>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
+ const incoming=d.to===p.id;return html`<section class="card stack"><div class="row"><div><small>${incoming?'From':'To'}</small><h3>${esc(both(incoming?d.from:d.to))}</h3></div>${pill(DEAL[d.status]||esc(d.status),d.status==='accepted'?'good':'')}</div>
+ ${dealLines(d)}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
+ ${d.status==='pending'&&inPlay()?'<div class="grid">'+(incoming?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+button('Edit','editdeal','secondary','data-id="'+d.id+'"'))+'</div>':''}</section>`
  }).join(''):'<div class="card empty">No agreements yet. Start with a conversation.</div>'}</div>`;
 }
 function dealEditor(){
  const d=dealForm;const p=me(); const people=state.players.filter(x=>x.id!==p.id);
  return html`<form id="deal" class="card stack"><div class="row"><h3>${d.replace?'Edit proposal':'New proposal'}</h3>${button('Close','closedeal','ghost')}</div>
- <label>Describe the offer (optional)<textarea id="deal-text" placeholder="I offer 150 Coin if Austin completes 1 AP of ferry work.">${esc(d.note||'')}</textarea></label><div class="grid">${button('Speak','speakdeal','ghost')}${button('Draft terms','draftdeal','secondary')}</div>
- ${label('Recipient',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,x.name])],d.to||''))}
- ${label('Agreement type',opt('kind',[['immediate','Immediate exchange'],['commitment','Upfront payment + effort promise'],['conditional','Payment on successful effort']],d.kind||'immediate'))}
- <div class="grid">${label('Coin you offer','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Coin you request','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}</div>
+ <label>Say the deal, with their name<textarea id="deal-text" placeholder="I'll pay Austin 150 Coin if he works on the ferry.">${esc(d.note||'')}</textarea></label><div class="grid duo">${button(ic('mic')+'Talk','speakdeal','ghost')}${button('Fill it in','draftdeal','ghost')}</div>
+ ${label('Who is it for?',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,both(x.id)])],d.to||''))}
+ <details class="fold" data-fold="terms" ${folds.has('terms')||d.coin||d.requestCoin||d.effort||d.quantity||d.information?'open':''}><summary><strong>Terms</strong><small>Coin, goods, work</small></summary><div class="stack">${+d.effort&&+d.coin?label('When do you pay?',opt('kind',[['conditional','Only if the work succeeds'],['commitment','Right away, trusting them']],d.kind||'conditional')):''}<div class="grid">${label('Coin you offer','<input name="coin" type="number" min="0" value="'+esc(d.coin||0)+'">')}${label('Coin you request','<input name="requestCoin" type="number" min="0" value="'+esc(d.requestCoin||0)+'">')}</div>
  ${label('Information you offer',opt('information',[[ '', 'None'],...p.knowledge.map(k=>[k.id,k.title])],d.information||''))}
+ ${me().seats?.length?label('A place that is yours',opt('seat',[['','None'],...me().seats.map(x=>[x.route,x.name])],d.seat||'')):''}
  <div class="grid">${label('Resource you offer',opt('resource',[['','None'],['equipment','Equipment'],['supplies','Supplies']],d.resource||''))}${label('Quantity','<input type="number" name="quantity" min="0" max="20" value="'+esc(d.quantity||0)+'">')}</div>
- <div class="grid">${label('Recipient effort (AP)',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label('Effort target',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div>
- <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><small>Conditional offers currently support Coin for successful route effort. Read and check the terms before sending.</small><button class="btn">Send proposal</button></form>`;
+ <div class="grid">${label(v2()?'Jobs they do':'Their energy',opt('effort',[[0,'0'],[1,'1'],[2,'2'],[3,'3']],d.effort||0))}${label(v2()?'On which way out':'Energy goes to',opt('undertaking',[[ '', 'None'],...state.routes.map(r=>[r.id,r.name])],d.undertaking||''))}</div></div></details>
+ <label class="check"><input type="checkbox" name="publicReputation" ${d.publicReputation?'checked':''}> Count verified outcomes toward public reputation (terms stay private)</label><button class="btn">Next</button></form>`;
+}
+// Look before you spend: what it costs this character and how likely it is, then add it or change it.
+function pendingModal(){
+ const a=me()?.pending;if(!a)return '';
+ return '<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Add this action"><h2>Add this?</h2><p>'+esc(a.text)+'</p><div class="line"><small>Costs</small><br><strong>'+a.ap+' energy</strong> <small>of your '+me().ap+' left</small></div>'+(a.style?'<div class="line"><small>Kind of work</small><br><strong>'+esc(a.style)+'</strong> <small>'+esc(a.styleBand||'')+' for you</small></div>':'')+'<div class="line"><small>Chance</small><br>'+reads(a)+'</div>'+(a.ruling?.means||a.idea?'<small>If it works: '+esc(a.ruling?.means||a.idea.about)+'</small>':'')+(a.spend?'<small>Also '+a.spend+' Coin if it works.</small>':'')+'<p class="muted">This cost is locked in when you add it.</p>'+(askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':'')+'<div class="preview-actions">'+button('Add it','commitpending','','data-id="'+esc(a.id)+'"')+button('Change it','droppending','ghost','data-id="'+esc(a.id)+'"')+'</div></div>';
+}
+// Continuous play: what the character is doing now, what just happened, and the bar at the bottom.
+function busyCard(){const b=me().busy;if(!b)return '';const span=Math.max(1,b.endsAt-b.startedAt),done=Math.min(100,Math.max(0,(Date.now()-b.startedAt)/span*100));
+ return '<section class="card stack busy"><div class="row"><strong>'+ic('bolt')+esc(me().character.name)+' is on it</strong><span class="clock" data-busy="'+b.endsAt+'">'+mmss(b.endsAt-Date.now())+'</span></div><p>'+esc(b.text)+'</p><span class="energy-bar"><i style="width:'+done+'%"></i></span><small>It cannot be called off. Talk, deal and plan while it runs.</small></section>'}
+const justNow=()=>{const l=(me().lastActions||[]).slice(0,4);return l.length?'<section class="card stack">'+sec('check','Just happened')+l.map(a=>'<div class="line stack"><div class="row"><strong>'+esc(a.detail||'')+'</strong><small>'+(a.at?ago(a.at):'')+'</small></div><small>'+esc(a.text)+'</small>'+((a.told||[]).length?'<p class="muted">'+a.told.map(esc).join(' ')+'</p>':'')+'</div>').join('')+'</section>':''};
+function liveBar(){const p=me(),r=state.routes.find(x=>x.id===p.plan);
+ if(!storming())return '<section class="ready-bar"><small>'+(p.busy?'Working. Talk freely.':'No rush. Act when it suits the table.')+'</small>'+(r?'<small>Way out: '+esc(r.name)+'</small>':'<button type="button" class="link pick-way" data-act="pickway">Pick a way out any time</button>')+'</section>';
+ return '<section class="ready-bar">'+(p.ready?'<small>Locked in: '+esc(r?.name||'staying')+'. '+state.players.filter(x=>x.ready).length+' of '+state.players.length+' have chosen.</small>':(r?'<small>'+esc(r.name)+'</small>'+button('Lock it in','lockplan','glow'):'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>'))+'</section>';
 }
 function actions(){
- const p=me();
- const r=state.routes.filter(x=>x.progress<x.required)[0]||state.routes[0];
- const samples=p.opportunities||['Help restore the '+r.name,'Investigate the '+r.name+' for opportunities','Practice Adaptability'];
- return html`<div class="stack"><section class="card stack"><div class="row"><h2>Act</h2>${pill(p.ap+' AP remaining','good')}</div><form id="action" class="stack"><label>What would you like your character to do?<textarea name="text" id="action-text" placeholder="Describe what you want to accomplish and how." maxlength="1000" required>${esc(actionDraft)}</textarea></label><div class="grid">${button('Speak','speakact','ghost')}<button class="btn">Submit action</button></div></form><small>${state.ai?'AI classifies your intent; the server resolves it.':'Local test interpreter: name a known route, private opportunity or development attribute. Full AI interpretation is not connected.'}</small></section>
- <section class="card stack"><h3>Opportunities you recognize</h3>${samples.map(s=>button(esc(s),'suggest','ghost','data-text="'+esc(s)+'"')).join('')}</section>
- <section class="card"><h2>Submitted this round</h2>${p.actions.length?p.actions.map(a=>'<div class="line stack"><div class="row"><strong>'+esc(a.category)+' · '+a.ap+' AP</strong>'+button('Cancel','cancel','ghost','data-id="'+a.id+'"')+'</div><p>'+esc(a.text)+'</p><small>'+esc(a.intent)+' · '+esc(a.target||a.attribute||'')+(a.method?' · '+esc(a.method)+' approach':'')+(a.spend?' · '+a.spend+' Coin authorized':'')+(a.resourceUse?' · Up to '+fmt(a.resourceUse.quantity)+' '+esc(a.resourceUse.resource)+' authorized':'')+'</small></div>').join(''):'<p class="muted">No actions submitted.</p>'}</section></div>`;
+ if(v3()&&storming())return '<div class="stack"><section class="card stack"><h2>The storm is here</h2><p>Nothing more can be built. Talk it through, pick a way out on the World tab, then lock it in.</p></section>'+justNow()+'</div>';
+ const p=me(),used=usedPoints(),total=v3()?p.energy:p.ap+used,out=v3()?false:v2()?p.ap<Math.min(...p.moves.map(m=>m.cost||1),18):!p.ap;
+ const row=a=>'<div class="move">'+tile(doName(a))+'<div><p>'+esc(a.text)+'</p><div class="chips">'+reads(a)+(a.spend?chip('−'+a.spend+' Coin','','coin'):'')+(a.resourceUse?chip('−'+fmt(a.resourceUse.quantity)+' '+a.resourceUse.resource,'',GOODS[a.resourceUse.resource]||'box'):'')+'</div>'+(a.ruling?.means||a.idea?'<small>If it works: '+esc(a.ruling?.means||a.idea.about)+'</small>':'')+'</div>'+cost(a.ap)+'<button type="button" class="undo" data-act="cancel" data-id="'+esc(a.id)+'" aria-label="Take this back">'+ic('cross')+'</button></div>';
+ return html`<div class="stack"><section class="card stack">${sec('bolt',v3()?'Your energy':'Your round','<strong>'+p.ap+' of '+total+(v3()?'':' energy left')+'</strong>')}<div class="big-dots">${dots(p.ap,total)}</div>${v3()?'<small>Refills with time. One thing at a time.</small>':p.actions.length?p.actions.map(row).join(''):'<p class="muted">Nothing yet. Pick a move or say your own.</p>'}${out?'<p class="notice good">'+(v2()?'Not enough energy for another move. Tap Ready.':'All points spent. Tap Ready.')+'</p>':''}</section>
+ ${v3()?busyCard():''}${out||v3()&&p.busy?(v3()?justNow():''):html`<section class="card stack">${sec('bulb','Your own idea')}<form id="action" class="stack"><textarea name="text" id="action-text" aria-label="What do you do?" placeholder="What do you do, and how?" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<div class="grid duo">${button(ic('mic')+'Talk','speakact','ghost')}<button class="btn" ${asking?'disabled':''}>${asking?'Working it out…':'Add it'}</button></div></form><div class="sizes"><span>Small ${cost(p.unit||1)}</span><span>Big ${cost(2*(p.unit||1))}</span><span>Huge ${cost(3*(p.unit||1))}</span></div>${v2()?'<small>About that much. You see the exact cost before it is added. Talking and deals with other players are free.</small>':''}${state.ai?'':'<small>The AI is off right now, so name a way out or a trait.</small>'}</section>
+ <section class="card stack">${sec('flag','Quick moves for '+esc(p.character.name))}<div class="moves">${p.moves.map(m=>'<button type="button" class="quick" data-act="suggest" data-text="'+esc(m.text)+'">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+cost(m.cost||1)+'</button>').join('')}</div></section>${v3()?justNow():''}`}${pendingModal()}</div>`;
 }
 function results(){
- const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Team XP multiplier '+fmt(r[0].teamMultiplier)+'×','good')}${button('Read aloud','narrate','ghost')}</div></section><section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+' · '+x.impact.toFixed(2)+'× contribution</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>Your development</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>Wealth</small><div class="stat">${fmt(me().wealth)} Coin</div></div><div><small>XP</small><div class="stat">${me().xp}</div></div></div>${me().privateUpdates.map(t=>'<p class="line">'+esc(t)+'</p>').join('')}</section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
+ const r=state.results;return html`<div class="stack"><section class="hero"><div class="eyebrow">Experience complete</div><h1>${r.filter(x=>x.escaped).length} of ${r.length} safe.</h1><p>${esc(state.story)}</p><div class="row">${pill('Everyone keeps '+Math.round(r[0].teamMultiplier*100)+'% of their XP','good')}${button(voiceLabel(),'narrate','ghost')}</div></section>${recordCard()}${me()&&state.last?'<section class="card stack"><h2>The last round</h2>'+whatHappened()+'</section>':''}<section class="card"><h2>Individual results</h2>${r.map((x,i)=>'<div class="line row"><div><small>#'+(i+1)+' · '+esc(x.profile)+'</small><br><strong>'+esc(x.name)+'</strong><br><small>'+(x.escaped?'Reached safety':'Did not reach safety')+(x.impact>1?' · +'+Math.round((x.impact-1)*100)+'% for helping':'')+(x.partners?.length?' · trusted by '+x.partners.map(esc).join(', '):'')+'</small></div><div style="text-align:right"><div class="stat">'+fmt(x.score)+'</div><small>+'+fmt(x.xp)+' XP</small></div></div>').join('')}</section>${me()?html`<section class="card stack"><h2>How ${esc(me().character.name)} changed</h2><div class="row"><div><small>Level</small><div class="stat">${me().level}</div></div><div><small>XP earned</small><div class="stat">+${fmt(r.find(x=>x.playerId===me().id)?.xp||0)}</div></div><div><small>${me().wealth<0?'Coin lost':'Coin saved'}</small><div class="stat">${fmt(Math.abs(me().wealth))}</div></div></div>${grewList(me().grew)}<p class="muted">Find your characters on the first screen, and pick one again in your next game.</p></section>${button('Return to lobby screen','leave','secondary')}`:''}</div>`;
+}
+function standingPanel(p){
+ const s=p.standing;if(!s)return '';
+ return '<p class="muted">Keep a promise and working together gets easier. Break one and it stops, until you make good with that person.</p>'+(s.partners.length?'<div class="row wrap"><small>Trust you</small>'+s.partners.map(n=>pill(esc(n),'good')).join('')+'</div>':'')+(s.owed.length?'<div class="row wrap"><small>You let down</small>'+s.owed.map(n=>pill(esc(n),'gold')).join('')+'</div>':'')+(!s.partners.length&&!s.owed.length?'<small>Nobody has a reason to trust or doubt you yet.</small>':'');
+}
+// Tap anything in the top bar to see what it is, what it is good for right now, and where more comes from.
+let aboutOpen=null,howOpen=false;
+const howModal=()=>howOpen?'<div class="modal-shade" data-act="closehow"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="How to play"><h2>How to play</h2>'+steps()+'<p class="muted">Pause any time from the top. A game cannot be restarted: what happens to your character stays with them.</p><div class="preview-actions">'+button('Got it','closehow','')+'</div></div>':'';
+function aboutModal(){
+ if(!aboutOpen||!me())return '';const p=me(),k=aboutOpen,goods=k==='supplies'||k==='equipment';
+ const helps=goods?state.routes.filter(r=>r.resourceAssist===k&&r.progress<r.required):[],sellers=goods?state.npcs.filter(n=>(n.stock?.[k]||0)>0):[],left=state.island?.[k]||0,have=goods?(p.inventory[k]||0):0;
+ const line=(t,d)=>'<div class="line"><small>'+t+'</small><br>'+d+'</div>';
+ const body={energy:line('What it is','What your character has to spend. Everything your character does costs some.')+line('How it works',v3()?'It comes back with time, up to 100. Your character does one thing at a time. Talking and deals between players are free.':'You get it back each round. Talking and deals between players are free.')+line('Cheaper for you',esc(p.styleSummary||'See Work styles on your Character tab.')),
+  coin:line('What it is','Money. You have '+fmt(p.coin)+'.')+line('What it is for','Pay another player in a deal. Or offer it to a local with a job: add "and pay 30 Coin". Some locals do not take Coin, and you only pay if the job works.')+line('Good to know','What you gain or lose here stays with your character after the game.'),
+  supplies:line('What it is','Food, fuel, rope, blankets. You have '+have+'.'),equipment:line('What it is','Tools and spare parts. You have '+have+'.')}[k]
+  +(goods?line('What it is for',helps.length?'It helps the '+helps.map(r=>esc(r.name)).join(' and the ')+'. Use 1 on a job there and, if the job works, it goes one step further.':'Nothing unfinished needs it right now. You can still trade it.')
+   +line('Where to get more',[left?'Search the island ('+left+' left to find).':'The island has been picked clean.',sellers.length?'Ask the '+sellers.map(n=>esc(n.role.toLowerCase())+' ('+n.stock[k]+')').join(' or the ')+'.':'',' Or trade for it with another player.'].filter(Boolean).join(' ')):'');
+ const quick=goods&&inPlay()&&!storming()&&!p.busy?(have&&helps[0]?button('Use 1 on the '+esc(helps[0].name),'suggestgo','','data-text="'+esc('Help advance the '+helps[0].name+'; use 1 '+k)+'"'):left?button('Search the island for '+k,'suggestgo','','data-text="Search the island for '+k+'"'):''):'';
+ return '<div class="modal-shade" data-act="closeabout"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="About '+k+'"><h2>'+k[0].toUpperCase()+k.slice(1)+'</h2>'+body+'<div class="preview-actions">'+quick+button('Got it','closeabout','ghost')+'</div></div>';
 }
 function publicModal(){
  const p=state.players.find(x=>x.id===selectedPublic);if(!p)return '';return html`<div class="modal stack" role="dialog" aria-modal="true"><div class="row"><h2>${esc(p.name)}</h2>${button('Close','closepublic','ghost')}</div><div class="public-hero">${portrait(p.portrait,p.profile,'public-portrait')}<div><h2>${esc(p.profile)}</h2><small>Level ${p.level}</small></div></div><p>${esc(p.publicHistory)}</p>${reputationPanel(p.reputation)}</div>`;
 }
-function render(){
+// Paused: one screen over everything, on every phone and the shared screen, until someone starts it again.
+let ending=false;
+function paintPause(){
+ if(!document.body)return;let n=document.querySelector('#paused');const z=inPlay()&&state.paused;
+ if(!z){n?.remove();ending=false;return}
+ if(!n){n=document.createElement('div');n.id='paused';document.body.append(n);endMic(false);quiet();
+  n.addEventListener('click',async e=>{const op=e.target.closest('[data-pause]')?.dataset.pause;if(!op||busy)return;
+   if(op==='ask'||op==='back'){ending=op==='ask';return paintPause()}
+   if(op==='leave'){if(await mutate('leave')){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render()}return}
+   stashDeal();if(boardCode)await screenDo(op);else await mutate(op);paintPause()})}
+ const runs=boardCode?!!screenKey:isHost(),may=!boardCode||!!screenKey,b=(op,t,main)=>'<button type="button" class="'+(main?'btn':'link')+'" data-pause="'+op+'">'+t+'</button>';
+ const html='<div class="modal-shade"></div><div class="modal stack" role="dialog" aria-modal="true" aria-label="Paused">'+(ending
+  ?'<h2>'+(runs?'End the game for everyone?':'Leave the game?')+'</h2><p class="muted">'+(runs?'No scores. Characters stay as they were before this game.':'The others play on. Your character stays in it and does nothing.')+'</p><div class="preview-actions">'+(runs?b('end','End the game',1):b('leave','Leave',1))+'<div class="row links">'+b('back','Go back')+'</div></div>'
+  :'<h2>Paused</h2><p class="muted">'+(v3()?'':'Round '+state.round+' of '+state.rounds+', ')+clock()+(v3()?' until the storm.':' left.')+(z.by?' '+esc(z.by)+' paused it.':'')+'</p>'+(may?'<div class="preview-actions">'+b('resume','Keep playing',1)+'<div class="row links">'+b('ask',runs?'End the game':'Leave the game')+'</div></div>':'<p>Keep playing from any phone.</p>'))+'</div>';
+ if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}
+}
+function render(){draw();paintIntro();paintDeal();paintPause()}
+function draw(){
  needsRender=false;
+ const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
- document.querySelector('#top-status').textContent=state?state.code+' · '+(state.phase==='connect'?'Round '+state.round:state.phase):'Playtest';
- if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();return;}
+ document.querySelector('#top-status').textContent=state?state.code+' · '+(inPlay()?(v3()?(storming()?'The storm':'Before the storm'):'Round '+state.round):state.phase==='ended'?'Ended':state.phase):'';
+ if(!state){el.innerHTML=boardCode?'<div class="card empty">Connecting to shared screen…</div>':landing();paintBlv();void drawGames();void drawCards();return;}
+ myCards=null;
+ if(!inPlay())endMic(false);
  if(state.phase==='finished'){el.innerHTML=results();return;}
- if(state.phase==='lobby'){el.innerHTML=boardCode?'<div class="hero"><div class="eyebrow">Join room</div><h1>'+state.code+'</h1><p>'+state.players.length+' players joined. Waiting for host.</p></div>':lobby();return;}
- if(boardCode){el.innerHTML=worldBoard();return;}
+ if(state.phase==='ended'){el.innerHTML='<section class="hero stack"><h1>Game ended.</h1><p>No scores. Every character is as it was before this game.</p><div class="row">'+button('New game','newgame','')+'</div></section>';return;}
+ if(state.phase==='lobby'){el.innerHTML=boardCode?joinScreen():lobby();void drawQr();return;}
+ if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+(v3()&&!storming()?'Storm in <span data-clock>'+clock()+'</span>':state.players.filter(p=>p.ready).length+' of '+state.players.length+(v3()?' have chosen':' ready'))+'</strong>'+button(ic('pause')+'Pause','pause','ghost')+(v3()?'':screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled'))+'</div>':'');return;}
  const pending=me().proposals.filter(d=>d.to===me().id&&d.status==='pending').length;
- const tabs=[['board','World'],['character','Character'],['agreements','Deals'+(pending?' ('+pending+')':'')],['actions','Act']];
- el.innerHTML='<div class="stack"><nav class="tabbar">'+tabs.map(([k,t])=>'<button class="'+(tab===k?'active':'')+'" data-act="tab" data-id="'+k+'">'+t+'</button>').join('')+'</nav><div class="row"><small>Round '+state.round+'/'+state.rounds+' · '+me().ap+' AP left</small><span class="clock" data-clock>'+clock()+'</span></div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+'<section class="card row wrap"><div><strong>'+(me().ready?'Ready for resolution':'Still deciding')+'</strong><br><small>Actions may be changed until the round closes.</small></div>'+button(me().ready?'Keep deciding':'Ready','ready',me().ready?'secondary':'')+(isHost()?button('Resolve round','resolve','secondary',!state.fast&&!state.players.every(x=>x.ready)?'disabled':''):'')+'</section></div>'+publicModal();
+ const tabs=[['board','World','island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act','bolt']];
+ el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>'+(v3()?(storming()?'Choose by':'Storm in'):'Round '+state.round+' of '+state.rounds)+'</small>'+button(ic('pause')+'Pause','pause','ghost small')+'<span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+(v3()?liveBar():'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section>')+'</div>'+(recapModal()||npcModal()||dealCheck()||aboutModal()||howModal())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
 }
+// The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
+// page or lock the phone, when the round or the game ends, and after 40 seconds no matter what.
+const Listener=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+function micLayer(inside){
+ let n=document.querySelector('#mic');if(!n){if(!inside)return;n=document.createElement('div');n.id='mic';document.body.append(n);
+  n.addEventListener('click',e=>{const a=e.target.closest('[data-mic]');if(!a)return;const t=n.dataset.target;
+   if(a.dataset.mic==='yes'){localStorage.setItem('world-mic','1');startMic(t)}
+   else if(a.dataset.mic==='keyboard'){micLayer('');document.querySelector(t)?.focus()}
+   else endMic(a.dataset.mic==='done')})}
+ n.innerHTML=inside?'<div class="modal-shade"></div><div class="modal stack mic-card" role="dialog" aria-modal="true" aria-label="Talk instead of typing">'+inside+'</div>':'';
+ return n;
+}
 function speech(target){
- const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Recognition)return notify('Voice input is not available in this browser. Type or use your keyboard’s dictation.');
- const r=new Recognition();r.lang='en-US';r.interimResults=false;r.onresult=e=>{const box=document.querySelector(target);if(box){box.value=e.results[0][0].transcript;box.focus()}};r.onerror=e=>notify('Voice input failed: '+e.error);r.start();
+ if(!Listener){document.querySelector(target)?.focus();return notify('Tap the microphone on your keyboard to talk.')}
+ if(localStorage.getItem('world-mic'))return startMic(target);
+ micLayer('<div class="mic-dot still" aria-hidden="true">'+ic('mic')+'</div><h2>Talk instead of typing</h2><p>It listens only while this window is open, then turns off. We get the words, never the sound.</p><button type="button" class="btn" data-mic="yes">Accept</button><button type="button" class="link" data-mic="keyboard">Use my keyboard instead</button>').dataset.target=target;
+}
+function startMic(target){
+ endMic(false);const r=new Listener(),m={r,target,text:''};mic=m;
+ r.lang='en-US';r.interimResults=true;r.continuous=!/Android/.test(navigator.userAgent);
+ micLayer('<div class="mic-dot" aria-hidden="true">'+ic('mic')+'</div><h2>Listening</h2><p class="heard" aria-live="polite">Hold the phone close and talk.</p><button type="button" class="btn" data-mic="done">Done</button><button type="button" class="link" data-mic="cancel">Cancel</button>').dataset.target=target;
+ const hush=ms=>{clearTimeout(m.quiet);m.quiet=setTimeout(()=>mic===m&&endMic(),ms)};
+ r.onstart=()=>{if(mic!==m)r.abort()}; // closed while the phone was still asking
+ r.onresult=e=>{if(mic!==m)return;m.text=[...e.results].map(x=>x[0].transcript.trim()).join(' ').trim();const box=document.querySelector('#mic .heard');if(box&&m.text)box.textContent=m.text;hush(2500)};
+ r.onerror=e=>{if(mic!==m)return;endMic();if(/not-allowed|service/.test(e.error)){localStorage.removeItem('world-mic');notify('The microphone is blocked for this page. Use the one on your keyboard.')}else if(!m.text&&e.error!=='aborted')notify('Did not catch that. Try again, closer to the phone.')};
+ r.onend=()=>{if(mic===m)endMic()};
+ m.cap=setTimeout(()=>mic===m&&endMic(),40000);
+ try{r.start()}catch{endMic(false)}
+}
+function endMic(keep=true){
+ const m=mic;mic=null;micLayer('');if(!m)return;clearTimeout(m.quiet);clearTimeout(m.cap);m.r.onresult=m.r.onerror=m.r.onend=null;try{m.r.abort()}catch{}
+ if(!keep||!m.text)return;const box=document.querySelector(m.target);if(!box)return;box.value=m.text.slice(0,1000);if(m.target==='#deal-text')void draftDeal();else actionDraft=box.value;
+}
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)endMic()});
+globalThis.addEventListener?.('pagehide',()=>endMic(false));
+// Fills the deal from what was said or typed: who it is for, then the terms. Nothing is sent until they tap Send.
+async function draftDeal(){
+ stashDeal();if(busy||!dealForm?.note)return;busy=true;notify('Filling in the terms…');
+ try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,...draft,to:draft.to||dealForm.to||'',note:dealForm.note,publicReputation:dealForm.publicReputation===true};render();if(!dealForm.to)notify('Who is it for? Choose them in the list.')}catch(e){notify(e.message)}finally{busy=false}
+}
+function namedIn(text){
+ const said=' '+text.toLowerCase().replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ')+' ',hits=state.players.filter(p=>p.id!==me().id&&[p.name,p.name.split(' ')[0],p.profile].some(n=>n&&n.length>1&&said.includes(' '+n.toLowerCase()+' ')));
+ return hits.length===1?hits[0].id:'';
 }
 function stashDeal(){const form=document.querySelector('#deal');if(!form)return;dealForm={...dealForm,...Object.fromEntries(new FormData(form)),note:document.querySelector('#deal-text')?.value||'',publicReputation:form.elements.publicReputation.checked};}
 el.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,body=Object.fromEntries(new FormData(f));
- if(f.id==='create')return enter('create',{...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas});
+ if(f.id==='create'&&hostWhere==='screen')return startOnScreen({...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas,difficulty:body.difficulty});
+ if(f.id==='create'&&!body.hostName.trim())return notify('Type your name first.');
+ if(f.id==='create')return enter('create',{...body,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas,difficulty:body.difficulty});
  if(f.id==='join')return enter('join',body);
- if(f.id==='action'){const before=me().actions.length;await mutate('act',body);if(me().actions.length>before){actionDraft='';const input=document.querySelector('#action-text');if(input)input.value=''}return;}
- if(f.id==='deal'){stashDeal();const send={...dealForm};dealForm=null;const sent=await mutate('propose',send);if(!sent){dealForm=send;render()}return;}
+ if(f.id==='claim'){const ok=await mutate('claim',{text:body.text,to:body.to||undefined});if(ok)f.reset();return}
+ if(f.id==='action'){
+  if(busy)return;const before=me().actions.length;actionDraft=body.text;asking=true;askProblem='';const b=f.querySelector('.btn:not([type=button])');if(b){b.disabled=true;b.textContent='Working it out…'}
+  await mutate('act',v2()?{...body,preview:true}:body);asking=false;const added=me()&&(me().actions.length>before||!!me().pending);
+  if(added){actionDraft='';const box=document.querySelector('#action-text');if(box)box.value=''}
+  render();if(added){scrollTo({top:0,behavior:'smooth'})}return;
+ }
+ if(f.id==='deal')return void checkDeal();
 });
-el.addEventListener('change',e=>{
- if(e.target.name==='ambition'){const current=state.players.find(p=>p.id===me().id);if(current.fixtureId)mutate('select',{fixtureId:current.fixtureId,variationId:me().variationId,ambition:e.target.value,retireId:me().retireId,confirmRetire:!!me().retireId})}
+el.addEventListener('input',e=>{
+ if(e.target.id==='deal-text'){const who=namedIn(e.target.value),pick=document.querySelector('#deal [name=to]');if(who&&pick)pick.value=who}
 });
+el.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(id)e.target.open?folds.add(id):folds.delete(id)},true);
 el.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,k=b.dataset.id;
  if(busy)return;
- if(a==='tab'){stashDeal();tab=k;render();return}
+ if(a==='tab'){stashDeal();askProblem='';tab=k;render();scrollTo(0,0);return}
+ if(a==='changedeal'){dealForm.check=false;render();return}
+ if(a==='senddeal'){const {check,from,...send}=dealForm,to=both(send.to);dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
+ if(a==='screen')return screenDo(b.dataset.op,k?{id:k}:{});
+ if(a==='where'){hostWhere=k;for(const x of document.querySelectorAll('[data-act=where]'))x.setAttribute('aria-pressed',x.dataset.id===k);document.querySelector('[data-hostname]').hidden=k==='screen';document.querySelector('[data-go]').textContent=k==='screen'?'Show the QR code':'Create game';return}
+ if(a==='characters'){document.querySelector('[data-cards]')?.scrollIntoView({behavior:'smooth'});return}
+ if(a==='life'){openLife(k);return}
  if(a==='chart'){chart=k;render();return}
  if(a==='public'){selectedPublic=k;render();return}
  if(a==='closepublic'){selectedPublic=null;render();return}
+ if(a==='pause'){stashDeal();return void(boardCode?screenDo('pause'):mutate('pause'))}
+ if(a==='newgame'){sessionStorage.removeItem('world-session');location.href='/';return}
  if(a==='leave'){sessionStorage.removeItem('world-session');session=null;state=null;tab='board';render();return}
- if(a==='copy'){try{await navigator.clipboard.writeText(state.code);notify('Room code copied.')}catch{notify('Room code: '+state.code)}return}
+ if(a==='back')return comeBack();
+ if(a==='blv')return signIn();
+ if(a==='tv'){const c=document.querySelector('#join [name=code]').value.trim().toUpperCase();if(!/^[A-F0-9]{6}$/.test(c))return notify('Type the room code first.');openBoard(c);return}
+ if(a==='invite'){const url=joinLink();if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Jive Life',text:'Join my game. Room '+state.code,url})}catch{}return}try{await navigator.clipboard.writeText(url);notify('Join link copied.')}catch{notify(url)}return}
  if(a==='shared'){window.open(location.origin+'/?board='+state.code,'_blank','noopener');return}
- if(a==='profile'){if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');return mutate('select',{fixtureId:k,ambition:document.querySelector('[name=ambition]').value})}
- if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;return mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:document.querySelector('[name=ambition]').value})}
+ if(a==='profile'){if(!details[k])try{details=await request('/api/characters')}catch{}if(details[k]){preview=k;render();return}} // no details: a tap picks, as before
+
+ if(a==='closepreview'){preview=null;render();return}
+ if(a==='choose'||a==='profile'){preview=null;if(state.vault.filter(v=>v.fixtureId===k).length>=2)return notify('Two lives already owned. Choose Continue or Retire and restart.');const ok=await mutate('select',{fixtureId:k,ambition:me()?.ambition||'Balanced'});if(ok){askAmbition=true;render()}return}
+ if(a==='ambition'){askAmbition=true;render();return}
+ if(a==='setambition'){const x=me(),mine=state.players.find(p=>p.id===x.id);askAmbition=false;if(await mutate('select',{fixtureId:mine.fixtureId,variationId:x.variationId,ambition:k,retireId:x.retireId,confirmRetire:!!x.retireId}))return;askAmbition=true;render();return}
+ if(a==='remove'){const who=state.players.find(p=>p.id===k);if(who&&confirm('Remove '+who.name+' from this game?'))return mutate('remove',{id:k});return}
+ if(a==='continue'||a==='retire'){const v=state.vault.find(v=>v.id===k);if(!v)return;if(a==='retire'&&!confirm('Retire this specific life when the game starts? Its history remains archived, but you cannot play it again.'))return;const ok=await mutate('select',{fixtureId:v.fixtureId,variationId:a==='continue'?v.id:null,retireId:a==='retire'?v.id:null,confirmRetire:a==='retire',ambition:me()?.ambition||'Balanced'});if(ok){askAmbition=true;render()}return}
  if(a==='start')return mutate('start');
  if(a==='resolve')return mutate('resolve');
+ if(a==='christmas')return mutate('christmas',{on:!state.christmas});
+ if(a==='bot')return mutate('bot');
+ if(a==='pickway'||a==='ready'&&!me().ready&&noWayOut()&&warnedWay!==state.code){if(a==='ready'){warnedWay=state.code;notify('Last round. Pick a way out, or you stay behind.')}tab='board';render();document.querySelector('.ways')?.scrollIntoView({block:'start',behavior:'smooth'});return}
  if(a==='ready')return mutate('ready',{ready:!me().ready});
  if(a==='plan')return mutate('plan',{route:k});
  if(a==='cancel')return mutate('cancel',{id:k});
@@ -159,11 +673,28 @@ el.addEventListener('click',async e=>{
  if(a==='newdeal'){dealForm={};render();return}
  if(a==='closedeal'){dealForm=null;render();return}
  if(a==='editdeal'){const d=me().proposals.find(x=>x.id===k);dealForm={...d,replace:d.id};render();return}
- if(a==='suggest'){document.querySelector('#action-text').value=b.dataset.text;document.querySelector('#action-text').focus();return}
+ if(a==='deal-npc'){askProblem='';npcDeal=k;render();return}
+ if(a==='commitpending'){askProblem='';const ok=await mutate('commit',{id:k});if(ok)scrollTo({top:0,behavior:'smooth'});else render();return}
+ if(a==='droppending'){askProblem='';await mutate('cancel',{id:k});render();return}
+ if(a==='shareinfo'){const to=b.parentElement.querySelector('select')?.value;if(to)await mutate('share',{to,information:k});return}
+ if(a==='tellall'){if(tellAsk!==k){tellAsk=k;render();return}tellAsk=null;await mutate('disclose',{id:k});return}
+ if(a==='howto'){howOpen=true;render();return}
+ if(a==='closehow'){howOpen=false;render();return}
+ if(a==='about'){aboutOpen=k;render();return}
+ if(a==='closeabout'){aboutOpen=null;render();return}
+ if(a==='suggestgo'){aboutOpen=null;askProblem='';tab='actions';const ok=await mutate('act',{quick:true,text:b.dataset.text});if(!ok){render();notify(askProblem)}return}
+ if(a==='lockplan'){await mutate('commitplan',{route:me().plan});return}
+ if(a==='closenpc'){askProblem='';npcDeal=null;render();return}
+ if(a==='npcyes'){const n=state.npcs.find(x=>x.id===npcDeal);if(!n)return;const had=me().actions.length;asking=true;render();const ok=await mutate('act',{npc:n.id,text:'Give the '+n.role.toLowerCase()+' '+n.wants});asking=false;if(ok&&me().actions.length>had){npcDeal=null;notify('Deal set. You will see it in the round results.')}render();return}
+ if(a==='recap'){recapAgain=true;render();return}
+ if(a==='closerecap'){recapAgain=false;recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen);render();return}
+ if(a==='sharenote')return mutate('sharenote');
+ if(a==='tv'){location.href='/?board='+joinCode;return}
+ if(a==='suggest'){askProblem='';const ok=await mutate('act',{quick:true,text:b.dataset.text});if(ok){void 0;scrollTo({top:0,behavior:'smooth'})}else{render();notify(askProblem)}return}
  if(a==='speakact')return speech('#action-text');
  if(a==='speakdeal')return speech('#deal-text');
- if(a==='draftdeal'){stashDeal();busy=true;try{const r=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,...r.draft,publicReputation:dealForm.publicReputation===true};render()}catch(e){notify(e.message)}finally{busy=false}return}
- if(a==='narrate'){if(!window.speechSynthesis)return notify('Read the result aloud.');if(speaking){speechSynthesis.cancel();speaking=false;return}const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>speaking=false;speaking=true;speechSynthesis.speak(u);return}
+ if(a==='draftdeal')return draftDeal();
+ if(a==='narrate'){if(boardCode){if(blocked){blocked=false;return followStory()}autoVoice=!autoVoice;if(!autoVoice)return quiet();heard=null;paintVoice();return followStory()}if(voiceOn())return quiet();return void speak()}
 });
 async function poll(){
  if(busy||(!session&&!boardCode))return;const now=Date.now();if(now-lastPoll<1200)return;lastPoll=now;
@@ -173,8 +704,10 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;needsRender=needsRender||newer;if(change){dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}
- }catch(e){if(!state)notify(e.message)}
+ state=next;dealNews(before);if(!state.paused)followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
+ }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
-setInterval(()=>{document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());void poll()},500);
-render();void poll();
+setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&!state?.paused&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());document.querySelectorAll('[data-busy]').forEach(x=>x.textContent=mmss(+x.dataset.busy-Date.now()));void poll()},500);
+document.querySelector('#blv')?.addEventListener('click',()=>blv?notify('Signed in as '+blv.name+'. Your games are saved to your BLV ID.'):signIn());
+document.addEventListener?.('click',()=>{if(!unlocked&&(boardCode||hostWhere==='screen'||document.querySelector('#join')))unlock()},true);
+render();startBlv();void poll();
