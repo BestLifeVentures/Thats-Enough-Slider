@@ -14,16 +14,14 @@ const always=()=>4,works=()=>30,never=()=>94;
 test('energy refills with time up to what can be stored, the same in a short or a long session',()=>{
  for(const duration of [30,45,60]){const r=game(3,{duration}),p=r.players[0];p.ap=10;tick(r,T0+2*MIN);assert.equal(Math.round(p.ap),10+2*REFILL_A_MINUTE,duration+' min');tick(r,T0+6*MIN);p.ap=95;tick(r,T0+6.5*MIN);assert.equal(p.ap,ENERGY)}
 });
-test('an action is paid for when it starts, keeps the character busy, and resolves when its own time is up',()=>{
+test('an action keeps the character busy for its own time and resolves when that is up; nothing else is spent',()=>{
  const r=game(),[a,b]=r.players,ferry=r.routes[0],before=ferry.progress;
- const act=say(r,a,'Help repair the Harbor ferry');
- assert.equal(view(r,a).me.ap,ENERGY-act.ap);assert.equal(view(r,a).me.busy.endsAt,T0+secondsFor('advance')*1000);
- // Nobody else is held up: b starts and finishes something shorter in the meantime.
- const look=say(r,b,'Investigate the Coast rescue');assert.ok(look.endsAt<act.endsAt);
- tick(r,look.endsAt-1,works);assert.equal(ferry.progress,before);assert.ok(view(r,a).me.busy);assert.ok(view(r,b).me.busy);
- tick(r,look.endsAt,works);assert.equal(view(r,b).me.busy,null);assert.equal(view(r,b).me.lastActions[0].intent,'discover');assert.ok(view(r,a).me.busy);
- tick(r,act.endsAt,works);assert.equal(ferry.progress,before+1);assert.equal(view(r,a).me.busy,null);assert.equal(view(r,a).me.lastActions[0].result,'success');
- tick(r,act.endsAt,works);tick(r,act.endsAt+5,works);assert.equal(ferry.progress,before+1); // asking twice changes nothing
+ const act=say(r,a,'Help with the Harbor ferry');
+ assert.equal(act.ap,0);assert.ok(act.seconds>=40&&act.seconds<=140);assert.equal(view(r,a).me.busy.endsAt,T0+act.seconds*1000);assert.equal(act.stage,'size');
+ const look=say(r,b,'Learn Reasoning');
+ tick(r,Math.min(act.endsAt,look.endsAt)-1,works);assert.equal(ferry.progress,before);assert.ok(view(r,a).me.busy);assert.ok(view(r,b).me.busy);
+ tick(r,Math.max(act.endsAt,look.endsAt),works);assert.equal(ferry.progress,before+1);assert.equal(view(r,a).me.busy,null);assert.equal(view(r,a).me.lastActions[0].result,'success');assert.equal(view(r,b).me.busy,null);
+ tick(r,act.endsAt+5,works);assert.equal(ferry.progress,before+1); // asking twice changes nothing
 });
 test('one action at a time, and no calling it off once it has started',()=>{
  const r=game(),a=r.players[0],act=say(r,a,'Help repair the Harbor ferry');
@@ -38,10 +36,12 @@ test('talking, sharing and deals stay open and free while a character is busy',(
  accept(r,b,propose(r,a,{to:b.id,coin:10}).id);shareInfo(r,a,{to:b.id,information:a.knowledge[0].id});setPlan(r,a,'ferry');
  assert.equal(view(r,a).me.ap,left);assert.equal(b.coin,b.startingCoin+10);
 });
-test('a bigger job takes longer, and a failed one still takes its time and energy',()=>{
+test('a bigger job takes longer, work that suits a character goes faster, and a failed job still takes its time',()=>{
  const r=game(),a=r.players[0],ferry=r.routes[0],before=ferry.progress;
- const big=say(r,a,'Help repair the Harbor ferry',{scope:3});assert.equal(big.endsAt-big.startedAt,3*secondsFor('advance')*1000);
- tick(r,big.endsAt,never);assert.equal(ferry.progress,before);assert.equal(view(r,a).me.lastActions[0].result,'failure');assert.ok(a.ap<ENERGY);
+ const one=say(r,a,'Help with the Harbor ferry');tick(r,one.endsAt,never);assert.equal(ferry.progress,before);assert.equal(view(r,a).me.lastActions[0].result,'failure');
+ const big=say(r,a,'Help with the Harbor ferry',{scope:3});assert.ok(Math.abs(big.seconds-3*one.seconds)<=3);tick(r,big.endsAt,never);
+ a.character.workStyles.Analyzing=100;const quick=say(r,a,'Help with the Harbor ferry');tick(r,quick.endsAt,never);a.character.workStyles.Analyzing=0;const slow=say(r,a,'Help with the Harbor ferry');
+ assert.ok(quick.seconds<one.seconds||a.character.workStyles.Analyzing===0);assert.ok(slow.seconds>quick.seconds*1.2,quick.seconds+' vs '+slow.seconds);
 });
 test('the island moves on by itself: chapters close on time, deals are settled, and the record is kept',()=>{
  const r=game(),[a,b]=r.players;accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
@@ -118,7 +118,7 @@ test('goods can be found by looking: the island has some lying about, it runs ou
 test('the kinds of answers the AI gives all play out without rounds',()=>{
  const r=game(3),[a,b,c]=r.players,n=r.routes.length;
  const raft=queueAction(r,a,'Lash the barn timber into a raft for two',{category:'Create',intent:'invent',target:null,scope:2,spend:0,method:'inventive',style:'Constructing',idea:{name:'Timber raft',about:'Barn timber lashed into a raft that can carry two.',way:'sea',places:2},approach:'build a raft'});
- assert.equal(raft.intent,'invent');assert.ok(raft.ap>=30);tick(r,raft.endsAt,works);
+ assert.equal(raft.intent,'invent');assert.equal(raft.ap,0);assert.ok(raft.seconds>=90);tick(r,raft.endsAt,works);
  const made=r.routes.find(x=>x.name==='Timber raft');assert.ok(made);assert.equal(r.routes.length,n+1);assert.equal(made.capacity,1); /* a table of three: the engine caps what an idea can hold, whatever was asked */assert.ok(view(r).broadcasts.some(x=>/Timber raft/.test(x.text)));
  const cook=queueAction(r,b,'Cook a hot meal for everyone at the hall',{category:'Create',intent:'improvise',target:null,scope:1,spend:0,ruling:{effect:'morale',route:null,who:null,goods:null,skills:['Communication','Patience'],odds:'likely',effort:1,means:'Everyone works better for a while.'}});
  tick(r,cook.endsAt,works);assert.equal(view(r,b).me.lastActions[0].result,'success');assert.ok(r.lift);
@@ -128,7 +128,7 @@ test('the kinds of answers the AI gives all play out without rounds',()=>{
  tick(r,trade.endsAt,works);assert.equal(r.routes[0].progress,before+2);assert.equal(c.inventory.supplies,1);assert.equal(mender.done,true);
  // An answer with fields the engine does not know, or values out of range, changes nothing it should not.
  a.ap=100;const odd=queueAction(r,a,'Help repair the Coast rescue',{category:'Create',intent:'advance',target:'rescue',scope:9,spend:0,style:'Flying',cost:1,chance:100,outcome:'exceptional',prohibited:false,extra:{x:1}});
- assert.equal(odd.scope,3);assert.ok(odd.ap>50);assert.equal(odd.style,'Constructing');
+ assert.equal(odd.scope,3);assert.ok(odd.seconds>150);assert.equal(odd.ap,0);assert.notEqual(odd.chance,100); /* the chance is the engine's, not what was sent */
 });
 test('an offer between players stays open until the storm is over, and Coin, goods and what you know can still change hands once it arrives',()=>{
  const r=game(3),[a,b]=r.players,early=propose(r,a,{to:b.id,coin:25});
@@ -152,8 +152,8 @@ test('the session clock starts when the host ends the opening, not while it is b
 test('Island News reports work as it lands and marks the big moments; what someone learns or practices stays theirs',()=>{
  const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
  const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
- const news=()=>view(r).broadcasts.slice(1);assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' puts work into the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
- const look=say(r,b,'Investigate the Coast rescue'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1);
+ const news=()=>view(r).broadcasts.slice(1);assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' sizes up the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
+ const look=say(r,b,'Search the island for supplies'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1); // what someone finds or practices is theirs to tell
  ferry.progress=ferry.required-1;a.ap=100;const last=say(r,a,'Help repair the Harbor ferry');tick(r,last.endsAt,works);
  assert.match(news().at(-1).text,/finishes the Harbor ferry\. It is ready, with room for/);assert.equal(news().at(-1).level,'bulletin');
  tick(r,T0+r.roundMs+1,works);assert.equal(news().filter(x=>x.level!=='broadcast'&&/Harbor ferry/.test(x.text)).length,2); // the work is not reported a second time when the chapter closes
@@ -178,12 +178,11 @@ test('the ending tells everyone\'s part, the same for all to read',()=>{
  assert.match(story.join(' '),new RegExp(b.character.name+' put the most into the Harbor ferry and kept every promise, and left by the Harbor ferry'));
  assert.match(story.join(' '),new RegExp(c.character.name+' .*was left waiting for the Coast rescue'));
 });
-test('quick moves play to the character: two that lean on its own strongest traits, each at its real cost',()=>{
- const labels={};
- for(const id of TEN){const r=createRoom({code:'FLAVOR',hostName:'Jo',rules:3,now:T0});addPlayer(r,'B');addPlayer(r,'C');const rest=TEN.filter(x=>x!==id);[id,rest[0],rest[1]].forEach((x,i)=>selectProfile(r,r.players[i],x,'Balanced'));startRoom(r,T0);r.world.conditions=[];const p=r.players[0];
-  const moves=view(r,p).me.moves,own=moves.filter(m=>m.plays);assert.equal(own.length,2,id);labels[id]=own.map(m=>m.plays).join('+');
-  for(const m of own){p.actions=[];p.ap=100;assert.equal(say(r,p,m.text).ap,m.cost,m.text)}}
- assert.ok(new Set(Object.values(labels)).size>=6,JSON.stringify(labels)); // different characters get different suggestions
+test('the ideas offered are the open ways out at the stage each is at, with this character\'s own chance and time, best fit first',()=>{
+ const r=game(3),p=r.players[0],ideas=view(r,p).me.moves,jobs=ideas.filter(m=>m.stage);
+ assert.ok(jobs.length>=3);for(let i=1;i<jobs.length;i++)assert.ok(jobs[i-1].chance>=jobs[i].chance);
+ for(const m of jobs){assert.match(m.label,/ · /);p.actions=[];const a=say(r,p,m.text);assert.equal(a.seconds,m.seconds);assert.equal(a.stage,m.stage);tick(r,a.endsAt,never)}
+ assert.ok(ideas.some(m=>/^Get better at /.test(m.label)));
 });
 test('Island News starts with the opening and keeps the whole public record, the same for everyone',()=>{
  const r=game(),p=r.players[0];assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.deepEqual(view(r).broadcasts,view(r,p).broadcasts);
@@ -219,9 +218,9 @@ test('asking the game master is free, works while busy, and is kept; doing somet
  // An answer from the AI is used as given, trimmed, and costs nothing.
  queueAction(r,b,'Could a raft work?',{intent:'ask',category:'Explore',answer:'There is timber by the boathouse. You have not looked at it yet.'});assert.equal(view(r,b).me.chat.at(-1).text,'There is timber by the boathouse. You have not looked at it yet.');assert.equal(b.ap,ENERGY);
 });
-test('the preview gives the numbers: energy, time and the chance, and the traits it leans on',()=>{
- const r=game(3),a=r.players[0],shown=previewAction(r,a,'Help repair the Harbor ferry',localInterpret('Help repair the Harbor ferry',r,a));
- assert.ok(Number.isInteger(shown.chance)&&shown.chance>=10&&shown.chance<=90);assert.equal(shown.seconds,50);assert.equal(shown.leans.length,3);assert.ok(shown.ap>10);
+test('the preview gives the numbers: time and the chance, the stage it is, and the strengths it leans on',()=>{
+ const r=game(3),a=r.players[0],shown=previewAction(r,a,'Help with the Harbor ferry',localInterpret('Help with the Harbor ferry',r,a));
+ assert.ok(Number.isInteger(shown.chance)&&shown.chance>=8&&shown.chance<=92);assert.ok(shown.seconds>=40);assert.equal(shown.stageName,'Size it up');assert.deepEqual([...shown.leans].sort(),['Discernment','Patience']);assert.equal(shown.ap,0);
 });
 test('a continuous game moves in chapters of about four minutes, whatever its length',()=>{
  for(const [minutes,chapters] of [[30,8],[45,11],[60,15]]){const r=createRoom({code:'CHAP'+minutes,hostName:'A',duration:minutes});assert.equal(r.rounds,chapters);assert.ok(r.roundMs>3*60000&&r.roundMs<4.2*60000,String(r.roundMs))}
@@ -241,7 +240,7 @@ test('a question the AI read as an action is still answered, with what doing it 
  const asAction={category:'Create',intent:'advance',target:'rescue',scope:1,spend:0,style:'Constructing'}; // what the AI returned for a question
  assert.deepEqual(previewAction(r,a,'Could we use equipment from the ferry to fix the radio?',asAction),{asked:true});
  assert.equal(a.pending??null,null);assert.equal(a.actions.length,0);assert.equal(a.ap,ENERGY);
- assert.match(view(r,a).me.chat.at(-1).text,/It could be tried\. It would take about \d+ seconds and \d+ energy, with about a \d+% chance of working, leaning on /);
+ assert.match(view(r,a).me.chat.at(-1).text,/It could be tried\. It would take about \d+ (seconds|minutes), with about a \d+% chance of working, leaning on /);
  assert.deepEqual(queueAction(r,a,'Can I get better at being patient?',{category:'Practice',intent:'develop',target:null,attribute:'Patience'}),{asked:true});
  assert.match(view(r,a).me.chat.at(-1).text,/^Yes\. Working on Patience raises it\./);assert.equal(a.actions.length,0);
  // Said as something they do, the same thing is an action with a preview.

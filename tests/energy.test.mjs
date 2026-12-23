@@ -99,7 +99,7 @@ test('the character card lists all eight work styles with a rating, a plain labe
  const r=game(4),p=r.players[3],me=view(r,p).me; // Joe: Constructing and Delivering
  assert.deepEqual(me.workStyles.map(w=>w.style),STYLES);assert.equal(me.workStyles.find(w=>w.style==='Constructing').band,'Efficient');assert.equal(me.workStyles.find(w=>w.style==='Promoting').band,'Average');
  assert.match(me.styleSummary,/building/);assert.equal(styleBand(85),'Very efficient');assert.equal(styleBand(10),'Low efficiency');
- assert.match(styleSummary({workStyles:{Setting:20,Constructing:90,Altering:70,Promoting:30,Delivering:65,Sustaining:85,Analyzing:50,Coordinating:50}}),/building and maintaining.*cost you more/i);
+ assert.match(styleSummary({workStyles:{Setting:20,Constructing:90,Altering:70,Promoting:30,Delivering:65,Sustaining:85,Analyzing:50,Coordinating:50}}),/building and maintaining.*take you longer/i);
 });
 test('every quick move shows the exact energy it will cost',()=>{
  for(let n=0;n<8;n++){const r=createRoom({code:'QUICK'+n,hostName:'A'});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+((i+n)%6),'Balanced'));startRoom(r);

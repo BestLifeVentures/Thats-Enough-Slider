@@ -33,7 +33,7 @@ export function styleRatings(character){
 export function styleSummary(character){
  const r=Object.entries(styleRatings(character)).sort((a,b)=>b[1]-a[1]),low=s=>STYLE_DOES[s].split(',')[0].toLowerCase();
  const top=r.filter(([,v])=>v>=62).slice(0,2),bottom=r.filter(([,v])=>v<40).slice(-2);
- return (top.length?'You save the most energy on '+top.map(([k])=>low(k)).join(' and ')+'.':'No kind of work is cheaper for you yet.')+(bottom.length?' '+bottom.map(([k])=>low(k)).join(' and ').replace(/^./,c=>c.toUpperCase())+' cost you more.':'');
+ return (top.length?'You are quickest at '+top.map(([k])=>low(k)).join(' and ')+'.':'No kind of work goes faster for you yet.')+(bottom.length?' '+bottom.map(([k])=>low(k)).join(' and ').replace(/^./,c=>c.toUpperCase())+' take you longer.':'');
 }
 const BY_METHOD={practical:'Constructing',relational:'Promoting',analytical:'Analyzing',organizing:'Coordinating',inventive:'Altering',prepared:'Sustaining'};
 const BY_INTENT={advance:'Constructing',protect:'Sustaining',discover:'Analyzing',contact:'Promoting',passage:'Promoting',acquire:'Delivering',activate:'Coordinating',invent:'Setting',improvise:'Altering',trade:'Delivering'};
@@ -70,7 +70,7 @@ export function energyCost({intent,scope=1,style=null,character=null,condition=0
  const base=(COST[intent]??UNIT)*size;
  const own=characterSaving(character,style);
  const world=1+.1*clamp(Math.sign(condition),-1,1);
- return {cost:clamp(Math.round(base*(1-own.saving)*world),5,ENERGY),style,rating:own.rating,band:style?styleBand(own.rating):null,size,saving:own.saving};
+ return {cost:clamp(Math.round(base*(1-own.saving)*world),5,ENERGY),style,rating:own.rating,band:style?styleBand(own.rating):null,size,saving:own.saving,world};
 }
 
 // ---- Continuous play (rules 3). All provisional. ----
@@ -79,7 +79,8 @@ export function energyCost({intent,scope=1,style=null,character=null,condition=0
 // The refill is the same in a 30, 45 or 60 minute session: a longer session simply holds more.
 export const REFILL_A_MINUTE=12;
 // How long each kind of action keeps a character busy, in seconds. A bigger job takes proportionally longer.
-export const SECONDS={advance:50,protect:50,discover:40,contact:45,passage:45,acquire:40,activate:60,develop:60,trade:30,invent:90,improvise:50};
+// Long enough that the natural thing to do while a character works is talk to the table.
+export const SECONDS={advance:80,protect:80,discover:60,contact:70,passage:70,acquire:60,activate:90,develop:90,trade:45,invent:120,improvise:80};
 export const secondsFor=(intent,scope=1)=>(SECONDS[intent]??50)*(SCALES.includes(intent)?clamp(Math.round(scope)||1,1,3):1);
 // The protected time at the end to talk and choose a way out, once nothing more can be built.
 export const COMMIT_SECONDS=180;
@@ -92,3 +93,12 @@ export const REFERENCE_CHAPTERS=6,REFERENCE_MINUTES=45;
 export const LENGTH_WEIGHT=.75;
 const energyIn=minutes=>ENERGY+REFILL_A_MINUTE*Math.max(0,minutes-3);
 export const lengthFactor=(minutes,weight=Number(globalThis.process?.env?.JIVE_LENGTH_WEIGHT)||LENGTH_WEIGHT)=>(energyIn(minutes)/energyIn(REFERENCE_MINUTES))**weight;
+
+// Continuous play has no energy: time is the one cost, so this is where a character's work styles and Toaster's skill
+// live. A rating of 100 does that kind of work 30% faster, a rating of 0 takes 30% longer; a defining skill that speeds
+// everything up (character.skill.time, 0.85 = 15% faster) stacks with it, and the total never passes 40% either way.
+export const TIME_SWING=.30,TIME_CAP=.40;
+export function timeSaving(character,style){
+ const rating=style?clamp(Number(character?.workStyles?.[style])||50,0,100):50;
+ return clamp(TIME_SWING*(rating-50)/50+clamp(1-(Number(character?.skill?.time)||1),-.2,.2),-TIME_CAP,TIME_CAP);
+}

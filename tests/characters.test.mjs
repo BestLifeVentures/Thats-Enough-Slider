@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan,TEMPER} from '../src/engine.mjs';
+import {STAGES} from '../src/stages.mjs';
 import {summaryOf,tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
 import {energyCost,SAVING_CAP,characterSaving} from '../src/energy.mjs';
 import {accountFor,attach,chooseVariation,prepareLives,finishLives,owned,cards} from '../src/vault.mjs';
@@ -57,17 +58,16 @@ test('Toaster: everything costs a little less, on top of work style, inside the 
  // Over a session that is about three more actions, not double.
  const per=c=>energyCost({intent:'advance',style:'Constructing',character:c}).cost;assert.ok(per(toaster)<per(plain)&&per(plain)/per(toaster)<1.2);
 });
-test('each defining skill leans the odds only where it says, and never past ten points',()=>{
- const r=game(ORIGINS),ferry=r.routes[0];for(const p of r.players)p.knowledge=[];
- const odds=(name,a,on=true)=>{const p=who(r,name),k=p.character.skill;if(!on)p.character.skill=null;const c=chanceOf(r,p,{target:ferry.id,scope:1,spend:0,...a},false);p.character.skill=k;return c};
- const lean=(name,a)=>Math.round((odds(name,a)-odds(name,a,false))*10)/10;
- assert.equal(lean('Otter',{intent:'contact'}),7);assert.equal(lean('Otter',{intent:'advance'}),0);
- assert.equal(lean('Cactus',{intent:'passage'}),9);assert.equal(lean('Owl',{intent:'discover'}),9);assert.equal(lean('Fox',{intent:'discover'}),6);
- assert.equal(lean('Robot',{intent:'advance',scope:2}),8);assert.equal(lean('Robot',{intent:'advance',scope:1}),0);
- assert.equal(lean('Toaster',{intent:'advance'}),0);assert.equal(lean('Mushroom',{intent:'advance'}),0); // theirs are not about odds
- const elf=game(['seasonal-elf','origin-owl','origin-fox'],{christmas:true}),e=elf.players[0];e.knowledge=[];for(const k of ['Resourcefulness','Execution','Creativity'])e.character.capabilities[k]=45; /* keep clear of the 90% ceiling */const job=s=>({intent:'advance',target:'ferry',scope:1,spend:0,style:s});
- const base=chanceOf(elf,e,job('Coordinating'),false);assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),8);
- e.character.skill.odds={advance:50};assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),10); // however it is stacked
+test('each defining skill leans the odds only at the kind of work it is about, and never past ten points',()=>{
+ const r=game(ORIGINS);for(const p of r.players)p.knowledge=[];
+ const odds=(name,stage,on=true)=>{const p=who(r,name),k=p.character.skill;if(!on)p.character.skill=null;const c=chanceOf(r,p,{intent:'advance',target:'air',stage,scope:1,spend:0},false);p.character.skill=k;return c};
+ // Measured where neither end of the scale is in the way.
+ for(const p of r.players)for(const k of [...CAPABILITIES,...PERSONALITY])(k in p.character.capabilities?p.character.capabilities:p.character.personality)[k]=55;
+ const lean=(name,stage)=>Math.round((odds(name,stage)-odds(name,stage,false))*10)/10;
+ assert.equal(lean('Otter','win'),7);assert.equal(lean('Otter','build'),0);assert.equal(lean('Owl','size'),9);assert.equal(lean('Cactus','gather'),7);
+ assert.equal(lean('Fox','design'),5);assert.equal(lean('Robot','build'),6);assert.equal(lean('Octopus','design'),7);
+ assert.equal(lean('Toaster','build'),0);assert.equal(lean('Mushroom','design'),0); // theirs are not about odds
+ const robot=who(r,'Robot');robot.character.skill.stages={build:50};assert.equal(lean('Robot','build'),10); // however it is stacked
 });
 test('Octopus: a condition that makes work harder bites half as hard; one that helps, helps in full',()=>{
  const r=game(['origin-octopus','origin-owl','origin-fox']),o=r.players[0],job={intent:'advance',target:'ferry',scope:1,spend:0};o.knowledge=[];
@@ -111,21 +111,27 @@ test('the summary is written from the numbers a character has now, so a life tha
  for(const c of tenProfiles(true)){const s=summaryOf(c);assert.ok(s.startsWith(c.name+' is best at'),s);assert.ok(!s.includes(c.skill.name));assert.ok(s.length<460,c.name+' '+s.length);assert.ok(!/undefined|\b(she|he|her|his)\b/i.test(s),s);assert.equal(lobbyDetails(c).summary,s)}
  const owl=template('origin-owl'),fresh=summaryOf(owl);assert.match(fresh,/best at working things out and reading people/);assert.match(fresh,/least sure when talking people round/);
  owl.capabilities.Communication=95;owl.capabilities.Reasoning=40;owl.workStyles.Promoting=96;const grown=summaryOf(owl);
- assert.notEqual(grown,fresh);assert.match(grown,/best at talking people round/);assert.match(grown,/least energy persuading/);
+ assert.notEqual(grown,fresh);assert.match(grown,/best at talking people round/);assert.match(grown,/Quickest at persuading/);
  const account=accountFor({},null);account.variations.push({id:'life1',fixtureId:'origin-owl',character:owl,level:9,xp:0,wealth:0,retired:false});
  assert.equal(cards(account)[0].summary,grown);assert.equal(template('seat-0').skill,null);assert.ok(summaryOf(template('seat-0')).length>40);
 });
-test('every personality trait has a job: raising any one of the six raises the odds of something, and of nothing it has no part in',()=>{
- const r=game(ORIGINS.slice(0,3)),p=r.players[0];p.knowledge=[];p.character.skill=null;for(const k of Object.keys(p.character.capabilities))p.character.capabilities[k]=50;for(const k of PERSONALITY)p.character.personality[k]=50;
- const odds=intent=>chanceOf(r,p,{intent,target:'ferry',scope:1,spend:0,...(intent==='invent'?{idea:{}}:{})},false);
- const kinds=['advance','protect','discover','contact','activate','acquire','passage','invent'],helps={};
- for(const trait of PERSONALITY){const before=Object.fromEntries(kinds.map(k=>[k,odds(k)]));p.character.personality[trait]=90;helps[trait]=kinds.filter(k=>odds(k)>before[k]+.5);p.character.personality[trait]=50}
- for(const trait of PERSONALITY)assert.ok(helps[trait].length>=1,trait+' helps nothing');
- assert.deepEqual(helps.Patience,['advance','protect']);assert.deepEqual(helps.Trust,['contact','activate']);assert.deepEqual(helps.Assertiveness,['acquire','passage']);
- assert.deepEqual(helps.Confidence,['contact','passage','invent']);assert.ok(helps.Adaptability.includes('discover')&&helps.Adaptability.includes('protect'));assert.deepEqual(helps.Composure,['protect']);
- // One trait of temperament weighs the same as one capability in the same action.
- p.character.personality.Patience=90;const byPatience=odds('advance');p.character.personality.Patience=50;p.character.capabilities.Execution=90;assert.ok(Math.abs(odds('advance')-byPatience)<.01);
- assert.equal(Object.keys(TEMPER).length,8);
+test('every one of the twelve strengths has a job: each stage leans on its own pair and on nothing else',()=>{
+ const r=game(ORIGINS.slice(0,3)),p=r.players[0];p.knowledge=[];p.character.skill=null;const set=v=>{for(const k of CAPABILITIES)p.character.capabilities[k]=v;for(const k of PERSONALITY)p.character.personality[k]=v};set(55);
+ const odds=stage=>chanceOf(r,p,{intent:'advance',target:'ferry',stage,scope:1,spend:0},false),stages=Object.keys(STAGES),seen=new Set();
+ for(const k of [...CAPABILITIES,...PERSONALITY]){const before=Object.fromEntries(stages.map(s=>[s,odds(s)]));(k in p.character.capabilities?p.character.capabilities:p.character.personality)[k]=85;
+  const helped=stages.filter(s=>odds(s)>before[s]+.5);assert.equal(helped.length,1,k+' helps '+helped.join(','));assert.ok(STAGES[helped[0]].traits.includes(k));seen.add(helped[0]+':'+k);set(55)}
+ assert.equal(seen.size,12);assert.equal(stages.length,6);
+ // The two strengths of a stage weigh the same.
+ p.character.capabilities.Execution=85;const a=odds('build');set(55);p.character.personality.Composure=85;assert.ok(Math.abs(odds('build')-a)<.01);
+});
+test('characters are sharply different: each is clearly strong at some kinds of work and clearly weak at others',()=>{
+ const r=game(ORIGINS);for(const p of r.players)p.knowledge=[];
+ const at=(name,stage)=>chanceOf(r,who(r,name),{intent:'advance',target:'ferry',stage,scope:1,spend:0},false);
+ assert.ok(at('Robot','build')>=85&&at('Robot','design')<=35);assert.ok(at('Fox','design')>=80&&at('Fox','build')<=35);
+ assert.ok(at('Otter','win')>=85&&at('Otter','build')<=45);assert.ok(at('Owl','size')>=85&&at('Owl','win')<=45);
+ for(const p of r.players){const all=Object.keys(STAGES).map(s=>at(p.character.name,s));assert.ok(Math.max(...all)>=75,p.character.name+' has nothing it is good at');assert.ok(Math.min(...all)<=45,p.character.name+' has nothing it is weak at')}
+ // Every kind of work has someone at this table who is good at it.
+ for(const s of Object.keys(STAGES))assert.ok(Math.max(...r.players.map(p=>at(p.character.name,s)))>=68,s);
 });
 test('a steadier character turns fewer failed tries into real setbacks',()=>{
  const count=(composure,rules)=>{const r=game(ORIGINS.slice(0,3),rules?{rules}:{}),p=r.players[0];p.character.personality.Composure=composure;let bad=0;
