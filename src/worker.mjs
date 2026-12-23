@@ -210,7 +210,7 @@ export class GameCoordinator{
        if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
-       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true,...(b.continuous===true?{rules:3}:{}),difficulty:b.difficulty});
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true,difficulty:b.difficulty});
        r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);
@@ -290,8 +290,8 @@ export class GameCoordinator{
        // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
        case 'pause':if(live(r)){pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
        case 'resume':if(live(r)){resumeRoom(r);break}if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
-       case 'end':host(r,p);if(r.phase!=='connect')reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
-       case 'leave':{if(r.phase!=='connect')reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
+       case 'end':host(r,p);if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
+       case 'leave':{if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<3||r.players.some(x=>!x.character))reject(400,'At least three players must select profiles.');prepareLives(r,vaults);startRoom(r);hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;

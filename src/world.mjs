@@ -53,6 +53,8 @@ export function initializeWorld(room,rng=randomInt){
  // Include finite public resources in each session even if some individual NPCs have none.
  stock.mechanic.equipment=Math.max(2,stock.mechanic.equipment);
  stock.director.supplies=Math.max(2,stock.director.supplies);
+ // What is lying about for anyone who goes looking. It is finite: once found, it is gone.
+ stock.island={supplies:Math.max(2,count),equipment:Math.max(2,Math.ceil(count/2)+1)};
  room.world={version:1,candidates,conditions,stock};
  for(const route of room.routes)route.resourceAssist=['ferry','rescue'].includes(route.id)?'equipment':'supplies';
  return room.world;

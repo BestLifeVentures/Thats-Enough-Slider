@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check the round-by-round flow; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
