@@ -302,10 +302,10 @@ function resolveTrade(room,p,a,publicEvents,round){
 const ODDS={likely:15,even:0,unlikely:-18};
 const skillOf=(p,a)=>a.ruling.skills.reduce((s,k)=>s+attributeValue(p,k),0)/a.ruling.skills.length;
 // How well this job suits the character: a nudge in words, never the odds.
-function fitFor(p,a){
+function fitFor(p,a,room=null){
  if(a.intent==='develop'||a.intent==='trade')return null;
  if(a.intent==='improvise'){const s=skillOf(p,a);return s>=64?'suits':s<50?'stretch':'fine'}
- const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance,k=>attributeValue(p,k));
+ const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
  return s>=64?'suits':s<50?'stretch':'fine';
 }
 export function queueAction(room,p,text,interpretation){assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
@@ -332,13 +332,22 @@ const grewSince=p=>keys.flatMap(k=>Object.entries(p.character[k]).filter(([t,v])
 function practiceStyle(p,style){const c=p.character;c.workStyles=styleRatings(c);const before=c.workStyles[style];if(before>=100)return;p.growth??={};const key='style:'+style,total=(p.growth[key]??0)+.6*(1-before/115),delta=Math.min(100-before,Math.floor(total+1e-9));p.growth[key]=total-delta;c.workStyles[style]=before+delta;if(delta)p.privateUpdates.push(style+' work +'+delta)}
 export function develop(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];if(before>=100)return;p.growth??={};const total=(p.growth[attribute]??.5)+Math.max(0,amount*(1-before/115));const delta=Math.min(100-before,Math.floor(total+1e-9));p.growth[attribute]=total-delta;p.character[k][attribute]=before+delta;if(delta)p.privateUpdates.push(attribute+' +'+delta);return}}
 // The traits a job leans on, and the chance it works. Resolving a round and the odds on a phone use this one place.
-const attrsOf=a=>a.intent==='improvise'?a.ruling.skills:a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance;
+// Continuous play: every kind of action also leans on one trait of temperament, with the same weight as each of the
+// other three. Every one of the six personality traits has a real job; none is decoration.
+//   Patience: steady work on a way out, and guarding it · Adaptability: following a lead wherever it goes
+//   Trust: getting a local to open up, and getting people to join something new
+//   Assertiveness: asking for goods, or for a place · Confidence: backing your own new idea
+// (Confidence, Composure and Adaptability were already among the three for talking to locals and for protecting work.)
+export const TEMPER={advance:'Patience',protect:'Patience',discover:'Adaptability',contact:'Trust',activate:'Trust',acquire:'Assertiveness',passage:'Assertiveness',invent:'Confidence'};
+const attrsOf=(a,room=null)=>{const three=a.intent==='improvise'?a.ruling.skills:a.intent==='invent'?['Creativity','Resourcefulness','Execution']:ATTR[a.intent]??ATTR.advance;return live(room)&&a.intent!=='improvise'&&TEMPER[a.intent]?[...three,TEMPER[a.intent]]:three};
+// Composure is how a character takes a knock: the steadier they are, the less often a failed try turns into a real setback.
+const setbackFrom=(room,p)=>live(room)?clamp(95+(attributeValue(p,'Composure')-50)/12,92,99):95;
 export function chanceOf(room,p,a,team=true){
  if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
- if(a.intent==='invent')return clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
+ if(a.intent==='invent')return clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
  const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
- const score=weightedAttributeScore(a.intent,a.method,attrsOf(a),k=>attributeValue(p,k));
+ const score=weightedAttributeScore(a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
  const support=usable(room,p).some(k=>leadFor(k,route))?8:0;
  // On a phone, team is false: odds must never reveal that someone else quietly picked the same job.
  const cooperating=team?room.players.filter(x=>x.id!==p.id&&x.actions.some(b=>b.target===a.target&&b.intent==='advance')):[];const teamSupport=Math.max(0,...cooperating.map(x=>teamBonus(room,p.id,x.id)));const familiarity=cooperating.some(x=>p.sharedHistory?.some(h=>h.with===x.variationId&&h.fulfilled>0))?3:0;
@@ -349,17 +358,17 @@ export function chanceOf(room,p,a,team=true){
 export function readMove(room,p,a){
  const how=a.style?{style:a.style,styleBand:styleBand(styleRatings(p.character)[a.style])}:{};
  if(a.intent==='develop'||a.intent==='trade')return {odds:'sure',uses:null,fit:null,...how};
- const c=chanceOf(room,p,a,false);let fit=fitFor(p,a);if(fit==='stretch'&&c>=64)fit='fine';/* never "good odds" beside "not your thing" */
- const by=[...attrsOf(a)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
+ const c=chanceOf(room,p,a,false);let fit=fitFor(p,a,room);if(fit==='stretch'&&c>=64)fit='fine';/* never "good odds" beside "not your thing" */
+ const by=[...attrsOf(a,room)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
  return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
 }
 function assess(room,p,a,roll){
  if(a.intent==='develop'||a.intent==='trade')return {result:'success',amount:0};
  const chance=chanceOf(room,p,a);if(chance===null)return {result:'unavailable',amount:0};
  const rnd=roll();
- if(a.intent==='improvise')return {result:rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
- if(a.intent==='invent')return {result:rnd<chance*.15?'exceptional':rnd<chance?'success':rnd<95?'failure':'complication',amount:0};
- const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10+(p.character?.skill?.steady??0)?'partial':rnd<95?'failure':'complication';
+ if(a.intent==='improvise')return {result:rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<setbackFrom(room,p)?'failure':'complication',amount:0};
+ if(a.intent==='invent')return {result:rnd<chance*.15?'exceptional':rnd<chance?'success':rnd<setbackFrom(room,p)?'failure':'complication',amount:0};
+ const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10+(p.character?.skill?.steady??0)?'partial':rnd<setbackFrom(room,p)?'failure':'complication';
  return {result,amount:result==='exceptional'?(a.scope??a.ap)+1:result==='success'?(a.scope??a.ap):result==='partial'?1:0};
 }
 const OUTCOME={exceptional:'Better than you hoped',success:'It worked',partial:'It partly worked',failure:'It did not work',complication:'It went wrong',unavailable:'It came to nothing'};
@@ -471,6 +480,8 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
       if(['contact','passage'].includes(a.intent)){const npc=localAt(room,a,route);if(npc){if(!p.contacts.includes(npc.id))p.contacts.push(npc.id);npc.visible=true}discovery(room,p,route);}
       if(acquired)p.privateUpdates.push('Acquired 1 '+acquired+' from finite local stock.');
       const trait=(ATTR[a.intent]??ATTR.advance)[0];develop(p,trait,successful(result)?2:1);
+      // Temperament is shaped by what a character keeps doing, more slowly than skill.
+      if(live(room)&&TEMPER[a.intent]&&successful(result))develop(p,TEMPER[a.intent],.5);
    }
    if(result==='complication'){p.privateUpdates.push('A setback cost time; you remain in the game.');develop(p,'Composure',1)}
    // Continuous play: a try that fails still teaches a little about the work, and a real setback dents confidence a little.

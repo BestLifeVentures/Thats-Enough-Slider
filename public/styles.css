@@ -146,3 +146,5 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 
 /* A heading that explains itself: tap the i. */
 .what summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer}.what summary::-webkit-details-marker{display:none}.what .i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);color:var(--muted);font-size:12px;font-weight:700;font-style:italic;line-height:1}.what[open] .i{background:var(--yellow);border-color:var(--yellow);color:#1b1a24}.what p{margin:6px 0 0;font-size:14px}.in-short p{margin:6px 0 0}
+
+#pop .modal{z-index:71}#pop .modal-shade{z-index:70}.sum-btn{margin-top:6px;display:inline-flex;align-items:center;gap:6px}.sum-btn .ic{width:16px;height:16px}
