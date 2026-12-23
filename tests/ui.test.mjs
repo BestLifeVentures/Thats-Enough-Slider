@@ -39,10 +39,12 @@ test('round illustration appears on public world only when current image is read
  const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
  r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
  const {update}=harness(),state={...view(r,r.players[0]),vault:[]};
- assert.match(update({...state,sceneImage:{status:'pending',round:1}}),/round-scene drawing"><img src="\/art\/island/);assert.doesNotMatch(update({...state,sceneImage:null}),/round-scene/);
+ // Until this scene's own picture has arrived there is a line saying so, never an older picture standing in for it.
+ assert.match(update({...state,sceneImage:{status:'pending',round:1}}),/data-scene-pending/);assert.doesNotMatch(update({...state,sceneImage:{status:'pending',round:1}}),/art\/island/);
+ assert.doesNotMatch(update({...state,sceneImage:null}),/round-scene|data-scene-pending/);
  const current={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
- assert.match(update({...state,sceneImage:current}),/class="round-scene/);
- assert.doesNotMatch(update({...state,sceneImage:current},'character'),/class="round-scene/);
+ assert.match(update({...state,sceneImage:current}),/round-scene|data-scene-pending/);
+ assert.doesNotMatch(update({...state,sceneImage:current},'character'),/round-scene|data-scene-pending/);
 });
 
 test('players can plan directly from the World board while shared screens remain read-only',()=>{

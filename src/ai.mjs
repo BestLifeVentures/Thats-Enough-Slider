@@ -134,6 +134,7 @@ export function narratorFacts(room){
   ending:room.phase==='finished'?room.results.map(r=>({name:r.profile,safe:r.escaped,by:r.escaped?room.routes.find(x=>x.id===room.players.find(p=>p.id===r.playerId)?.plan)?.name:null})):null,
   // For the ending the narrator gets everyone's part: verified deeds only, never Coin, goals or what anyone kept to themselves.
   everyone:room.phase==='finished'&&(room.rules??1)>=3?room.results.map(r=>({name:r.profile,safe:r.escaped,leftBy:r.escaped?r.did?.way:null,waitedFor:r.escaped?null:r.did?.way,workOn:r.did?.work,opened:r.did?.opened,promisesKept:r.did?.kept,promisesBroken:r.did?.broke,toldTheTable:r.did?.told,passedOnWhatTheyKnew:r.did?.shared,practiced:r.did?.practiced,triedAndWorked:[r.did?.tried,r.did?.worked],trustedBy:r.partners})):undefined,
+  locals:room.phase==='finished'?room.locals:undefined,
   plainVersion:room.phase==='finished'?room.story.at(-1):undefined,
   earlier:(room.narrations??[]).slice(-2)
  };
@@ -160,6 +161,7 @@ const EPILOGUE=`
 THIS IS THE ENDING, AND IT IS DIFFERENT. Tell the whole story of this session, 170 to 260 words, in four short paragraphs separated by a blank line:
 1. How it ended: who reached safety and how, who did not. One exact picture.
 2. How it got there: which ways out were finished, which fell short and by how much, and the turn that decided it.
+The island's own people are in "locals": say in a sentence or two who was asked and came round, what they gave, who would not be bought, and who nobody went to. You may say how a local took it, but only as far as the facts show (someone who came round was glad of the help; someone nobody asked was left with their own worry in "cares").
 3. Each person in "everyone", by name, one or two sentences each: what they actually did (workOn, opened, promises kept or broken, what they told the table or passed on, practice), and what it led to for the others. Leave nobody out. Be fair and specific, never flattering and never scolding.
 4. What it meant: one or two sentences drawing the thread between what people chose and how it ended. Draw it only from the facts given. No moral, no advice.
 Past tense. The rules about plain words, no invented facts, no gore and no hints at secrets or private deals still hold. "plainVersion" is the bare record: say nothing that contradicts it.`;
