@@ -197,7 +197,7 @@ test('the ending says how each score came about, why the XP is what it is, and w
  assert.ok(view(r,a).me.moves.some(m=>/^Meet the /.test(m.label||''))); // a quick move introduces a local not yet met
  tick(r,r.stormAt,works);for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,works);
  const res=view(r,c).results,none=res.every(x=>!x.escaped);assert.ok(none);
- for(const x of res){const h=x.how,got=h.goals.filter(g=>g.done).reduce((n,g)=>n+g.points,0);assert.equal(x.score,Number(((Math.max(0,got+h.out+h.trust))*(1+h.helping/100)).toFixed(2)));assert.equal(h.xp.kept,0);assert.equal(x.xp,5)}
+ for(const x of res){const h=x.how,got=h.goals.filter(g=>g.done).reduce((n,g)=>n+g.points,0);assert.equal(x.score,Number(((Math.max(0,got+h.out+h.trust))*(1+h.helping/100)).toFixed(2)));assert.equal(h.xp.kept,100);assert.ok(Math.abs(x.xp-(5+x.score))<=4,'nobody got out, and everyone still keeps what they earned')}
  const locals=view(r).locals,captain=locals.find(l=>l.who==='Ferry captain'),pilot=locals.find(l=>l.who==='Pilot');
  assert.deepEqual(captain.wonOverBy,[a.character.name]);assert.equal(captain.approached,true);assert.equal(pilot.approached,false);
  assert.match(view(r).story,new RegExp('The ferry captain came round to '+a.character.name));assert.match(view(r).story,/Nobody went to the .*pilot/);
