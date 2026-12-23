@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
 import {STAGES,ORDER,goodsAt} from '../src/stages.mjs';
@@ -340,12 +340,22 @@ test('a deal can be countered with new numbers, answered by the one who proposed
  const word=propose(r,a,{to:b.id,note:'I back you with the pilot later'});assert.equal(word.kind,'immediate');accept(r,b,word.id);
  assert.throws(()=>propose(r,a,{to:b.id}),/empty/);
 });
-test('a well-suited job with the right help is certain, and a job that failed works the next time',async()=>{
+test('a well-suited job with the right help is certain, and a failed job is no surer the next time',async()=>{
  const {chanceOf}=await import('../src/engine.mjs');
  const r=game(),a=r.players[0];for(const k of Object.keys(a.character.capabilities))a.character.capabilities[k]=99;for(const k of Object.keys(a.character.personality))a.character.personality[k]=99;
  assert.equal(say(r,a,'Help with the Harbor ferry').chance,100);a.actions=[];
  for(const k of Object.keys(a.character.capabilities))a.character.capabilities[k]=40;for(const k of Object.keys(a.character.personality))a.character.personality[k]=40;
  const weak=say(r,a,'Help with the Harbor ferry');assert.ok(weak.chance<40);const at=r.routes[0].progress;tick(r,weak.endsAt,()=>99.9);assert.equal(r.routes[0].progress,at);
- const again=say(r,a,'Help with the Harbor ferry');assert.equal(again.chance,100);tick(r,again.endsAt,()=>99.9);assert.ok(r.routes[0].progress>at);
- assert.ok(say(r,a,'Help with the Harbor ferry').chance<100); // it worked, so the next one is a fresh job
+ assert.equal(say(r,a,'Help with the Harbor ferry').chance,weak.chance); // nothing is handed over for failing
+});
+test('passage differs by way out, locals pay from their own pocket, and pushing aboard holds a way out up',()=>{
+ const r=game(4),[a,b,c,d]=r.players,[ferry,rescue,,refuge]=r.routes;
+ assert.equal(passOf(ferry).name,'ferry ticket');assert.equal(passOf(rescue).hand,false);assert.equal(passOf(refuge).name,'refuge bed');
+ rescue.reserved=[{player:a.id,why:'arranged'}];assert.throws(()=>propose(r,a,{to:b.id,seat:'rescue'}),/radio operator keeps that list/);
+ ferry.reserved=[{player:a.id,why:'arranged'}];assert.equal(view(r,a).me.seats.find(s=>s.route==='ferry').pass,'ferry ticket');accept(r,b,propose(r,a,{to:b.id,seat:'ferry'}).id);
+ assert.ok(r.npcs.every(n=>n.coin>=120&&n.coin<=260));
+ ferry.progress=ferry.required;ferry.capacity=3;for(const p of [a,b,c,d])p.plan='ferry';
+ tick(r,r.stormAt,()=>30);assert.equal(r.phase,'commit');pushAboard(r,d);assert.equal(d.pushing,'ferry');for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,()=>30);
+ assert.equal(d.escaped,false);assert.equal(r.players.filter(p=>p.escaped).length,2);assert.ok(b.escaped); // held up: it left one short, and the ticket still boarded
+ assert.match(r.story.at(-1)+JSON.stringify(r.results??''),/push aboard|tried to push/);
 });
