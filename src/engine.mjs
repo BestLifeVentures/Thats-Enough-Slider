@@ -634,7 +634,10 @@ function finale(room,roll){
    // Explicit chosen safety plans only; randomized fair lottery within an overbooked route.
    for(const r of room.routes){if(r.progress<r.required)continue;seatOrder(room,r,roll).slice(0,r.capacity).forEach(p=>escaped.add(p.id));}
    room.players.forEach(p=>{p.escaped=escaped.has(p.id);updateObjectives(room,p,true)});
-   const ratio=escaped.size/room.players.length;const teamMultiplier=ratio**2;
+   const ratio=escaped.size/room.players.length;
+   // Continuous play: a character always keeps what it earned, and the table getting people out adds up to half again.
+   // (The older round rules multiply by the share safe squared, which wipes out a personal game when the table fails.)
+   const teamMultiplier=live(room)?Number((1+ratio*.5).toFixed(2)):ratio**2;
    room.results=room.players.map(p=>{
       const bonds=standing(room,p);
       const base=Math.max(0,p.objectives.filter(o=>o.done).reduce((s,o)=>s+o.points,0)+(p.escaped?5:0)+bonds.points);
