@@ -64,6 +64,8 @@ export function adaptNextCondition(room,completedRound){
  // Prefer the actual coordination pressure created by players' choices. Only
  // a single local modifier is active; existing progress, capacity and deadlines
  // never change. Otherwise use the original seeded forecast for the round.
+ // A turn the game master announced for this round is kept: it was promised to the table.
+ if(room.world.conditions[completedRound]?.fromMaster)return;
  const busy=ongoing.filter(r=>planned(r)>r.capacity).sort((a,b)=>(planned(b)-b.capacity)-(planned(a)-a.capacity)||a.id.localeCompare(b.id))[0];
  if(busy){
    room.world.conditions[completedRound]={routeId:busy.id,source:busy.source??busy.id,delta:5,text:'More people plan on the '+busy.name+' than it can hold, and the arguing makes work there harder this round.'};
@@ -82,7 +84,7 @@ export function discoverOpportunity(room,p,route){
  // transfers access to the same record, not an independent copy of the asset.
  const a=(room.world?.candidates??[]).find(a=>!a.opened&&a.source===(route.source??route.id)&&!p.knowledge.some(k=>k.id===knowledgeId(a)));
  if(!a)return null;
- const entry={id:knowledgeId(a),title:a.name+' opportunity',text:a.description+' Potential places: '+a.capacity+'. Preparation needed: '+a.required+' readiness. '+a.resource+' can assist. You can attempt to organize the '+a.name+' into a new safety option.',source:'Verified local lead'};
+ const entry={id:knowledgeId(a),title:a.name+' opportunity',text:a.description+' Potential places: '+a.capacity+'. Preparation needed: '+a.required+' readiness. '+a.resource+' can assist. You can attempt to organize the '+a.name+' into a new safety option.',source:'Verified local lead',route:a.id};
  p.knowledge.push(entry);return entry;
 }
 export function openOpportunity(room,p,target,eventId){

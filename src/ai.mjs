@@ -31,7 +31,7 @@ category: ${CATEGORIES.join(', ')}.
 intent:
 - advance: work that moves a way out closer (repair, build, haul, organize, persuade a crew to work).
 - discover: find something out, look for people, places or options.
-- contact: talk to or win over a local person. - acquire: get equipment or supplies.
+- contact: talk to or win over a local person. - acquire: get equipment or supplies. For either, when they name someone in locals, set npc to that id.
 - protect: guard or preserve work already done. - passage: arrange a place aboard or inside.
 - activate: organize ONE named opportunity from knownPrivateOpportunities; target is its exact id.
 - develop: working on themselves (category Learn, Practice or Reflect; target null; attribute one exact capability, personality or motivation name).
@@ -63,7 +63,7 @@ const NEEDS_RULING=['other','improvise','invent'];
 const unclear=(room,p,raw)=>NEEDS_RULING.includes(raw?.intent)||raw?.intent!=='develop'&&raw?.intent!=='trade'&&!room.routes.some(r=>r.id===raw?.target)&&!knownOpportunities(room,p).some(o=>o.id===raw?.target);
 export async function interpret(room,p,text,env){
  if(!aiEnabled(env))return localInterpret(text,room,p);
- const data={request:text,world:{round:room.round,condition:worldCondition(room)?.text??null,routes:room.routes.map(({contributors,...r})=>r),knownPrivateOpportunities:knownOpportunities(room,p)},people:room.npcs.filter(n=>n.wants&&!n.done&&knowsPerson(p,n)).map(n=>({id:n.id,role:n.role,wants:wantsText(n)})),players:room.players.filter(x=>x.id!==p.id).map(x=>({id:x.id,player:x.name,character:x.character?.name})),character:{name:p.character.name,capabilities:p.character.capabilities,personality:p.character.personality,styles:p.character.styles},knowledge:p.knowledge,inventory:p.inventory};
+ const data={request:text,world:{round:room.round,condition:worldCondition(room)?.text??null,routes:room.routes.map(({contributors,...r})=>r),knownPrivateOpportunities:knownOpportunities(room,p)},people:room.npcs.filter(n=>n.wants&&!n.done&&knowsPerson(p,n)).map(n=>({id:n.id,role:n.role,wants:wantsText(n)})),locals:room.npcs.filter(n=>!n.dynamic).map(n=>({id:n.id,role:n.role})),players:room.players.filter(x=>x.id!==p.id).map(x=>({id:x.id,player:x.name,character:x.character?.name})),character:{name:p.character.name,capabilities:p.character.capabilities,personality:p.character.personality,styles:p.character.styles},knowledge:p.knowledge,inventory:p.inventory};
  let raw;try{raw=await complete(room,CLASSIFIER,data,env)}catch(e){console.warn('Action classification fallback:',e.message);}
  if(raw&&unclear(room,p,raw))try{raw=await complete(room,RULING,data,env,'rule')??raw}catch(e){console.warn('Ruling skipped:',e.message)}
  return raw??localInterpret(text,room,p);
@@ -100,7 +100,7 @@ notes: one for every player, 20 to 35 words, private to that player, second pers
 
 newcomer: a new local person, when someone's attempt points at one or the table is stuck. Not every round; never two alike. {"role":"Net mender","interest":"what this person cares about, under 15 words","route":"id of the way out they could help","wants":{"kind":"coin|equipment|supplies|time","amount":n},"gives":{"kind":"work|place|equipment|supplies|lead","amount":n},"onlyFor":"the player id when one player's attempt led to this person; null only when nobody's attempt did"}. Fair trades: 1 or 2 equipment, supplies or time, or 40 to 150 coin, for 2 or 3 work, 1 or 2 goods, 1 place or 1 lead. Believable islanders with their own needs, never saviors.
 
-turn: one public change that follows from what the table did or ignored. {"route":"id of an unfinished way out","effect":"easier|harder","text":"one plain sentence, under 22 words, saying what happened"}. Use it when it is earned; otherwise null.
+turn: one public change that follows from what the table did or ignored. {"route":"id of an unfinished way out","effect":"easier|harder","text":"one plain sentence, under 22 words, saying what happened"}. It takes effect next round, never this one. Use it when it is earned; otherwise null.
 
 memory: your own notebook, under 90 words, never shown to anyone. It is all you will remember next time, so carry forward what still matters: threads you opened, who is chasing what, what is unresolved, what you want to pay off later. You get last time's back as memory. Pay threads off; do not restart them.
 
