@@ -10,6 +10,13 @@ export const STAGES={
  build: {name:'Build it',          does:'the hands-on work',                         traits:['Execution','Composure'],         style:'Constructing',verb:'builds on'},
  board: {name:'Get everyone aboard',does:'organizing who goes, when and how',        traits:['Reasoning','Trust'],             style:'Coordinating',verb:'organizes the leaving at'}
 };
+// What supplies and equipment can do depends on the kind of work, not on which way out it is.
+//   'work' : it does part of the job. If the job works, each unit takes it one step further.
+//   'odds' : it helps the job go right (something to offer, something to try it with). Each unit raises the chance.
+// Supplies are things that get used up: food, fuel, rope, timber, blankets. Equipment is things you work with: tools, parts, a radio.
+export const GOODS_ODDS=8;
+const GOODS={size:{},win:{supplies:'odds',equipment:'odds'},gather:{supplies:'work',equipment:'odds'},design:{supplies:'odds',equipment:'work'},build:{supplies:'odds',equipment:'work'},board:{supplies:'work',equipment:'odds'}};
+export const goodsAt=key=>GOODS[key]??{};
 export const ORDER=['size','win','gather','design','build','board'];
 // How the work divides. Every way out needs every kind, in different measure, so different tables suit different ones.
 const SHAPE={

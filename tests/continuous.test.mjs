@@ -246,3 +246,15 @@ test('a question the AI read as an action is still answered, with what doing it 
  // Said as something they do, the same thing is an action with a preview.
  const shown=previewAction(r,a,'I use equipment from the ferry to fix the radio',asAction);assert.equal(shown.intent,'advance');assert.ok(view(r,a).me.pending);
 });
+
+test('supplies and equipment work on any way out, and what they do depends on the kind of work it is at',()=>{
+ const r=game(3),a=r.players[0],ferry=r.routes[0],refuge=r.routes.find(x=>x.id==='shelter'),upTo=(route,key)=>{let n=0;for(const s of route.stages){if(s.key===key)break;n+=s.need}route.progress=n};
+ a.inventory.supplies=2;a.inventory.equipment=2;a.knowledge=[];
+ const look=say(r,a,'Help with the Harbor ferry; use 1 equipment');assert.equal(look.resourceUse,null);a.actions=[]; // sizing it up is about finding out: nothing carried is spent
+ upTo(ferry,'win');const plain=say(r,a,'Help with the Harbor ferry').chance;a.actions=[];
+ const gift=say(r,a,'Help with the Harbor ferry and offer the captain my supplies');assert.equal(gift.goods,'odds');assert.equal(gift.chance,Math.min(92,plain+8));
+ const at=ferry.progress;tick(r,gift.endsAt,works);assert.equal(a.inventory.supplies,1);assert.equal(ferry.progress,at+1); // offered: better chance, no extra work
+ upTo(refuge,'build');const tools=say(r,a,'Help with the High-ground refuge; use 1 equipment');assert.equal(tools.goods,'work'); // a way out that used to take supplies only
+ const was=refuge.progress;tick(r,tools.endsAt,works);assert.equal(refuge.progress,was+2);assert.equal(a.inventory.equipment,1);
+ assert.deepEqual(view(r,a).routes.find(x=>x.id==='shelter').stage.goods,{supplies:'odds',equipment:'work'});
+});
