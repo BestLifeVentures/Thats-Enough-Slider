@@ -82,6 +82,9 @@ export const CHRISTMAS={
  theme:'ice',noPassage:true,work:.66, // nobody boards anything here: no seats, no tickets, no lock-in
  story:'A blizzard shut the North Pole down on Christmas Eve. One delivery has to go out tonight: every town, on time, the right present, and working.',
  goal:'Get one delivery out: every town, on time, the right present, and working.',
+ // Two posts. Whoever holds one names which of its stations comes first, and work there goes better for everyone.
+ // Any character can hold a post; the one it was made for is a little better at it.
+ posts:[{id:'shop',name:'Runs the toy shop',routes:['shop','bench'],suits:'seasonal-elf',boost:6,suited:9},{id:'delivery',name:'Runs the delivery',routes:['letters','sleigh'],suits:'seasonal-santa',boost:6,suited:9}],
  routes:ROUTES,npcs:NPCS,alternatives:[],conditions:CONDITIONS,visible:['foreman','stable'],stockFloor:{supplier:{equipment:2,supplies:2}},
  leads:['The letters clerk works faster when someone brings supplies for the sorting tables.','The shop foreman takes equipment as real help on the benches.','The toy tester will stay late for someone who brings equipment for the rig.','Supplies help the stable master get the reindeer ready.'],
  passes:{},ways:{}, // nothing to board, and no new stations to invent

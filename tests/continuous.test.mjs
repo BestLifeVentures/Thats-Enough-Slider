@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
 import {STAGES,ORDER,goodsAt} from '../src/stages.mjs';
@@ -380,4 +380,16 @@ test('a deal can wait for something the game can see, and goes through the momen
  const t=propose(r,a,{to:b.id,coin:10,when:'standing:rescue'});accept(r,b,t.id);assert.equal(t.status,'waiting');
  a.contacts.push('radio');r.routes[1].contributors[a.id]=1;tick(r,r.deadline+1,()=>30);assert.equal(t.status,'accepted');
  const broke=propose(r,a,{to:b.id,coin:50,when:'ready:air'});accept(r,b,broke.id);a.coin=0;r.routes[2].progress=r.routes[2].required;tick(r,r.deadline+1,()=>30);assert.equal(broke.status,'fell through');
+});
+test('a post is held by one player, who says which station comes first, and work there goes better for everyone',()=>{
+ const r=game(3,{world:'christmas'}),[a,b]=r.players,v=()=>view(r,b).posts.find(x=>x.id==='shop');
+ assert.equal(v().holder,null);const plain=say(r,b,'I help at the toy shop').chance;b.actions=[];
+ holdPost(r,a,{id:'shop',action:'take'});assert.equal(v().holderName,a.character.name);assert.equal(v().priority,'shop');
+ assert.equal(say(r,b,'I help at the toy shop').chance,Math.min(100,plain+v().boost));b.actions=[];
+ assert.throws(()=>holdPost(r,b,{id:'shop',action:'take'}),/Someone holds that post/);assert.throws(()=>holdPost(r,b,{id:'shop',action:'priority',route:'bench'}),/Only the one who holds/);
+ holdPost(r,a,{id:'shop',action:'priority',route:'bench'});assert.equal(say(r,b,'I help at the toy shop').chance,plain);b.actions=[];
+ assert.throws(()=>holdPost(r,a,{id:'shop',action:'priority',route:'sleigh'}),/not one of this post/);
+ holdPost(r,a,{id:'shop',action:'leave'});assert.equal(v().holder,null);holdPost(r,b,{id:'shop',action:'take'});
+ assert.match(r.broadcasts.map(x=>x.text).join(' '),/now runs the toy shop/);
+ assert.equal(view(game(3),game(3).players[0]).posts,undefined); // the island has no posts
 });
