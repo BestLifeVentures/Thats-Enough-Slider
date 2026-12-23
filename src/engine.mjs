@@ -413,8 +413,9 @@ const setbackFrom=(room,p)=>live(room)?clamp(95+(attributeValue(p,'Composure')-5
 // another on the strengths a job leans on is about thirty-three points apart in its chance of working.
 export const SHARP=2;
 export function chanceOf(room,p,a,team=true){
+ if(live(room)&&p.learned?.[jobKey(a)])return 100;
  if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
- if(a.intent==='invent')return live(room)?clamp(55+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-62)*SHARP+skillLean(p,a),8,92):clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
+ if(a.intent==='invent')return live(room)?clamp(55+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-62)*SHARP+skillLean(p,a),8,100):clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
  const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
  const score=weightedAttributeScore(a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
@@ -424,7 +425,7 @@ export function chanceOf(room,p,a,team=true){
  const npc=room.npcs.find(n=>n.id===(activation?.npc??a.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const weather=conditionDifficulty(room,route),difficulty=45+((route.source??route.id)==='air'?10:0)+(weather>0?weather*(p.character?.skill?.weather??1):weather)+(live(room)?Math.max(0,(room.round-1)/room.rounds*6-1)*2:Math.max(0,room.round-2)*2)+(room.balanced?Math.min(12,(p.level-1)*.5):0);
  const goodsBonus=a.goods==='odds'?GOODS_ODDS*Math.min(a.resourceUse?.quantity??0,p.inventory[a.resourceUse?.resource]??0):0;
  const extra=goodsBonus+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent)+skillLean(p,a,{team:cooperating.length>0});
- if(live(room))return clamp(55+(score-(difficulty+17))*SHARP+extra,8,92);
+ if(live(room))return clamp(55+(score-(difficulty+17))*SHARP+extra,8,100); // a strong fit with the right help is a sure thing
  return clamp(55+(score-difficulty)*.7+extra,10,90);
 }
 // What a phone shows beside a move: the trait that matters most here, and the odds in words.
@@ -435,10 +436,13 @@ export function readMove(room,p,a){
  const by=[...attrsOf(a,room)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
  return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',chance:c===null?null:Math.round(c),seconds:live(room)?Math.round(a.seconds??secondsFor(a.intent,a.scope)/pace(room)):undefined,stageName:a.stage?STAGES[a.stage].name:undefined,leans:live(room)?by.slice(0,3):undefined,uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
 }
+const jobKey=a=>[a.intent,a.target??'',a.stage??'',a.npc??''].join(':');
 function assess(room,p,a,roll){
  if(a.intent==='develop'||a.intent==='trade')return {result:'success',amount:0};
  const chance=chanceOf(room,p,a);if(chance===null)return {result:'unavailable',amount:0};
  const rnd=roll();
+ // A job that did not work is never wasted: this character now knows what went wrong, and the next go at the same job works.
+ if(live(room)){const k=jobKey(a);p.learned??={};if(rnd<chance)delete p.learned[k];else p.learned[k]=true}
  if(a.intent==='improvise')return {result:rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<setbackFrom(room,p)?'failure':'complication',amount:0};
  if(a.intent==='invent')return {result:rnd<chance*.15?'exceptional':rnd<chance?'success':rnd<setbackFrom(room,p)?'failure':'complication',amount:0};
  const result=rnd<chance*.18?'exceptional':rnd<chance?'success':rnd<chance+10+(p.character?.skill?.steady??0)?'partial':rnd<setbackFrom(room,p)?'failure':'complication';

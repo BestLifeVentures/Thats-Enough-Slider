@@ -135,7 +135,7 @@ test('characters are sharply different: each is clearly strong at some kinds of 
 });
 test('a steadier character turns fewer failed tries into real setbacks',()=>{
  const count=(composure,rules)=>{const r=game(ORIGINS.slice(0,3),rules?{rules}:{}),p=r.players[0];p.character.personality.Composure=composure;let bad=0;
-  for(let roll=90;roll<100;roll+=.5){p.ap=100;p.actions=[];const a=say(r,p,'Help repair the Harbor ferry');tick(r,a.endsAt,()=>roll);if(view(r,p).me.lastActions[0].result==='complication')bad++}return bad};
+  for(let roll=90;roll<100;roll+=.5){p.ap=100;p.actions=[];p.learned={};const a=say(r,p,'Help repair the Harbor ferry');tick(r,a.endsAt,()=>roll);if(view(r,p).me.lastActions[0].result==='complication')bad++}return bad};
  assert.ok(count(90)<count(50));assert.ok(count(50)<count(20));
 });
 test('the bank is the player\'s: filled by getting out, spent on unlocking characters, never brought into a game',async()=>{

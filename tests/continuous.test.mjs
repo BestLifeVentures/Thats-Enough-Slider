@@ -40,9 +40,10 @@ test('talking, sharing and deals stay open and free while a character is busy',(
 });
 test('a bigger job takes longer, work that suits a character goes faster, and a failed job still takes its time',()=>{
  const r=game(),a=r.players[0],ferry=r.routes[0],before=ferry.progress;
+ Object.defineProperty(a,'learned',{get:()=>({}),set(){},enumerable:false}); // this test is about time, so a failed try teaches nothing here
  const one=say(r,a,'Help with the Harbor ferry');tick(r,one.endsAt,never);assert.equal(ferry.progress,before);assert.equal(view(r,a).me.lastActions[0].result,'failure');
- const big=say(r,a,'Help with the Harbor ferry',{scope:3});assert.ok(Math.abs(big.seconds-3*one.seconds)<=3);tick(r,big.endsAt,never);
- a.character.workStyles.Analyzing=100;const quick=say(r,a,'Help with the Harbor ferry');tick(r,quick.endsAt,never);a.character.workStyles.Analyzing=0;const slow=say(r,a,'Help with the Harbor ferry');
+ const big=say(r,a,'Help with the Harbor ferry',{scope:3});assert.ok(Math.abs(big.seconds-3*one.seconds)<=3);tick(r,big.endsAt,never);a.learned={};
+ a.character.workStyles.Analyzing=100;const quick=say(r,a,'Help with the Harbor ferry');tick(r,quick.endsAt,never);a.learned={};a.character.workStyles.Analyzing=0;const slow=say(r,a,'Help with the Harbor ferry');
  assert.ok(quick.seconds<one.seconds||a.character.workStyles.Analyzing===0);assert.ok(slow.seconds>quick.seconds*1.2,quick.seconds+' vs '+slow.seconds);
 });
 test('the island moves on by itself: chapters close on time, deals are settled, and the record is kept',()=>{
@@ -338,4 +339,13 @@ test('a deal can be countered with new numbers, answered by the one who proposed
  const again=counter(r,a,counter(r,b,propose(r,a,{to:b.id,coin:10}).id,{coin:30}).id,{coin:20});assert.equal(again.awaiting,b.id);accept(r,b,again.id);
  const word=propose(r,a,{to:b.id,note:'I back you with the pilot later'});assert.equal(word.kind,'immediate');accept(r,b,word.id);
  assert.throws(()=>propose(r,a,{to:b.id}),/empty/);
+});
+test('a well-suited job with the right help is certain, and a job that failed works the next time',async()=>{
+ const {chanceOf}=await import('../src/engine.mjs');
+ const r=game(),a=r.players[0];for(const k of Object.keys(a.character.capabilities))a.character.capabilities[k]=99;for(const k of Object.keys(a.character.personality))a.character.personality[k]=99;
+ assert.equal(say(r,a,'Help with the Harbor ferry').chance,100);a.actions=[];
+ for(const k of Object.keys(a.character.capabilities))a.character.capabilities[k]=40;for(const k of Object.keys(a.character.personality))a.character.personality[k]=40;
+ const weak=say(r,a,'Help with the Harbor ferry');assert.ok(weak.chance<40);const at=r.routes[0].progress;tick(r,weak.endsAt,()=>99.9);assert.equal(r.routes[0].progress,at);
+ const again=say(r,a,'Help with the Harbor ferry');assert.equal(again.chance,100);tick(r,again.endsAt,()=>99.9);assert.ok(r.routes[0].progress>at);
+ assert.ok(say(r,a,'Help with the Harbor ferry').chance<100); // it worked, so the next one is a fresh job
 });
