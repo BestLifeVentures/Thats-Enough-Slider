@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf} from '../src/engine.mjs';
+import {reserveScene} from '../src/scene.mjs';
 import {ENERGY,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS} from '../src/energy.mjs';
 const T0=1_000_000_000_000,MIN=60_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
@@ -136,4 +137,51 @@ test('an offer between players stays open until the storm is over, and Coin, goo
  accept(r,b,early.id);assert.equal(b.coin,b.startingCoin+25);
  const late=propose(r,b,{to:a.id,resource:'supplies',quantity:1,requestCoin:10});accept(r,a,late.id);assert.equal(late.status,'accepted');
  assert.throws(()=>propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}),/no time left for work/);
+});
+test('the session clock starts when the host ends the opening, not while it is being read out',()=>{
+ const r=createRoom({code:'OPEN01',hostName:'Jo',duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,TEN[i],'Balanced'));
+ startRoom(r,T0,{opening:true});const storm=r.stormAt,a=r.players[0];
+ assert.equal(view(r).opening,true);assert.equal(view(r).paused,null);assert.equal(view(r).clock.left,storm-T0);
+ assert.throws(()=>say(r,a,'Help repair the Harbor ferry'),/clock starts when the opening is over/);
+ tick(r,T0+70_000,always);assert.equal(r.round,1);assert.equal(a.ap,ENERGY);
+ beginRoom(r,T0+70_000);assert.equal(r.stormAt,storm+70_000);assert.equal(view(r).opening,undefined);assert.doesNotThrow(()=>say(r,a,'Help repair the Harbor ferry'));
+ // Nobody pressed anything: it starts by itself so the table is never stuck.
+ const s=createRoom({code:'OPEN02',hostName:'Jo',now:T0});addPlayer(s,'B');addPlayer(s,'C');s.players.forEach((p,i)=>selectProfile(s,p,TEN[i],'Balanced'));startRoom(s,T0,{opening:true});
+ beginIfDue(s,T0+OPENING_SECONDS*1000-1);assert.ok(s.paused);beginIfDue(s,T0+OPENING_SECONDS*1000);assert.equal(s.paused,null);
+});
+test('Island News reports work as it lands and marks the big moments; what someone learns or practices stays theirs',()=>{
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
+ const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
+ const news=()=>view(r).broadcasts;assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' puts work into the Harbor ferry\\.'));assert.equal(news()[0].level,'written');
+ const look=say(r,b,'Investigate the Coast rescue'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1);
+ ferry.progress=ferry.required-1;a.ap=100;const last=say(r,a,'Help repair the Harbor ferry');tick(r,last.endsAt,works);
+ assert.match(news().at(-1).text,/finishes the Harbor ferry\. It is ready, with room for/);assert.equal(news().at(-1).level,'bulletin');
+ tick(r,T0+r.roundMs+1,works);assert.equal(news().filter(x=>/Harbor ferry/.test(x.text)).length,2); // not said again when the chapter closes
+});
+test('a picture is made for the opening and for big moments only',()=>{
+ const env={IMAGE_ENABLED:'1',AI_IMAGE_BASE_URL:'x',AI_IMAGE_MODEL:'m',OPENAI_API_KEY:'k',AI_API_KEY:'k',IMAGE_MAX_CALLS:'8'},r=game(3);
+ const first=reserveScene(r,env);if(!first)return; // pictures are switched off in this environment
+ tick(r,T0+r.roundMs+1,works);assert.equal(reserveScene(r,env),null);assert.ok(r.sceneImage); // nothing big happened: the picture stays
+ const ferry=r.routes[0];ferry.progress=ferry.required-1;const a=r.players[0];a.ap=100;const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);tick(r,T0+2*r.roundMs+1,works);
+ assert.ok(reserveScene(r,env));
+});
+test('the ending tells everyone\'s part, the same for all to read',()=>{
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
+ const w=say(r,b,'Help repair the Harbor ferry'),s=say(r,c,'Learn Reasoning');tick(r,Math.max(w.endsAt,s.endsAt),works);shareInfo(r,a,{to:b.id,information:a.knowledge[0].id});
+ ferry.progress=ferry.required;ferry.capacity=2;tick(r,r.stormAt,works);commitPlan(r,a,'ferry');commitPlan(r,b,'ferry');commitPlan(r,c,'rescue');tick(r,r.stormAt+1,works);
+ assert.equal(r.phase,'finished');const seen=view(r,c).results,mine=view(r).results;assert.deepEqual(seen.map(x=>x.did),mine.map(x=>x.did));
+ const did=n=>seen.find(x=>x.profile===n.character.name).did;
+ assert.equal(did(b).work['Harbor ferry'],1);assert.equal(did(b).kept,1);assert.equal(did(b).way,'Harbor ferry');assert.equal(did(a).shared,1);assert.equal(did(c).practiced,1);assert.deepEqual(did(c).work,{});
+ assert.ok(!JSON.stringify(seen).includes('"coin"'));
+ const story=view(r).story.split('\n');assert.match(story[0],/2 of 3 people reached safety/);assert.ok(story.length>=5);
+ for(const p of r.players)assert.ok(story.some(l=>l.startsWith(p.character.name+' ')),p.character.name);
+ assert.match(story.join(' '),new RegExp(b.character.name+' put the most into the Harbor ferry and kept every promise, and left by the Harbor ferry'));
+ assert.match(story.join(' '),new RegExp(c.character.name+' .*was left waiting for the Coast rescue'));
+});
+test('quick moves play to the character: two that lean on its own strongest traits, each at its real cost',()=>{
+ const labels={};
+ for(const id of TEN){const r=createRoom({code:'FLAVOR',hostName:'Jo',rules:3,now:T0});addPlayer(r,'B');addPlayer(r,'C');const rest=TEN.filter(x=>x!==id);[id,rest[0],rest[1]].forEach((x,i)=>selectProfile(r,r.players[i],x,'Balanced'));startRoom(r,T0);r.world.conditions=[];const p=r.players[0];
+  const moves=view(r,p).me.moves,own=moves.filter(m=>m.plays);assert.equal(own.length,2,id);labels[id]=own.map(m=>m.plays).join('+');
+  for(const m of own){p.actions=[];p.ap=100;assert.equal(say(r,p,m.text).ap,m.cost,m.text)}}
+ assert.ok(new Set(Object.values(labels)).size>=6,JSON.stringify(labels)); // different characters get different suggestions
 });

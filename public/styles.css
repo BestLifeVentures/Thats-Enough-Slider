@@ -148,3 +148,11 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 .what summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer}.what summary::-webkit-details-marker{display:none}.what .i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--muted);color:var(--muted);font-size:12px;font-weight:700;font-style:italic;line-height:1}.what[open] .i{background:var(--yellow);border-color:var(--yellow);color:#1b1a24}.what p{margin:6px 0 0;font-size:14px}.in-short p{margin:6px 0 0}
 
 #pop .modal{z-index:71}#pop .modal-shade{z-index:70}.sum-btn{margin-top:6px;display:inline-flex;align-items:center;gap:6px}.sum-btn .ic{width:16px;height:16px}
+
+/* Fold-away cards, the latest news line, and the two sides of a deal. */
+.tuck{font-size:13px;white-space:nowrap}.hero.slim>.story,.hero.slim>.notice,.hero.slim>.row.wrap{display:none}.slim-me>:not(.row:first-child){display:none}
+.newsline{border-left:3px solid var(--yellow);padding:2px 0 2px 10px;margin:8px 0}.newsline p{margin:2px 0 0}.newsline small{color:var(--muted)}
+.deal-sides .side{border:1px solid var(--border);border-radius:14px;padding:12px;display:grid;gap:10px}.deal-sides .give{border-left:4px solid var(--orange,#f5923e)}.deal-sides .get{border-left:4px solid #6fd08c}
+.dim .quick{opacity:.55;display:flex;align-items:center;gap:10px}.ws-fold summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
+
+.line.latest p{font-size:1.15em;font-weight:650}

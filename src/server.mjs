@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -49,7 +49,7 @@ async function tell(room){
 }
 // Continuous games move by the clock: nothing to close by hand. Practice players start something whenever they are free.
 function expire(room){
- if((room.rules??1)>=3){const was=room.phase,rev=room.rev??0;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished')finishLives(room,vaults);if((room.rev??0)!==rev)save();return}
+ if((room.rules??1)>=3){beginIfDue(room);const was=room.phase,rev=room.rev??0;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished')finishLives(room,vaults);if((room.rev??0)!==rev)save();return}
  if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
 const server=createServer(async(req,res)=>{
  try{
@@ -69,7 +69,7 @@ const server=createServer(async(req,res)=>{
     if(b.expectedRound!==undefined&&b.expectedRound!==room.round)return respond(res,409,{error:'The round has changed. Review the new scene and try again.'});
     switch(op){
       case 'select':{const snapshot=structuredClone(p);try{selectProfile(room,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b)}catch(e){Object.assign(p,snapshot);throw e}break}
-      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room);hydrateHistories(room,vaults);playBots(room);startScene(room);void tell(room);break;
+      case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<3||room.players.some(x=>!x.character))fail('At least three players must select profiles.');prepareLives(room,vaults);startRoom(room,Date.now(),{opening:true});hydrateHistories(room,vaults);playBots(room);startScene(room);void tell(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
       case 'bot':host(room,p);if(room.phase!=='lobby')fail('The game has started.');attach(addBot(room),accountFor(vaults,null));break;
       case 'propose':answerBot(room,propose(room,p,b));break;
@@ -77,6 +77,7 @@ const server=createServer(async(req,res)=>{
       case 'decline':decline(room,p,b.id);break;
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
       case 'commit':commitAction(room,p,b.id);break;
+      case 'begin':host(room,p);beginRoom(room);break;
       case 'commitplan':commitPlan(room,p,b.route);break;
       case 'pause':pauseRoom(room,Date.now(),p.name);break;
       case 'resume':resumeRoom(room);break;
