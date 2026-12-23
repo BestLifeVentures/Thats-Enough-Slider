@@ -1,6 +1,7 @@
 import { localInterpret, CATEGORIES } from './engine.mjs';
 import { knowsPerson,wantsText } from './master.mjs';
 import { standing } from './bonds.mjs';
+import { settingOf } from './settings.mjs';
 import { knownOpportunities,worldCondition } from './world.mjs';
 // Provider-independent adapter. Configure a Chat Completions-compatible endpoint on the server.
 // The model is never an authority for balances, objective completion, dice, or player consent.
@@ -11,6 +12,7 @@ const config=(env=process.env)=>({base:env.AI_BASE_URL||(anthropicProvider(env)?
 export const aiEnabled=(env)=>{const c=config(env);return Boolean(c.base&&c.model&&c.key)};
 export const aiCanCall=(room,env)=>aiEnabled(env)&&room.aiCalls<config(env).max;
 export async function complete(room,system,user,env,kind='classify'){
+ if(settingOf(room).ai)system=settingOf(room).ai+'\n\n'+system+'\n\n'+settingOf(room).ai;
  const c=config(env);if(!aiCanCall(room,env))return null;room.aiCalls++;
  const claude=anthropicProvider(env),story=kind!=='classify',model=story?c.narrator:c.model,tokens=kind==='master'?6000:story?3500:600;
  const url=c.base.replace(/\/$/,'')+(claude?'/messages':'/chat/completions');

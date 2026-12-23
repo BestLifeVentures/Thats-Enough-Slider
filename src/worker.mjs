@@ -214,7 +214,7 @@ export class GameCoordinator{
        if(open()>=max){const old=Object.entries(index).filter(([,x])=>x.phase==='lobby'&&x.expiresAt<=Date.now()+DAY-3600000).sort((x,y)=>x[1].expiresAt-y[1].expiresAt)[0];if(old)await this.dropRooms(index,[old[0]])}
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
-       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,fast:b.fast,screen:b.screen===true,difficulty:b.difficulty});
+       const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,world:b.world,fast:b.fast,screen:b.screen===true,difficulty:b.difficulty});
        r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);

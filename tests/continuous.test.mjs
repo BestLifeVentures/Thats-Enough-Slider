@@ -292,3 +292,18 @@ test('a long shot takes longer as well as failing more often',()=>{
  const r=game(3),p=r.players[0];p.knowledge=[];const fits=view(r,p).me.fits,best=fits.reduce((a,b)=>b.chance>a.chance?b:a),worst=fits.reduce((a,b)=>b.chance<a.chance?b:a);
  assert.ok(worst.chance<50&&best.chance>=60);assert.ok(worst.seconds>best.seconds*1.15,worst.seconds+' vs '+best.seconds);
 });
+test('the Christmas world tells its own story on the same rules, and the island is untouched',async()=>{
+ const {SETTINGS,relex}=await import('../src/settings.mjs');
+ const r=game(3,{world:'christmas'}),v=view(r,r.players[0]);
+ assert.equal(r.setting,'christmas');assert.equal(v.setting.id,'christmas');assert.ok(v.setting.words.length>40);
+ assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.id),['ferry','rescue','air','shelter']); // the rules keep their own ids
+ assert.deepEqual(r.routes.filter(x=>!x.dynamic).map(x=>x.name),['Main sleigh','Relay depots','Cargo plane','Sled teams']);
+ assert.equal(r.npcs.find(n=>n.id==='captain').role,'Sleigh chief');assert.match(r.story[0],/North Pole/);
+ for(const c of r.world.candidates)assert.ok(SETTINGS.christmas.alternatives[c.id].name===c.name);
+ for(const c of r.world.conditions)assert.doesNotMatch(c.text,/harbor|radio|refuge|vessel/i);
+ assert.equal(localInterpret('I help fix the sleigh',r,r.players[0]).target,'ferry');assert.equal(localInterpret('work on the sled teams',r,r.players[0]).target,'shelter');
+ const said=relex('Storm in 5:00. Pick a way out: 3 seats. Nobody is seated on the island. The storm is here.',SETTINGS.christmas);
+ assert.equal(said,'Launch in 5:00. Pick a delivery run: 3 spots. Nobody is seated at the North Pole. Launch time is here.');
+ assert.doesNotMatch(relex(JSON.stringify([v.story,v.routes.map(x=>[x.name,x.description]),v.me.knowledge.map(k=>k.text)]),SETTINGS.christmas),/island|storm|ferry|harbor/i);
+ const i=game(3),iv=view(i,i.players[0]);assert.equal(iv.setting.id,'island');assert.equal(iv.setting.words,null);assert.equal(i.routes[0].name,'Harbor ferry');assert.equal(relex('the storm',SETTINGS.island),'the storm');
+});

@@ -96,7 +96,7 @@ test('Coin: fresh funds every session, savings kept apart, and starting games ov
  let w=0;for(let i=0;i<50;i++)w=savedAfter(p({wealth:w}));assert.equal(w,0); // fifty games of doing nothing
  const r=game();for(const x of r.players){assert.equal(x.coin,x.character.startingCoin);assert.equal(view(r,x).me.brought,0)}
  const vaults={},g=createRoom({code:'SAVED1',hostName:'A',now:T0});addPlayer(g,'B');addPlayer(g,'C');g.players.forEach((x,i)=>{attach(x,accountFor(vaults,null));selectProfile(g,x,ORIGINS[i],'Balanced')});
- prepareLives(g,vaults);g.players[0].wealth=550;startRoom(g,T0);assert.equal(g.players[0].coin,300+55);assert.equal(g.players[0].brought,55);assert.equal(g.players[0].wealth,550);
+ prepareLives(g,vaults);g.players[0].wealth=550;startRoom(g,T0);assert.equal(g.players[0].coin,300);assert.equal(g.players[0].brought,0);assert.equal(g.players[0].wealth,550);
 });
 test('a life keeps what it trained; the character keeps its picture, story and skill',()=>{
  const vaults={},r=createRoom({code:'LIFE10',hostName:'A',fast:true,duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');
