@@ -135,7 +135,10 @@ export class GameCoordinator{
      })).catch(e=>{console.warn('Game master skipped:',e.message);return null}):Promise.resolve(null);
      const task=turn.then(seen=>narrate(seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
        const c=await current();if(!c)return;
-       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;storyDone(c);await this.persist(c);this.warm(c);
+       if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;
+       // The narrator's telling replaces the plain broadcast in Island News, in place: one broadcast per moment, never two.
+       if(live(c)&&c.phase!=='finished'){const b=(c.broadcasts??[]).findLast?.(x=>x.level==='broadcast');if(b)b.text=story}
+       storyDone(c);await this.persist(c);this.warm(c);
      })).catch(e=>{console.warn('Hosted narration fallback:',e.message);return this.locked(async()=>{const c=await current();if(c){storyDone(c);await this.persist(c);this.warm(c)}}).catch(()=>{})});
      this.ctx.waitUntil?.(task);
    }

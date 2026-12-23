@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {ENERGY,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS} from '../src/energy.mjs';
 const T0=1_000_000_000_000,MIN=60_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
@@ -156,7 +156,7 @@ test('Island News reports work as it lands and marks the big moments; what someo
  const look=say(r,b,'Investigate the Coast rescue'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1);
  ferry.progress=ferry.required-1;a.ap=100;const last=say(r,a,'Help repair the Harbor ferry');tick(r,last.endsAt,works);
  assert.match(news().at(-1).text,/finishes the Harbor ferry\. It is ready, with room for/);assert.equal(news().at(-1).level,'bulletin');
- tick(r,T0+r.roundMs+1,works);assert.equal(news().filter(x=>/Harbor ferry/.test(x.text)).length,2); // not said again when the chapter closes
+ tick(r,T0+r.roundMs+1,works);assert.equal(news().filter(x=>x.level!=='broadcast'&&/Harbor ferry/.test(x.text)).length,2); // the work is not reported a second time when the chapter closes
 });
 test('a picture is made for the opening and for big moments only',()=>{
  const env={IMAGE_ENABLED:'1',AI_IMAGE_BASE_URL:'x',AI_IMAGE_MODEL:'m',OPENAI_API_KEY:'k',AI_API_KEY:'k',IMAGE_MAX_CALLS:'8'},r=game(3);
@@ -201,4 +201,38 @@ test('the ending says how each score came about, why the XP is what it is, and w
  assert.deepEqual(captain.wonOverBy,[a.character.name]);assert.equal(captain.approached,true);assert.equal(pilot.approached,false);
  assert.match(view(r).story,new RegExp('The ferry captain came round to '+a.character.name));assert.match(view(r).story,/Nobody went to the .*pilot/);
  assert.equal(view(r,a).locals.length,locals.length);
+});
+test('asking the game master is free, works while busy, and is kept; doing something still costs',()=>{
+ const r=game(3),[a,b]=r.players;
+ for(const q of ['What do I know about the Harbor ferry?','Could we repair the radio?','What does the ferry captain want?','How do I get better at something?','what can I do'])assert.ok(isQuestion(q),q);
+ for(const d of ['Help repair the Harbor ferry','I talk to the ferry captain','Build a raft from the barn timber','Search the island for equipment'])assert.equal(isQuestion(d),false,d);
+ const act=say(r,a,'Help repair the Harbor ferry'),energy=a.ap;
+ const asked=previewAction(r,a,'What do I know about the Harbor ferry?',localInterpret('What do I know about the Harbor ferry?',r,a)); // busy, and asking anyway
+ assert.deepEqual(asked,{asked:true});assert.equal(a.ap,energy);assert.equal(a.actions.length,1);assert.equal(a.pending??null,null);
+ const chat=view(r,a).me.chat;assert.equal(chat.at(-2).who,'you');assert.equal(chat.at(-1).who,'gm');assert.match(chat.at(-1).text,/Harbor ferry is barely started|Harbor ferry is/);
+ assert.match(chat.at(-1).text,/You know something useful about it/); // a's own lead is about the ferry
+ assert.doesNotMatch(localAnswer(r,b,'What do I know about the Harbor ferry?'),/You know something useful/); // b has no such lead
+ assert.match(localAnswer(r,a,'How do I get better at something?'),/practice Patience/);assert.match(localAnswer(r,a,'What does the pilot want?'),/has not met you yet.*go and talk to them/);
+ // What was started and what came of it are in the same thread, to read again.
+ tick(r,act.endsAt,works);const after=view(r,a).me.chat;assert.ok(after.some(m=>m.kind==='started'));assert.ok(after.some(m=>m.kind==='result'&&/Harbor ferry moved/.test(m.text)));
+ assert.equal(view(r,b).me.chat.length,0);assert.ok(!JSON.stringify(view(r)).includes('You know something useful'));
+ // An answer from the AI is used as given, trimmed, and costs nothing.
+ queueAction(r,b,'Could a raft work?',{intent:'ask',category:'Explore',answer:'There is timber by the boathouse. You have not looked at it yet.'});assert.equal(view(r,b).me.chat.at(-1).text,'There is timber by the boathouse. You have not looked at it yet.');assert.equal(b.ap,ENERGY);
+});
+test('the preview gives the numbers: energy, time and the chance, and the traits it leans on',()=>{
+ const r=game(3),a=r.players[0],shown=previewAction(r,a,'Help repair the Harbor ferry',localInterpret('Help repair the Harbor ferry',r,a));
+ assert.ok(Number.isInteger(shown.chance)&&shown.chance>=10&&shown.chance<=90);assert.equal(shown.seconds,50);assert.equal(shown.leans.length,3);assert.ok(shown.ap>10);
+});
+test('a continuous game moves in chapters of about four minutes, whatever its length',()=>{
+ for(const [minutes,chapters] of [[30,8],[45,11],[60,15]]){const r=createRoom({code:'CHAP'+minutes,hostName:'A',duration:minutes});assert.equal(r.rounds,chapters);assert.ok(r.roundMs>3*60000&&r.roundMs<4.2*60000,String(r.roundMs))}
+ assert.equal(createRoom({code:'OLDCH',hostName:'A',duration:45,rules:2}).rounds,6);
+});
+test('a news broadcast goes out as each chapter turns: where the table stands and what is still in the way',()=>{
+ const r=game(3),a=r.players[0],w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);tick(r,T0+r.roundMs+1,works);
+ const b=view(r).broadcasts.filter(x=>x.level==='broadcast').slice(1);assert.equal(b.length,1); // the first broadcast is the opening itself
+ assert.match(b[0].text,/Nobody can leave yet\./);assert.match(b[0].text,/is the closest of what is left/);assert.match(b[0].text,/Nobody has yet gone to the /);assert.match(b[0].text,/The storm is about \d+ minutes away\./);
+ assert.equal(view(r).story,b[0].text);assert.doesNotMatch(b[0].text,/round/);
+ const ferry=r.routes[0];ferry.progress=ferry.required;assert.match(situationOf(r),new RegExp('The Harbor ferry is ready: room for '+Math.min(ferry.capacity,3)+' of 3'));
+ // Nothing private is in it: no deal, no secret, no name of who holds what.
+ assert.doesNotMatch(b[0].text,new RegExp(a.knowledge[0].text.slice(0,20)));
 });

@@ -51,7 +51,9 @@ export function givesText(room,n){
 // Apply one game-master turn. Every part is optional and checked; a bad part is dropped, never the round.
 export function applyTurn(room,raw){
  if(!raw||typeof raw!=='object'||room.phase!=='connect')return room;
- for(const p of room.players){const t=words(raw.notes?.[p.id],420);p.note=t.length>10?t:null}
+ for(const p of room.players){const t=words(raw.notes?.[p.id],420);p.note=t.length>10?t:null;
+  // The game master's word to one player also lands in their own thread, where it can be read again.
+  if(p.note&&(room.rules??1)>=3){p.chat??=[];p.chat.push({who:'gm',text:p.note,at:Date.now(),kind:'note'})}}
  if(raw.newcomer){const only=room.players.find(p=>p.id===raw.newcomer.onlyFor)??null;addPerson(room,raw.newcomer,only)}
  const memo=words(raw.memory,700);if(memo)room.memory=memo;
  const t=raw.turn,route=t&&room.routes.find(r=>r.id===t.route&&r.progress<r.required),text=words(t?.text,200);
