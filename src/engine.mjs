@@ -311,7 +311,7 @@ function fitFor(p,a,room=null){
  const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
  return s>=64?'suits':s<50?'stretch':'fine';
 }
-export function queueAction(room,p,text,interpretation){if(interpretation?.intent==='ask'&&live(room)){askGM(room,p,text,interpretation.answer);return {asked:true}}assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
+export function queueAction(room,p,text,interpretation){if(live(room)&&(interpretation?.intent==='ask'||isQuestion(text)))return previewAction(room,p,text,interpretation);assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
 // Continuous play: one action at a time. It is paid for and timed the moment it starts, and cannot be called off.
 const pace=room=>room.fast?4:1;
 function idle(room,p){if(live(room)&&p.actions.length)fail((p.character?.name??'Your character')+' is busy until this is done. Talking and deals are still open.')}
@@ -345,7 +345,11 @@ export function askGM(room,p,text,answer){
 export function cancelAction(room,p,actionId){assertConnect(room);if(live(room)&&p.actions.some(a=>a.id===actionId))fail('Once started, it cannot be called off.');p.actions=p.actions.filter(a=>a.id!==actionId);if(p.pending?.id===actionId)p.pending=null;p.ready=false}
 // Look before you spend: the action is understood and priced, and nothing is taken yet. The price and the odds shown here
 // are the ones that apply if the player adds it. Asking again makes a new preview and drops the old one.
-export function previewAction(room,p,text,interpretation){if(interpretation?.intent==='ask'&&live(room)){askGM(room,p,text,interpretation.answer);return {asked:true}}assertConnect(room);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.pending={...a,round:room.round};return a}
+export function previewAction(room,p,text,interpretation){if(interpretation?.intent==='ask'&&live(room)){askGM(room,p,text,interpretation.answer);return {asked:true}}
+ // They asked, and it was read as something to do. Answer the question with what doing it would take, and leave the choice with them.
+ if(live(room)&&isQuestion(text)){let a=null;try{a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a))}catch(err){askGM(room,p,text,err.message);return {asked:true}}
+  askGM(room,p,text,(a.intent==='develop'?'Yes. Working on '+a.attribute+' raises it.':'It could be tried.')+' It would take about '+a.seconds+' seconds and '+a.ap+' energy'+(a.chance!=null&&a.odds!=='sure'?', with about a '+a.chance+'% chance of working':'')+(a.leans?.length?', leaning on '+a.leans.join(', '):'')+'. Say you do it when you want to go ahead.');return {asked:true}}
+ assertConnect(room);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.pending={...a,round:room.round};return a}
 export function commitAction(room,p,actionId){
  assertConnect(room);const a=p.pending;if(!a||a.id!==actionId||a.round!==room.round)fail('That preview is out of date. Say it again to see the cost.');idle(room,p);
  if(usedAP(p)+a.ap>p.ap)fail('That takes '+a.ap+' energy and you have '+Math.floor(p.ap-usedAP(p))+' left.');
@@ -654,7 +658,7 @@ function finishAction(room,p,a,roll){
  room.rev=(room.rev??0)+1;const events=[];p.privateUpdates=[];resolveAction(room,p,a,assess(room,p,a,roll),events,room.round);
  p.actions=p.actions.filter(x=>x.id!==a.id);updateObjectives(room,p);
  p.lastActions=[{text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[],at:a.endsAt},...(p.lastActions??[])].slice(0,40);
- tell(p,'gm',[a.detail??'',...(a.gain?['The '+a.on+' moved '+a.gain+(a.gain===1?' step.':' steps.')]:[]),...(a.told??[]).filter(t=>!/ [+−]\d+$/.test(t))].join(' '),{kind:'result',result:a.result});
+ tell(p,'gm',[(a.detail??'')+'.',...(a.gain?['The '+a.on+' moved '+a.gain+(a.gain===1?' step.':' steps.')]:[]),...(a.told??[]).filter(t=>!/ [+−]\d+$/.test(t)).map(t=>/[.!?]$/.test(t)?t:t+'.')].join(' '),{kind:'result',result:a.result});
  for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}
  // Island News: work that lands is reported as it happens, by name. What someone learned, traded or practiced is theirs to tell.
  const on=a.gain&&room.routes.find(r=>r.id===a.target);

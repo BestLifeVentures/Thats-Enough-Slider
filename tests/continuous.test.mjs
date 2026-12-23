@@ -236,3 +236,14 @@ test('a news broadcast goes out as each chapter turns: where the table stands an
  // Nothing private is in it: no deal, no secret, no name of who holds what.
  assert.doesNotMatch(b[0].text,new RegExp(a.knowledge[0].text.slice(0,20)));
 });
+test('a question the AI read as an action is still answered, with what doing it would take, and nothing is spent or started',()=>{
+ const r=game(3),a=r.players[0];
+ const asAction={category:'Create',intent:'advance',target:'rescue',scope:1,spend:0,style:'Constructing'}; // what the AI returned for a question
+ assert.deepEqual(previewAction(r,a,'Could we use equipment from the ferry to fix the radio?',asAction),{asked:true});
+ assert.equal(a.pending??null,null);assert.equal(a.actions.length,0);assert.equal(a.ap,ENERGY);
+ assert.match(view(r,a).me.chat.at(-1).text,/It could be tried\. It would take about \d+ seconds and \d+ energy, with about a \d+% chance of working, leaning on /);
+ assert.deepEqual(queueAction(r,a,'Can I get better at being patient?',{category:'Practice',intent:'develop',target:null,attribute:'Patience'}),{asked:true});
+ assert.match(view(r,a).me.chat.at(-1).text,/^Yes\. Working on Patience raises it\./);assert.equal(a.actions.length,0);
+ // Said as something they do, the same thing is an action with a preview.
+ const shown=previewAction(r,a,'I use equipment from the ferry to fix the radio',asAction);assert.equal(shown.intent,'advance');assert.ok(view(r,a).me.pending);
+});
