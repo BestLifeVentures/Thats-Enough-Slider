@@ -366,3 +366,7 @@ test('other islanders take places as the storm nears, but never so many that the
  assert.equal(r.placesTaken,1);assert.equal(total(),before-1);assert.ok(total()>r.players.length);
  assert.match(JSON.stringify(r.updates.map(u=>u.publicEvents)),/An islander took a /);
 });
+test('the phone answers no questions while the character is busy',()=>{
+ const r=game(),a=r.players[0];say(r,a,'Help with the Harbor ferry');
+ assert.throws(()=>queueAction(r,a,'What does the captain want?',{intent:'ask',answer:'x'}),/is busy\. Ask the table/);
+});

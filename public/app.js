@@ -559,7 +559,7 @@ function liveActions(){
  return html`<div class="stack">
  ${busyCard()}
  <section class="card stack gm">${sec('talk','Your move')}<small>Say what ${name} does next. You see the chance and the time before anything starts.</small><ul class="can"><li>${ic('ring')}<span><strong>Work on a way out</strong> “I help with the ferry”</span></li><li>${ic('people')}<span><strong>Deal with a local</strong> “I ask the pilot for a seat”</span></li><li>${ic('up')}<span><strong>Train ${name}</strong> “I practice Patience” raises a capability or trait for good</span></li><li>${ic('flag')}<span><strong>Try your own idea</strong> “We build a raft from the barn”</span></li></ul>
- <form id="action" class="stack"><textarea name="text" id="action-text" aria-label="What your character does next" placeholder="${name} …" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<button class="btn" ${asking?'disabled':''}>${asking?'Thinking…':'Go'}</button><small class="muted">To speak, tap the microphone on your keyboard. A quick question is free.</small></form>
+ ${me().busy?'<p class="muted">Closed while '+esc(me().character.name)+' is busy. Talk to the table, make a deal, or plan the next move.</p>':''}<form id="action" class="stack" ${me().busy?'hidden':''}><textarea name="text" id="action-text" aria-label="What your character does next" placeholder="${name} …" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<button class="btn" ${asking?'disabled':''}>${asking?'Thinking…':'Go'}</button><small class="muted">To speak, tap the microphone on your keyboard. A quick question is free.</small></form>
  <div class="thread">${chat.length?chat.map(bubble).join(''):''}</div></section>
  <section class="card stack${p.busy?' dim':''}">${sec('flag','Ideas for '+name)}<small>Best fit for ${name} first. A low chance means someone else at the table is the better pick.${p.busy?' Ready when '+name+' is free.':''}</small><div class="moves">${p.moves.map(idea).join('')}</div>
  <small>Capabilities and traits also grow slowly through use.</small>${state.ai?'':'<small>The AI is off right now, so name a way out, a local or a trait.</small>'}</section>${pendingModal()}</div>`;
@@ -656,6 +656,10 @@ function publicModal(){
 }
 // Paused: one screen over everything, on every phone and the shared screen, until someone starts it again.
 let ending=false;
+// When Island News lands, every phone stops for a moment and shows only the headline. The clock keeps running.
+let lookUntil=0,lookText='';
+function lookUp(before){if(boardCode||!v3()||state?.phase!=='connect'||state.opening||!before||before.code!==state.code)return;const last=l=>(l?.broadcasts||[]).filter(b=>b.level==='broadcast').at(-1),was=last(before),now=last(state);if(now&&now.text!==was?.text&&(before.broadcasts||[]).length){lookText=String(now.text).split(/(?<=[.!?])\s+/).slice(0,2).join(' ');lookUntil=Date.now()+20000;setTimeout(()=>{if(Date.now()>=lookUntil)paintLook()},20100)}}
+function paintLook(){if(!document.body)return;let n=document.querySelector('#lookup');const on=Date.now()<lookUntil&&state?.phase==='connect'&&!state.paused;if(!on){n?.remove();return}if(!n){n=document.createElement('div');n.id='lookup';document.body.append(n)}const html='<div class="modal-shade"></div><div class="modal stack lookup" role="dialog" aria-modal="true" aria-label="Look up"><div class="eyebrow">Island News</div><h2>Look up.</h2><p>'+esc(lookText)+'</p><p class="muted">Talk about it. Phones are back in a moment.</p></div>';if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}}
 function paintPause(){
  if(!document.body)return;let n=document.querySelector('#paused');const z=inPlay()&&state.paused;
  if(!z){n?.remove();ending=false;return}
@@ -671,7 +675,7 @@ function paintPause(){
  if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}
 }
 function paintWorld(){const n=document.querySelector('img.logo+small');const t=(state?.setting?.name??'The Last Departure').toUpperCase();if(n&&n.textContent!==t)n.textContent=t}
-function render(){draw();paintIntro();paintDeal();paintPause();paintWorld()}
+function render(){draw();paintIntro();paintDeal();paintPause();paintWorld();paintLook()}
 function draw(){
  needsRender=false;
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
@@ -839,7 +843,7 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;dealNews(before);if(!state.paused)followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
+ state=next;dealNews(before);lookUp(before);if(!state.paused)followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&!state?.paused&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());document.querySelectorAll('[data-busy]').forEach(x=>x.textContent=mmss(+x.dataset.busy-Date.now()));void poll()},500);

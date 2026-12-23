@@ -206,3 +206,4 @@ button.newsline{display:block;width:100%;text-align:left;background:none;color:i
 .bankline{margin:0}.profile-button .price{font-size:12px}
 .grid.three{grid-template-columns:repeat(3,1fr)}
 .pct{font-weight:800}
+#lookup .modal{text-align:center}#lookup h2{font-size:34px;margin:0}

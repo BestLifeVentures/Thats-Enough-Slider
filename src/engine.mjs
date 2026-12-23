@@ -348,7 +348,7 @@ function fitFor(p,a,room=null){
  const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
  return s>=64?'suits':s<50?'stretch':'fine';
 }
-export function queueAction(room,p,text,interpretation){if(live(room)&&(interpretation?.intent==='ask'||isQuestion(text)))return previewAction(room,p,text,interpretation);assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
+export function queueAction(room,p,text,interpretation){if(live(room)&&(interpretation?.intent==='ask'||isQuestion(text))){if(p.actions.length)fail((p.character?.name??'Your character')+' is busy. Ask the table, not the phone: talking and deals are still open.');return previewAction(room,p,text,interpretation)}assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
 // Continuous play: one action at a time. It is paid for and timed the moment it starts, and cannot be called off.
 const pace=room=>room.fast?4:room.speed??1;
 function idle(room,p){if(live(room)&&p.actions.length)fail((p.character?.name??'Your character')+' is busy until this is done. Talking and deals are still open.')}
