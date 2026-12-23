@@ -23,17 +23,21 @@ test('with no rights at all, the draw is even',()=>{
  for(const w of wins)assert.ok(w>150&&w<250,wins.join(' '));
 });
 test('more rights than places: the earlier right comes first, and a right not used frees the place',()=>{
- const r=game(),[a,b,c,d]=r.players,ferry=r.routes[0];ferry.capacity=2;ferry.reserved=[{player:c.id,why:'founded'},{player:a.id,why:'arranged'},{player:b.id,why:'given'}];
+ const r=game(),[a,b,c,d]=r.players,ferry=r.routes[0];ferry.capacity=2;ferry.reserved=[{player:c.id,why:'arranged'},{player:a.id,why:'arranged'},{player:b.id,why:'given'}];
  r.players.forEach(p=>p.plan='ferry');assert.deepEqual(seatOrder(r,ferry,always).slice(0,2).map(p=>p.id),[c.id,a.id]);
  c.plan='rescue';assert.deepEqual(seatOrder(r,ferry,always).slice(0,2).map(p=>p.id),[a.id,b.id]); // c chose elsewhere
 });
-test('whoever opens a way out holds a place on it',()=>{
+test('finding or opening a way out, or working on it, gives no right to a place on it',()=>{
  const r=game(),a=r.players[0],c=r.world.candidates[0];
  a.knowledge.push({id:'opportunity-'+c.id,title:c.name,text:c.description,source:'Verified local lead',route:c.id});
  say(r,a,'Organize the '+c.name+' as a safety route');resolveRound(r,{roll:always});
- assert.deepEqual(view(r,a).me.seats.map(s=>[s.route,s.why]),[[c.id,'founded']]);assert.deepEqual(view(r,r.players[1]).me.seats,[]);
- // The table sees that a place is spoken for, never whose.
- const shown=view(r).routes.find(x=>x.id===c.id);assert.equal(shown.spokenFor,1);assert.ok(!JSON.stringify(shown).includes(a.id));
+ assert.ok(r.routes.some(x=>x.id===c.id));say(r,a,'Help repair the '+c.name);resolveRound(r,{roll:always});
+ assert.deepEqual(view(r,a).me.seats,[]);assert.equal(view(r).routes.find(x=>x.id===c.id).spokenFor,undefined);
+});
+test('the table sees how many places are spoken for, never whose',()=>{
+ const r=game(),[a,b]=r.players,ferry=r.routes[0];ferry.reserved=[{player:a.id,why:'arranged'},{player:b.id,why:'given'}];
+ for(const v of [view(r),view(r,r.players[2])]){const shown=v.routes.find(x=>x.id==='ferry');assert.equal(shown.spokenFor,2);assert.ok(!JSON.stringify(shown).includes(a.id));assert.ok(!JSON.stringify(shown).includes(b.id))}
+ assert.deepEqual(view(r,r.players[2]).me.seats,[]);assert.equal(view(r,a).me.seats.length,1);
 });
 test('a place a local makes for you is yours',()=>{
  const r=game(),a=r.players[0],ferry=r.routes[0],cap=ferry.capacity;

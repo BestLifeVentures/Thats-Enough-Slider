@@ -356,8 +356,8 @@ function assess(room,p,a,roll){
 const OUTCOME={exceptional:'Better than you hoped',success:'It worked',partial:'It partly worked',failure:'It did not work',complication:'It went wrong',unavailable:'It came to nothing'};
 function successful(result){return ['success','exceptional'].includes(result)}
 function record(p,event){p.events.push(event)}
-// A seat that is someone's by right: they opened the way out, a local made room for them, or a holder passed theirs on
-// in an accepted deal. Rights are honored first, in the order they were established. Only people with no right draw lots.
+// A seat that is someone's by right: a local who controls it made room for them, or a holder passed theirs on in an
+// accepted deal. Finding or opening a way out is not ownership of it, and neither is work put into it. Rights are honored first, in the order they were established. Only people with no right draw lots.
 function reserve(route,p,why){route.reserved??=[];if(route.reserved.some(x=>x.player===p.id))return;route.reserved.push({player:p.id,why});p.privateUpdates?.push('A place on the '+route.name+' is yours by right, if you choose it.')}
 const holdsSeat=(route,p)=>!!route?.reserved?.some(x=>x.player===p.id);
 export function seatOrder(room,route,roll){
@@ -405,11 +405,11 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
    let acquired=null,opened=null;
    if(a.intent==='improvise'&&successful(result)){a.result=result;resolveImprovised(room,p,a,publicEvents,round)}
    if(a.intent==='trade')result=resolveTrade(room,p,a,publicEvents,round);
-   if(a.intent==='invent'&&successful(result)){opened=openIdea(room,p,a.idea);if(!opened){result='unavailable';giveBack(room,p,a)}else{reserve(opened,p,'founded');room.ledger.push({type:'route-opened',id:a.id,round,route:opened.id,by:p.id})}}
+   if(a.intent==='invent'&&successful(result)){opened=openIdea(room,p,a.idea);if(!opened){result='unavailable';giveBack(room,p,a)}else room.ledger.push({type:'route-opened',id:a.id,round,route:opened.id,by:p.id})}
    if(a.intent==='activate'&&!findKnownOpportunity(room,p,a.target)){result='unavailable';amount=0;}
    if(a.intent==='activate'&&successful(result)){
      opened=openOpportunity(room,p,a.target,a.id);
-     if(!opened){result='unavailable';amount=0;}else reserve(opened,p,'founded');
+     if(!opened){result='unavailable';amount=0;}
    }
    if(a.intent==='acquire'&&successful(result)){
      const resource=a.acquireResource??'supplies';
