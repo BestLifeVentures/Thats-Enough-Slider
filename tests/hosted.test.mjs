@@ -252,6 +252,12 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   const b=(await req(app,path+'/join',{name:'B'})).data,c=(await req(app,path+'/join',{name:'C'})).data;
   for(const [i,p] of [a,b,c].entries())assert.equal((await req(app,path+'/select',{fixtureId:['origin-mushroom','origin-owl','origin-robot'][i],ambition:'Balanced'},p.token)).status,200);
   const start=(await req(app,path+'/start',{},a.token)).data;assert.equal(start.rules,3);assert.equal(start.difficulty,'easy');assert.ok(start.clock.stormAt>t);
+  // The clock waits for the opening: nothing can be started, time does not run, and only the host starts it.
+  assert.equal(start.opening,true);assert.equal(start.paused,null);const whole=start.clock.left;
+  assert.match((await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:true},b.token)).data.error,/clock starts when the opening is over/);
+  t+=60_000;assert.equal((await req(app,path+'/state',undefined,b.token)).data.clock.left,whole);
+  assert.equal((await req(app,path+'/begin',{},b.token)).status,403);
+  const begun=(await req(app,path+'/begin',{},a.token)).data;assert.equal(begun.opening,undefined);assert.equal(begun.clock.stormAt,start.clock.stormAt+60_000);
   const acted=await req(app,path+'/act',{text:'Help repair the Harbor ferry',quick:start.me.moves.some(m=>m.text==='Help repair the Harbor ferry')},a.token);
   assert.equal(acted.status,200);assert.ok(acted.data.me.busy);const spent=acted.data.me.ap;assert.ok(spent<100);
   assert.match((await req(app,path+'/act',{text:'Investigate the Coast rescue'},a.token)).data.error,/busy until this is done/);

@@ -75,7 +75,7 @@ function objectiveList(p,balanced,count){
  {id:'process2',label:'Practice a skill once',type:'process',points:5,done:false}
  ]);
 }
-export function startRoom(room,now=Date.now()){
+export function startRoom(room,now=Date.now(),{opening=false}={}){
  if(room.phase!=='lobby')fail('Game already started.');
  if(room.players.length<3)fail('At least 3 players are required.');
  if(room.players.some(p=>!p.character))fail('Everyone must select a character first.');
@@ -95,10 +95,12 @@ export function startRoom(room,now=Date.now()){
  });
  for(const p of room.players)p.began={level:p.level,wealth:p.wealth,workStyles:styleRatings(p.character),...Object.fromEntries(keys.map(k=>[k,{...p.character[k]}]))};
  room.round=1;stamp(room);room.phase='connect';room.deadline=now+room.roundMs+(room.fast?0:45000);
- if(live(room)){room.startedAt=now;room.now=now;room.clockAt=now;room.stormAt=room.deadline+(room.rounds-1)*room.roundMs;room.broadcasts=[];room.chapterEvents=[];room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]))}/* time for the opening */room.story.push('The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet. '+(worldCondition(room)?.text??''));
+ if(live(room)){room.startedAt=now;room.now=now;room.clockAt=now;room.stormAt=room.deadline+(room.rounds-1)*room.roundMs;room.broadcasts=[];room.chapterEvents=[];room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));
+  // The session's time starts when the host has finished the opening, not while it is being read out.
+  if(opening)room.paused={at:now,by:null,opening:true}}/* time for the opening */room.story.push('The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet. '+(worldCondition(room)?.text??''));
 }
 function lookup(room,pid){const p=room.players.find(x=>x.id===pid);if(!p)fail('Player unavailable.');return p}
-function assertConnect(room){if(live(room)){if(room.paused)fail('The game is paused.');if(room.phase!=='connect')fail(room.phase==='commit'?'The storm is here. Nothing more can be started: choose your way out.':'The game is not running.');return}if(room.phase!=='connect'||Date.now()>=room.deadline)fail('The current action window has closed.')}
+function assertConnect(room){if(live(room)){if(room.paused)fail(room.paused.opening?'The clock starts when the opening is over.':'The game is paused.');if(room.phase!=='connect')fail(room.phase==='commit'?'The storm is here. Nothing more can be started: choose your way out.':'The game is not running.');return}if(room.phase!=='connect'||Date.now()>=room.deadline)fail('The current action window has closed.')}
 // Talking, sharing and choosing a way out stay open through the final commitment time.
 function assertTalk(room){if(live(room)&&room.phase==='commit'&&!room.paused)return;assertConnect(room)}
 const knowledgeCount=(room,k)=>informedCount(room,k);
@@ -524,6 +526,34 @@ function settleDeals(room,round){
  // Continuous play: an offer stays open until the storm is over. Nothing lapses in the middle of a conversation.
  if(!live(room))for(const a of room.proposals)if(a.status==='pending')a.status='expired';
 }
+// What each person did, for everyone to see once it is over: the work, the promises, what they passed on, how they left.
+export function deedsOf(room,p){
+ const acts=p.events.filter(e=>e.type==='action'),work={};
+ for(const e of p.events)if(e.type==='contribution'){const n=room.routes.find(r=>r.id===e.target)?.name??(e.target==='table'?'everyone':null);if(n)work[n]=(work[n]??0)+e.gain}
+ const kept=p.events.filter(e=>e.type==='fulfilled').length,broke=p.events.filter(e=>e.type==='broken').length;
+ const deals=room.ledger.filter(e=>e.type==='agreement'&&[e.from,e.to].includes(p.id)).length;
+ const shared=room.players.reduce((n,o)=>n+(o.id===p.id?0:o.knowledge.filter(k=>k.from===(p.character?.name??p.name)).length),0),told=(room.public??[]).filter(k=>k.by===(p.character?.name??p.name)&&!k.claim).length;
+ const grew=p.began?grewSince(p).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0]:null;
+ return {tried:acts.length,worked:acts.filter(e=>successful(e.result)).length,work,practiced:p.events.filter(e=>e.type==='development').length,deals,kept,broke,shared,told,opened:room.ledger.filter(e=>e.type==='route-opened'&&e.by===p.id).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),goals:p.objectives.filter(o=>o.done).length,goalsOf:p.objectives.length,grew:grew?grew.trait:null,way:room.routes.find(r=>r.id===p.plan)?.name??null};
+}
+const listOf=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]??'';
+// The whole story in plain words, from verified facts only. This is what the table reads when the AI narrator is off,
+// and what the narrator is given to tell it better.
+export function epilogue(room){
+ const out=room.players.filter(p=>p.escaped),n=room.players.length,name=p=>p.character?.name??p.name;
+ const ready=room.routes.filter(r=>r.progress>=r.required),close=room.routes.filter(r=>r.progress<r.required&&r.progress/r.required>=.6);
+ const lines=[out.length===n?'Everyone made it. All '+n+' reached safety before the storm.':out.length?out.length+' of '+n+' people reached safety. '+listOf(room.players.filter(p=>!p.escaped).map(name))+' did not.':'Nobody reached safety. The storm came before any way out was ready.',
+  ready.length?listOf(ready.map(r=>'the '+r.name)).replace(/^t/,'T')+' '+(ready.length>1?'were':'was')+' ready in time.'+(close.length?' The '+close[0].name+' was close.':''):close.length?'The '+close[0].name+' came closest, but was not finished.':''];
+ for(const p of room.players){const d=deedsOf(room,p),w=Object.entries(d.work).sort((a,b)=>b[1]-a[1]),bits=[];
+  if(w.length)bits.push('put the most into the '+w[0][0]+(w.length>1?', and worked on '+listOf(w.slice(1).map(x=>'the '+x[0])):''));else bits.push(d.practiced?'spent the time on their own skills':'did little on the ways out');
+  if(d.opened.length)bits.push('opened the '+listOf(d.opened));
+  if(d.kept&&!d.broke)bits.push('kept every promise');else if(d.broke)bits.push(d.kept?'kept some promises and broke others':'broke a promise');
+  if(d.told)bits.push('told the table what they found');else if(d.shared)bits.push('passed on what they knew');
+  lines.push(name(p)+' '+listOf(bits)+', and '+(p.escaped?'left by the '+d.way:d.way?'was left waiting for the '+d.way:'never chose a way out')+'.')}
+ const carry=room.players.map(p=>[name(p),Object.values(deedsOf(room,p).work).reduce((a,b)=>a+b,0)]).sort((a,b)=>b[1]-a[1]);
+ if(carry[0]?.[1]>0&&n>2)lines.push(carry[0][0]+' did the most work for the table'+(carry.at(-1)[1]===0?', and '+carry.at(-1)[0]+' the least.':'.'));
+ return lines.filter(Boolean).join('\n');
+}
 // The storm arrives: who gets out, and what it was worth. Seats are drawn by the engine, never chosen by anyone.
 function finale(room,roll){
    const escaped=new Set();
@@ -540,9 +570,9 @@ function finale(room,roll){
       p.xp+=xp;while(p.xp>=100+8*(p.level-1)){p.xp-=100+8*(p.level-1);p.level++}
       p.wealth=live(room)?savedAfter(p):p.wealth+(p.escaped?p.coin-p.startingCoin:-p.startingCoin);
       if(useful>=2)develop(p,'Contribution',2);if(p.escaped)develop(p,'Confidence',2);
-      return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,xp,teamMultiplier,partners:bonds.partners};
+      return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,xp,teamMultiplier,partners:bonds.partners,did:deedsOf(room,p)};
    }).sort((a,b)=>b.score-a.score);
-   room.phase='finished';room.deadline=0;room.story.push(escaped.size+' of '+room.players.length+' people reached safety. The experience is complete.');
+   room.phase='finished';room.deadline=0;room.story.push(live(room)?epilogue(room):escaped.size+' of '+room.players.length+' people reached safety. The experience is complete.');
 }
 export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/100}={}){
  if(room.phase!=='connect')fail('No round to resolve.');
@@ -570,16 +600,20 @@ export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/10
 // It is safe to call as often as you like, and with the same `now` twice.
 function refill(room,to){const dt=Math.max(0,to-(room.clockAt??to));room.clockAt=to;if(dt)for(const p of room.players)p.ap=Math.min(ENERGY,p.ap+REFILL_A_MINUTE*pace(room)*dt/60000)}
 const forNow=text=>typeof text==='string'?text.replace(/ this round\b/g,' for now').replace(/\bnext round\b/g,'soon'):text;
-const say=(room,at,text,round=room.round)=>{room.broadcasts??=[];room.broadcasts.push({id:room.broadcasts.length+1,at,chapter:round,level:'written',text:forNow(text)})};
+const say=(room,at,text,round=room.round,level='written')=>{room.broadcasts??=[];room.broadcasts.push({id:room.broadcasts.length+1,at,chapter:round,level,text:forNow(text)})};
+const howFar=r=>{const share=r.progress/r.required;return share>=1?'It is ready.':share>=.75?'It is nearly ready.':share>=.45?'It is about half ready.':share>=.2?'There is a long way to go.':'It has barely started.'};
 function finishAction(room,p,a,roll){
  room.rev=(room.rev??0)+1;const events=[];p.privateUpdates=[];resolveAction(room,p,a,assess(room,p,a,roll),events,room.round);
  p.actions=p.actions.filter(x=>x.id!==a.id);updateObjectives(room,p);
  p.lastActions=[{text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[],at:a.endsAt},...(p.lastActions??[])].slice(0,40);
- for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e)}
+ for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}
+ // Island News: work that lands is reported as it happens, by name. What someone learned, traded or practiced is theirs to tell.
+ const on=a.gain&&room.routes.find(r=>r.id===a.target);
+ if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else say(room,a.endsAt,(p.character?.name??p.name)+' puts work into the '+on.name+'. '+howFar(on))}
 }
 function closeChapter(room,at){
  room.rev=(room.rev??0)+1;
- const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[];for(const l of lines)say(room,at,l,round);
+ const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[]; // the lines were already news as each job landed
  for(const n of room.owedNews??[])lookup(room,n.to).privateUpdates.push(n.text);room.owedNews=[];
  settleDeals(room,round);for(const p of room.players)updateObjectives(room,p);
  refresh(room,round);room.updates.push({round,publicEvents:events,condition:room.world?.conditions?.[round-1]?.text??null});
@@ -589,7 +623,7 @@ function closeChapter(room,at){
  // The storm is here. Whatever was under way is cut short and its energy returned; nothing new can start.
  for(const p of room.players){for(const a of p.actions){giveBack(room,p,a);p.lastActions=[{text:a.text,intent:a.intent,result:'unavailable',detail:'The storm cut this short',ap:a.ap,told:['The storm arrived before this was done.'],at},...(p.lastActions??[])].slice(0,40)}p.actions=[];p.pending=null;p.ready=!!p.left}
  room.phase='commit';room.commitUntil=at+COMMIT_SECONDS*1000/pace(room);room.deadline=room.commitUntil;
- const text='The storm is here. Nothing more can be built. Choose your way out.';room.story.push(text);say(room,at,text);
+ const text='The storm is here. Nothing more can be built. Choose your way out.';room.story.push(text);say(room,at,text,round,'bulletin');
 }
 export function tick(room,now=Date.now(),roll=()=>randomInt(0,10000)/100){
  if(!live(room))return room;
@@ -602,11 +636,16 @@ export function tick(room,now=Date.now(),roll=()=>randomInt(0,10000)/100){
   if(now>=room.deadline){refill(room,room.deadline);closeChapter(room,room.deadline);continue}
   refill(room,now);break;
  }
- if(room.phase==='commit'&&(now>=room.commitUntil||room.players.every(p=>p.ready))){room.rev=(room.rev??0)+1;finale(room,roll);say(room,now,room.story.at(-1))}
+ if(room.phase==='commit'&&(now>=room.commitUntil||room.players.every(p=>p.ready))){room.rev=(room.rev??0)+1;finale(room,roll);say(room,now,room.story.at(-1).split('\n')[0],room.round,'bulletin')}
  return room;
 }
 // In the final commitment time a player locks in their way out. When everyone has, the storm is resolved at once.
 export function commitPlan(room,p,route){if(!live(room)||room.phase!=='commit')fail('It is not time to choose yet.');setPlan(room,p,route);p.ready=true;return p.plan}
+// The opening is over: the clock starts. Whoever is hosting does this by finishing or skipping the intro; if nobody does,
+// it starts by itself so a table is never stuck.
+export const OPENING_SECONDS=150;
+export function beginRoom(room,now=Date.now()){if(live(room)&&room.paused?.opening)resumeRoom(room,now);return room}
+export const beginIfDue=(room,now=Date.now())=>{if(live(room)&&room.paused?.opening&&now-room.paused.at>=OPENING_SECONDS*1000)resumeRoom(room,now);return room};
 // Anyone may pause. Paused time does not count: energy, actions under way and the storm all wait.
 export function pauseRoom(room,now=Date.now(),by=null){if(!live(room)||room.paused)return room;tick(room,now);if(!['connect','commit'].includes(room.phase))fail('There is nothing to pause.');room.paused={at:now,by};return room}
 export function resumeRoom(room,now=Date.now()){
@@ -615,6 +654,10 @@ export function resumeRoom(room,now=Date.now()){
  for(const p of room.players)for(const a of p.actions){a.startedAt+=shift;a.endsAt+=shift}
  room.now=now;return room;
 }
+const FLAVOR={Reasoning:n=>'Investigate the '+n+' by reviewing the records',Creativity:n=>'Help repair the '+n+' by improvising with what is lying about',Communication:n=>'Persuade the '+n+' crew to help by talking it through',Resourcefulness:n=>'Help repair the '+n+' using tools from the old stores',Discernment:n=>'Investigate the '+n+' by observing who comes and goes',Execution:n=>'Help repair the '+n+' by building it out step by step',
+ Adaptability:n=>'Help repair the '+n+' by trying an alternative way round the problem',Confidence:n=>'Persuade the '+n+' crew to help by asking them straight',Patience:n=>'Help repair the '+n+' by working slowly and carefully',Trust:n=>'Persuade the '+n+' crew to help by listening to what they need',Assertiveness:n=>'Persuade the '+n+' crew to help by asking for what you need',Composure:n=>'Protect the '+n+' by preparing for what could go wrong'};
+const FLAVOR_LABEL={Reasoning:'Go through the records on',Creativity:'Improvise a fix for',Communication:'Talk the crew round at',Resourcefulness:'Raid the old stores for',Discernment:'Watch and read',Execution:'Build out, step by step,',Adaptability:'Find another way round at',Confidence:'Ask the crew straight at',Patience:'Work slowly and carefully on',Trust:'Hear out the crew at',Assertiveness:'Say what you need at',Composure:'Brace'};
+const FLAVOR_ORDER=p=>[...Object.entries(p.character.capabilities),...Object.entries(p.character.personality)].sort((a,b)=>b[1]-a[1]).map(([k])=>k);
 // Quick moves picked for this character: the best way in for each kind of job, likeliest first.
 export function moves(room,p){
  if(!p.character||!room.routes.length)return [];
@@ -626,14 +669,17 @@ export function moves(room,p){
  // Getting goods is only offered from a local who has some: the one on this way out first, then anyone.
  const has=n=>!n.dynamic&&(localStock(room,n.id)?.[resource]??0)>0,seller=resource&&!have?room.npcs.find(n=>n.id===first.npc&&has(n))??room.npcs.find(n=>homeOf(room,n)===(first.source??first.id)&&has(n))??room.npcs.find(has):null;
  const goods=resource&&have?[read('Help advance the '+first.name+'; use 1 '+resource)]:[...(seller?[{...read('Acquire '+resource+' from the '+seller.role.toLowerCase()+' for the '+first.name),npc:seller.id}]:[]),...(resource&&lyingAbout(room,resource)>0?[{...search(resource),label:'Search the island for '+resource}]:[])];
+ // Continuous play: two suggestions that play to this character's own strongest traits. Every one of the twelve traits
+ // has its own, so no trait is worth more for having better buttons. The wording says HOW, and how is what makes it differ.
+ const flavors=live(room)&&work.length?FLAVOR_ORDER(p).slice(0,2).map((t,i)=>{const r=work[i%work.length],m=read(FLAVOR[t](r.name));return m.intent&&m.intent!=='other'?{...m,label:FLAVOR_LABEL[t]+' the '+r.name,plays:t}:null}).filter(Boolean).slice(0,2):[];
  const weakest=Object.entries(p.character.capabilities).sort((a,b)=>a[1]-b[1])[0][0];
  const found=knownOpportunities(room,p).map(o=>read('Organize the '+o.name+' as a safety route'));
- const all=[...found,...[...jobs,...goods].sort((a,b)=>b.chance-a.chance),{...read('Learn '+weakest),label:'Get better at '+weakest}];
+ const all=[...found,...flavors,...[...jobs,...goods].sort((a,b)=>b.chance-a.chance),{...read('Learn '+weakest),label:'Get better at '+weakest}];
  return [...new Map(all.map(({chance,...m})=>[m.text,m])).values()];
 }
 export const opportunities=(room,p)=>moves(room,p).map(m=>m.text);
 export function view(room,p=null){
- const base={code:room.code,island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8).map(e=>(room.rules??1)>=3?forNow(e):e),condition:(room.rules??1)>=3?forNow(u.condition??null):u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,paused:room.paused?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
+ const base={code:room.code,island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',clock:live(room)?{left:room.paused?Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at):undefined,now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).slice(-60):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8).map(e=>(room.rules??1)>=3?forNow(e):e),condition:(room.rules??1)>=3?forNow(u.condition??null):u.condition??null})),phase:room.phase,hostId:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,opening:room.paused?.opening||undefined,paused:room.paused&&!room.paused.opening?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined})),npcs:room.npcs.filter(n=>p?knowsPerson(p,n):n.visible).map(n=>({id:n.id,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsPerson(x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined})),players:room.players.map(x=>({skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>r)??null,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
  return {...base,me:{id:p.id,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,workStyles:p.character?STYLES.map(k=>({style:k,rating:styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',summary:p.character?summaryOf(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,ready:p.ready,proposals,escaped:p.escaped}};

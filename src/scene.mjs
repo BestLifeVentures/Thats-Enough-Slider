@@ -11,6 +11,9 @@ const timeoutMs=75_000;
 export const imageLimit=(env=process.env)=>Math.max(0,Math.min(8,Math.floor(Number.isFinite(Number(env.IMAGE_MAX_CALLS??6))?Number(env.IMAGE_MAX_CALLS??6):6)));
 export function reserveScene(room,env=process.env){
  if(room.phase==='connect'&&room.sceneImage?.round===room.round)return null;
+ // Continuous play: Island News is mostly words. A picture is made for the opening and when something big changed
+ // (a way out became ready, or a new one appeared); otherwise the last picture stays up.
+ if((room.rules??1)>=3&&room.phase==='connect'&&room.round>1&&!(room.last?.routes??[]).some(r=>r.fresh||r.to>=r.required&&r.from<r.required))return null;
  if(room.phase!=='connect'||!imageEnabled(env)||(room.imageCalls??0)>=imageLimit(env)){room.sceneImage=null;return null}
  const id=randomUUID();room.imageCalls=(room.imageCalls??0)+1;
  room.sceneImage={id,round:room.round,status:'pending',startedAt:Date.now(),chunks:0};
