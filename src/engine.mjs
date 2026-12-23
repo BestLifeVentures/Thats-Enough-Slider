@@ -132,6 +132,8 @@ function terms(room,p,input){
  // Coin for work can be paid up front, once they have tried, or only if it works.
  const payOn=kind==='conditional'&&input.payOn==='tried'?'tried':kind==='conditional'?'done':'now';
  const undertaking=safeText(input.undertaking,40);
+ // A plain deal can wait for something the game can see: a way out being ready, or the people who run it trusting whoever proposed the deal.
+ const wm=/^(ready|standing):([\w-]+)$/.exec(String(input.when??'')),when=wm&&kind==='immediate'&&room.routes.some(r=>r.id===wm[2])?{kind:wm[1],route:wm[2],least:TRUSTED}:null;
  const seat=safeText(input.seat,40);if(seat&&!holdsSeat(room.routes.find(r=>r.id===seat),p))fail('You can only pass on a place that is yours by right.');
  if(seat&&!passOf(room.routes.find(r=>r.id===seat)).hand)fail(passOf(room.routes.find(r=>r.id===seat)).why);
  if(effort&&!room.routes.some(r=>r.id===undertaking))fail('Effort must be associated with a safety route.');
@@ -140,7 +142,7 @@ function terms(room,p,input){
  if(kind==='commitment'&&!effort)fail('A commitment must include effort.');
  if(kind==='immediate'&&effort)fail('Use a commitment or conditional agreement for effort.');
  if(!coin&&!requestCoin&&!information&&!quantity&&!effort&&!seat&&!requestQuantity&&!safeText(input.note))fail('The offer is empty.'); // a promise in words alone is still a deal: nothing enforces it
- return {from:p.id,to:to.id,kind,payOn,coin,requestCoin,information,resource,quantity,requestResource,requestQuantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
+ return {from:p.id,to:to.id,kind,payOn,when,coin,requestCoin,information,resource,quantity,requestResource,requestQuantity,effort,undertaking,seat,refund:kind==='conditional',publicReputation:input.publicReputation===true,round:room.round,note:safeText(input.note)};
 }
 export function propose(room,p,input){assertTalk(room);const t=terms(room,p,input);if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for work. Coin, goods, what you know and a place can still change hands.');
  const previous=input.replace?room.proposals.find(x=>x.id===input.replace&&x.from===p.id&&x.status==='pending'):null;if(input.replace&&!previous)fail('Only a pending proposal can be edited.');
@@ -154,7 +156,13 @@ export function counter(room,p,dealId,input){assertTalk(room);
  const from=lookup(room,old.from),t=terms(room,from,{...input,to:old.to});if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for that work.');
  old.status='countered';const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false,counterOf:old.id,counteredBy:p.id,awaiting:p.id===old.to?old.from:old.to};room.proposals.push(deal);return deal;
 }
-export function decline(room,p,dealId){assertTalk(room);const a=room.proposals.find(x=>x.id===dealId&&x.status==='pending');if(!a||![a.to,a.from].includes(p.id))fail('Proposal is no longer pending.');a.status=(a.counteredBy??a.from)===p.id?'withdrawn':'declined';}
+// Standing of 3 is someone the people running a way out know and have seen keep their word.
+export const TRUSTED=3;
+const whenMet=(room,a)=>{const r=room.routes.find(x=>x.id===a.when.route);return !!r&&(a.when.kind==='ready'?r.progress>=r.required:standingWith(r,lookup(room,a.from))>=a.when.least)};
+// Deals that were agreed and are waiting on something go through the moment it comes true. If someone can no longer pay, it falls through.
+function settleWaiting(room){for(const a of room.proposals.filter(x=>x.status==='waiting')){if(!whenMet(room,a))continue;a.status='pending';a.triggered=true;const from=lookup(room,a.from),to=lookup(room,a.to);
+  try{accept(room,lookup(room,a.awaiting??a.to),a.id);for(const x of [from,to])x.privateUpdates.push('A deal you agreed has gone through: what it was waiting for has happened.')}catch{a.status='fell through';for(const x of [from,to])x.privateUpdates.push('A deal you agreed fell through: someone no longer had what they promised.')}}}
+export function decline(room,p,dealId){assertTalk(room);const a=room.proposals.find(x=>x.id===dealId&&['pending','waiting'].includes(x.status));if(!a||![a.to,a.from].includes(p.id))fail('Proposal is no longer pending.');a.status=(a.counteredBy??a.from)===p.id?'withdrawn':'declined';}
 // Talking is free and so is passing on what you know. Whoever receives it sees who it came from; nobody else learns a thing.
 export function shareInfo(room,p,input){
  assertTalk(room);const to=lookup(room,String(input?.to));if(to.id===p.id)fail('Choose another player.');
@@ -176,6 +184,7 @@ export function claimInfo(room,p,input){
 function transferInfo(room,from,to,k){give(room,from,to,k,'deal')}
 export function accept(room,p,dealId){
  assertTalk(room);const a=room.proposals.find(x=>x.id===dealId);if(!a||(a.awaiting??a.to)!==p.id||a.status!=='pending')fail('This proposal is no longer available.');
+ if(a.when&&!a.triggered&&!whenMet(room,a)){a.status='waiting';a.acceptedAt=Date.now();return a}
  p=lookup(room,a.to); // whoever answers, the one asked is the one the deal was made out to
  if(room.phase==='commit'&&a.effort)fail('The storm is here: there is no time left for that work.');
  const from=lookup(room,a.from);
@@ -738,7 +747,7 @@ function closeChapter(room,at){
  room.rev=(room.rev??0)+1;
  const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[]; // the lines were already news as each job landed
  for(const n of room.owedNews??[])lookup(room,n.to).privateUpdates.push(n.text);room.owedNews=[];
- settleDeals(room,round);for(const p of room.players)updateObjectives(room,p);
+ settleDeals(room,round);if(live(room))settleWaiting(room);for(const p of room.players)updateObjectives(room,p);
  // Other people on the island are trying to leave as well, and they buy places while the table is still deciding.
  if(live(room)&&round>=Math.ceil(room.rounds/2)&&(room.placesTaken??0)<Math.ceil(room.players.length/6)){const open=r=>r.capacity-(r.reserved?.length??0),all=room.routes.reduce((s,r)=>s+r.capacity,0),pick=room.routes.filter(r=>!r.dynamic&&open(r)>1).sort((a,b)=>open(b)-open(a))[0];
   if(pick&&all>room.players.length+1){pick.capacity--;pick.locals=(pick.locals??0)+1;room.placesTaken=(room.placesTaken??0)+1;events.push('An islander took a '+passOf(pick).name+'. The '+pick.name+' has room for '+pick.capacity+' of you now.')}}

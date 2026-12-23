@@ -370,3 +370,13 @@ test('the phone answers no questions while the character is busy',()=>{
  const r=game(),a=r.players[0];say(r,a,'Help with the Harbor ferry');
  assert.throws(()=>queueAction(r,a,'What does the captain want?',{intent:'ask',answer:'x'}),/is busy\. Ask the table/);
 });
+test('a deal can wait for something the game can see, and goes through the moment it is true',()=>{
+ const r=game(),[a,b]=r.players,ferry=r.routes[0];r.placesTaken=99;
+ const d=propose(r,a,{to:b.id,coin:40,when:'ready:ferry'});assert.deepEqual(d.when,{kind:'ready',route:'ferry',least:3});
+ const coin=a.coin;accept(r,b,d.id);assert.equal(d.status,'waiting');assert.equal(a.coin,coin); // agreed, nothing has moved
+ tick(r,r.deadline+1,()=>30);assert.equal(d.status,'waiting');
+ ferry.progress=ferry.required;tick(r,r.deadline+1,()=>30);assert.equal(d.status,'accepted');assert.equal(a.coin,coin-40);
+ const t=propose(r,a,{to:b.id,coin:10,when:'standing:rescue'});accept(r,b,t.id);assert.equal(t.status,'waiting');
+ a.contacts.push('radio');r.routes[1].contributors[a.id]=1;tick(r,r.deadline+1,()=>30);assert.equal(t.status,'accepted');
+ const broke=propose(r,a,{to:b.id,coin:50,when:'ready:air'});accept(r,b,broke.id);a.coin=0;r.routes[2].progress=r.routes[2].required;tick(r,r.deadline+1,()=>30);assert.equal(broke.status,'fell through');
+});
