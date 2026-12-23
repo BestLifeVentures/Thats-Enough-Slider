@@ -112,3 +112,28 @@ test('goods can be found by looking: the island has some lying about, it runs ou
  assert.throws(()=>say(r,r.players[2],'Look around for supplies'),/picked clean of supplies/);assert.equal(r.players[2].ap,energy);
  assert.equal(view(r,r.players[2]).me.moves.some(m=>m.text==='Search the island for supplies'),false);
 });
+// The AI is not called in tests. These feed the engine the kinds of answers the classifier and the game master return,
+// to check each one plays out in continuous play: a player's own way out, an unusual idea, a new local, and a trade with them.
+test('the kinds of answers the AI gives all play out without rounds',()=>{
+ const r=game(3),[a,b,c]=r.players,n=r.routes.length;
+ const raft=queueAction(r,a,'Lash the barn timber into a raft for two',{category:'Create',intent:'invent',target:null,scope:2,spend:0,method:'inventive',style:'Constructing',idea:{name:'Timber raft',about:'Barn timber lashed into a raft that can carry two.',way:'sea',places:2},approach:'build a raft'});
+ assert.equal(raft.intent,'invent');assert.ok(raft.ap>=30);tick(r,raft.endsAt,works);
+ const made=r.routes.find(x=>x.name==='Timber raft');assert.ok(made);assert.equal(r.routes.length,n+1);assert.equal(made.capacity,1); /* a table of three: the engine caps what an idea can hold, whatever was asked */assert.ok(view(r).broadcasts.some(x=>/Timber raft/.test(x.text)));
+ const cook=queueAction(r,b,'Cook a hot meal for everyone at the hall',{category:'Create',intent:'improvise',target:null,scope:1,spend:0,ruling:{effect:'morale',route:null,who:null,goods:null,skills:['Communication','Patience'],odds:'likely',effort:1,means:'Everyone works better for a while.'}});
+ tick(r,cook.endsAt,works);assert.equal(view(r,b).me.lastActions[0].result,'success');assert.ok(r.lift);
+ const meet=queueAction(r,c,'Find someone at the harbor who knows boats',{category:'Explore',intent:'discover',target:'ferry',scope:1,spend:0,style:'Promoting',contactProposal:{role:'Net mender',interest:'Wants the harbor nets saved',wants:{kind:'supplies',amount:1},gives:{kind:'work',amount:2}}});
+ tick(r,meet.endsAt,works);const mender=r.npcs.find(x=>x.role==='Net mender');assert.ok(mender);assert.ok(view(r,c).me.npcs?.length===undefined);assert.ok(view(r,c).npcs.some(x=>x.id===mender.id));assert.ok(!view(r,a).npcs.some(x=>x.id===mender.id)); // only the finder knows them
+ c.inventory.supplies=2;const before=r.routes[0].progress,trade=queueAction(r,c,'Give the net mender supplies for help',{category:'Engage',intent:'trade',npc:mender.id});
+ tick(r,trade.endsAt,works);assert.equal(r.routes[0].progress,before+2);assert.equal(c.inventory.supplies,1);assert.equal(mender.done,true);
+ // An answer with fields the engine does not know, or values out of range, changes nothing it should not.
+ a.ap=100;const odd=queueAction(r,a,'Help repair the Coast rescue',{category:'Create',intent:'advance',target:'rescue',scope:9,spend:0,style:'Flying',cost:1,chance:100,outcome:'exceptional',prohibited:false,extra:{x:1}});
+ assert.equal(odd.scope,3);assert.ok(odd.ap>50);assert.equal(odd.style,'Constructing');
+});
+test('an offer between players stays open until the storm is over, and Coin, goods and what you know can still change hands once it arrives',()=>{
+ const r=game(3),[a,b]=r.players,early=propose(r,a,{to:b.id,coin:25});
+ tick(r,T0+r.roundMs*2+1,works);assert.equal(early.status,'pending'); // two chapters later, still on the table
+ tick(r,r.stormAt,works);assert.equal(r.phase,'commit');
+ accept(r,b,early.id);assert.equal(b.coin,b.startingCoin+25);
+ const late=propose(r,b,{to:a.id,resource:'supplies',quantity:1,requestCoin:10});accept(r,a,late.id);assert.equal(late.status,'accepted');
+ assert.throws(()=>propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}),/no time left for work/);
+});
