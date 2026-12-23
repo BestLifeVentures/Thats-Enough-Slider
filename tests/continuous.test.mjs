@@ -222,7 +222,7 @@ test('asking the game master is free, works while busy, and is kept; doing somet
 });
 test('the preview gives the numbers: time and the chance, the stage it is, and the strengths it leans on',()=>{
  const r=game(3),a=r.players[0],shown=previewAction(r,a,'Help with the Harbor ferry',localInterpret('Help with the Harbor ferry',r,a));
- assert.ok(Number.isInteger(shown.chance)&&shown.chance>=8&&shown.chance<=92);assert.ok(shown.seconds>=40);assert.equal(shown.stageName,'Size it up');assert.deepEqual([...shown.leans].sort(),['Discernment','Patience']);assert.equal(shown.ap,0);
+ assert.ok(Number.isInteger(shown.chance)&&shown.chance>=8&&shown.chance<=92);assert.ok(shown.seconds>=40);assert.equal(shown.stageName,'Investigate');assert.deepEqual([...shown.leans].sort(),['Discernment','Patience']);assert.equal(shown.ap,0);
 });
 test('a continuous game moves in chapters of about four minutes, whatever its length',()=>{
  for(const [minutes,chapters] of [[30,8],[45,11],[60,15]]){const r=createRoom({code:'CHAP'+minutes,hostName:'A',duration:minutes});assert.equal(r.rounds,chapters);assert.ok(r.roundMs>3*60000&&r.roundMs<4.2*60000,String(r.roundMs))}

@@ -685,7 +685,7 @@ function finishAction(room,p,a,roll){
  for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}
  // Island News: work that lands is reported as it happens, by name. What someone learned, traded or practiced is theirs to tell.
  const on=a.gain&&room.routes.find(r=>r.id===a.target);
- if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&next.key!==a.stage;say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. Next it needs '+next.does+'.':howFar(on)),room.round,moved?'bulletin':'written')}}
+ if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&next.key!==a.stage;say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. Next, someone has to '+next.does+'.':howFar(on)),room.round,moved?'bulletin':'written')}}
 }
 // The news broadcast: where things stand for the whole table, and what is still in the way. Verified public facts only.
 // This is what is read when the AI narrator is off, and what the narrator is asked to say better when it is on.
@@ -693,7 +693,7 @@ export function situationOf(room,at=room.now??Date.now()){
  const n=room.players.length,ready=room.routes.filter(r=>r.progress>=r.required),seats=ready.reduce((s,r)=>s+r.capacity,0),open=room.routes.filter(r=>r.progress<r.required).sort((a,b)=>b.progress/b.required-a.progress/a.required);
  const mins=Math.max(1,Math.round((room.stormAt-at)/60000)),untouched=room.npcs.filter(l=>!l.dynamic&&!room.players.some(p=>p.contacts.includes(l.id))).map(l=>l.role.toLowerCase());
  const lines=[ready.length?listOf(ready.map(r=>'the '+r.name)).replace(/^t/,'T')+' '+(ready.length>1?'are':'is')+' ready: room for '+Math.min(seats,n)+' of '+n+'.':'Nobody can leave yet.',
-  open.length&&seats<n?'The '+open[0].name+' is the closest of what is left. '+(stageOf(open[0])?'It is waiting on '+stageOf(open[0]).does+', which takes '+stageOf(open[0]).traits.join(' and ')+'.':howFar(open[0])):'',
+  open.length&&seats<n?'The '+open[0].name+' is the closest of what is left. '+(stageOf(open[0])?'Someone has to '+stageOf(open[0]).does+'. That goes best with '+stageOf(open[0]).traits.join(' and ')+'.':howFar(open[0])):'',
   untouched.length&&seats<n?'Nobody has yet gone to the '+listOf(untouched.slice(0,3))+'.':'',
   forNow(worldCondition(room)?.text??''),'The storm is about '+mins+(mins===1?' minute':' minutes')+' away.'];
  return lines.filter(Boolean).join(' ');
