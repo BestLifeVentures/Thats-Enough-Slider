@@ -135,3 +135,6 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 
 /* What a character knows: current, said by players (not checked), and out of date. */
 .info.old p,.info.old strong{opacity:.6}.info.claim p{font-style:italic}.info-acts{gap:8px;flex-wrap:wrap}.info-acts select,.info-say select{flex:1;min-width:110px}.info details summary{cursor:pointer;color:var(--muted);font-size:13px}
+
+/* Continuous play: what the character is doing now. */
+.busy .energy-bar i{background:var(--orange,#f5923e);transition:width .5s linear}.busy .clock{font-weight:800}
