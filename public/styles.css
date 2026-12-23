@@ -141,3 +141,5 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 
 /* The top bar's four items are buttons: tap one to see what it is for. */
 .purse>button{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}.purse>button:focus-visible{outline:2px solid var(--yellow);border-radius:8px}
+
+.skill{margin:4px 0 0;font-size:14px}.skill span{color:var(--muted)}

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, unlinkS
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
+import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -53,6 +54,7 @@ function expire(room){
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
+  if(req.method==='GET'&&path==='/api/characters')return respond(res,200,Object.fromEntries([...availableProfiles(true),...availableProfiles(true,true)].map(c=>[c.id,lobbyDetails(c)])));
   if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),images:imageEnabled(),mode:'prototype'});
   if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code,rules:undefined});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);

@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,tick,chanceOf,roster,savedAfter,commitPlan} from '../src/engine.mjs';
+import {tenProfiles,template,lobbyDetails,publicIdentity,CAPABILITIES,PERSONALITY,MOTIVATIONS,STYLES} from '../src/characters.mjs';
+import {energyCost,SAVING_CAP,characterSaving} from '../src/energy.mjs';
+import {accountFor,attach,chooseVariation,prepareLives,finishLives} from '../src/vault.mjs';
+const T0=1_000_000_000_000,ORIGINS=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
+function game(ids=ORIGINS.slice(0,3),opts={}){
+ const r=createRoom({code:'CHARS1',hostName:'Jo',duration:45,now:T0,...opts});for(let i=1;i<ids.length;i++)addPlayer(r,'P'+i);
+ r.players.forEach((p,i)=>selectProfile(r,p,ids[i],'Balanced'));startRoom(r,T0);r.world.conditions=[];r.deadline=T0+r.roundMs;r.stormAt=T0+r.rounds*r.roundMs;return r;
+}
+const say=(r,p,text,over={})=>queueAction(r,p,text,{...localInterpret(text,r,p),...over});
+const who=(r,name)=>r.players.find(p=>p.character.name===name),sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+test('the ten are in: eight Origins always, Santa and Elf in season, each with a full sheet, a defining skill and a story',()=>{
+ const ten=tenProfiles(true);assert.deepEqual(ten.map(c=>c.name),['Mushroom','Toaster','Otter','Cactus','Owl','Fox','Robot','Octopus','Santa','Elf']);
+ assert.deepEqual(tenProfiles().map(c=>c.collection),Array(8).fill('Origins'));
+ const coin={Mushroom:300,Toaster:250,Otter:500,Cactus:350,Owl:450,Fox:400,Robot:350,Octopus:300,Santa:600,Elf:200};
+ for(const c of ten){
+  assert.deepEqual(Object.keys(c.capabilities),CAPABILITIES);assert.deepEqual(Object.keys(c.personality),PERSONALITY);assert.deepEqual(Object.keys(c.motivations),MOTIVATIONS);assert.deepEqual(Object.keys(c.workStyles),STYLES);
+  for(const v of [...Object.values(c.capabilities),...Object.values(c.personality),...Object.values(c.motivations),...Object.values(c.workStyles)])assert.ok(Number.isInteger(v)&&v>=0&&v<=100);
+  assert.equal(c.startingCoin,coin[c.name]);assert.ok(c.skill.name&&c.skill.explain);assert.ok(c.background.length>120);assert.ok(!/\b(she|he|her|his|him)\b/i.test(c.background+c.development),c.name);
+ }
+ // Spot checks against the sheets as supplied.
+ const by=n=>ten.find(c=>c.name===n);assert.equal(by('Owl').capabilities.Reasoning,88);assert.equal(by('Cactus').personality.Assertiveness,91);assert.equal(by('Santa').motivations.Contribution,95);assert.equal(by('Elf').workStyles.Constructing,92);assert.equal(by('Robot').workStyles.Promoting,32);assert.equal(by('Fox').capabilities.Execution,34);
+ // Comparable overall potential, not identical profiles.
+ const totals=ten.map(c=>sum(c.capabilities));assert.ok(Math.max(...totals)-Math.min(...totals)<=40,totals.join(' '));assert.ok(new Set(ten.map(c=>JSON.stringify(c.capabilities))).size===10);
+});
+test('portraits point at the supplied pictures: nine on Cloudinary, a placeholder for Octopus, nothing invented',()=>{
+ const ten=tenProfiles(true),art=Object.fromEntries(ten.map(c=>[c.name,c.portrait]));
+ for(const n of ['Mushroom','Toaster','Otter','Cactus','Owl','Fox','Robot'])assert.match(art[n],new RegExp('^https://res\\.cloudinary\\.com/dj0spw2w8/image/upload/[\\w,]+/BLV%20Assets/Jive%20Life/Origins/'+n.toLowerCase()+'-evolved\\.png$'));
+ assert.match(art.Santa,/Seasonal\/santa-original\.png$/);assert.match(art.Elf,/Seasonal\/elf-original\.png$/);assert.equal(art.Octopus,null);
+});
+test('a new game offers the ten; a game on rounds keeps the people it began with',()=>{
+ const now=createRoom({code:'NEWTEN',hostName:'A'}),old=createRoom({code:'OLDSIX',hostName:'A',rules:2}),season=createRoom({code:'SEASON',hostName:'A',christmas:true});
+ assert.deepEqual(roster(now).filter(c=>c.collection!=='Guest').map(c=>c.name),['Mushroom','Toaster','Otter','Cactus','Owl','Fox','Robot','Octopus']);
+ assert.deepEqual(roster(old).filter(c=>c.collection!=='Guest').map(c=>c.name),['Kai','Maya','Ellis','Joe','Austin','Fiona']);
+ assert.deepEqual(roster(season).filter(c=>c.collection==='Seasonal').map(c=>c.name),['Santa','Elf']);
+ assert.throws(()=>selectProfile(now,now.players[0],'core-0','Balanced'),/not available/);assert.equal(template('core-0').name,'Kai'); // an old life is kept, not turned into someone else
+ assert.equal(roster(now).filter(c=>c.collection==='Guest').length,6);assert.equal(template('seat-0').skill,null);
+});
+test('others see the name, picture and defining skill; the numbers stay private',()=>{
+ const r=game(),a=r.players[0],seen=JSON.stringify(view(r,r.players[1]).players.find(x=>x.id===a.id))+JSON.stringify(view(r).players);
+ assert.match(seen,/Choose Your Story/);assert.ok(!seen.includes('"Reasoning"'));assert.ok(!seen.includes('workStyles'));assert.ok(!seen.includes('"Freedom"'));
+ assert.deepEqual(publicIdentity(a.character).skill,{name:'Choose Your Story',explain:a.character.skill.explain});
+ assert.equal(view(r,a).me.character.capabilities.Creativity,82);assert.equal(view(r,a).me.workStyles.find(w=>w.style==='Altering').rating,84);
+ assert.equal(lobbyDetails(a.character).skill.name,'Choose Your Story');
+});
+test('Toaster: everything costs a little less, on top of work style, inside the ceiling',()=>{
+ const toaster=template('origin-toaster'),plain={...toaster,energy:undefined};
+ for(const s of STYLES)assert.ok(energyCost({intent:'improvise',style:s,character:toaster}).cost<=energyCost({intent:'improvise',style:s,character:plain}).cost,s);
+ assert.ok(energyCost({intent:'develop',character:toaster}).cost<energyCost({intent:'develop',character:plain}).cost);
+ assert.ok(characterSaving(toaster,'Sustaining').saving<=SAVING_CAP);
+ // Over a session that is about three more actions, not double.
+ const per=c=>energyCost({intent:'advance',style:'Constructing',character:c}).cost;assert.ok(per(toaster)<per(plain)&&per(plain)/per(toaster)<1.2);
+});
+test('each defining skill leans the odds only where it says, and never past ten points',()=>{
+ const r=game(ORIGINS),ferry=r.routes[0];for(const p of r.players)p.knowledge=[];
+ const odds=(name,a,on=true)=>{const p=who(r,name),k=p.character.skill;if(!on)p.character.skill=null;const c=chanceOf(r,p,{target:ferry.id,scope:1,spend:0,...a},false);p.character.skill=k;return c};
+ const lean=(name,a)=>Math.round((odds(name,a)-odds(name,a,false))*10)/10;
+ assert.equal(lean('Otter',{intent:'contact'}),7);assert.equal(lean('Otter',{intent:'advance'}),0);
+ assert.equal(lean('Cactus',{intent:'passage'}),9);assert.equal(lean('Owl',{intent:'discover'}),9);assert.equal(lean('Fox',{intent:'discover'}),6);
+ assert.equal(lean('Robot',{intent:'advance',scope:2}),8);assert.equal(lean('Robot',{intent:'advance',scope:1}),0);
+ assert.equal(lean('Toaster',{intent:'advance'}),0);assert.equal(lean('Mushroom',{intent:'advance'}),0); // theirs are not about odds
+ const elf=game(['seasonal-elf','origin-owl','origin-fox'],{christmas:true}),e=elf.players[0];e.knowledge=[];const job=s=>({intent:'advance',target:'ferry',scope:1,spend:0,style:s});
+ const base=chanceOf(elf,e,job('Coordinating'),false);assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),8);
+ e.character.skill.odds={advance:50};assert.equal(Math.round(chanceOf(elf,e,job('Constructing'),false)-base),10); // however it is stacked
+});
+test('Octopus: a condition that makes work harder bites half as hard; one that helps, helps in full',()=>{
+ const r=game(['origin-octopus','origin-owl','origin-fox']),o=r.players[0],job={intent:'advance',target:'ferry',scope:1,spend:0};o.knowledge=[];
+ const calm=chanceOf(r,o,job,false);r.world.conditions[0]={source:'ferry',delta:8,text:'x'};const rough=chanceOf(r,o,job,false);
+ const k=o.character.skill;o.character.skill=null;const roughPlain=chanceOf(r,o,job,false);o.character.skill=k;
+ assert.ok(Math.abs((calm-rough)-(calm-roughPlain)/2)<.01);
+ r.world.conditions[0]={source:'ferry',delta:-6,text:'x'};const good=chanceOf(r,o,job,false);o.character.skill=null;assert.equal(chanceOf(r,o,job,false),good);
+});
+test('Mushroom learns more from reflecting and from a failed try; a setback dents confidence a little for anyone',()=>{
+ const r=game(['origin-mushroom','origin-toaster','origin-otter']),[m,t]=r.players;m.character.capabilities.Reasoning=t.character.capabilities.Reasoning=50;
+ const a=say(r,m,'Learn Reasoning'),b=say(r,t,'Learn Reasoning');tick(r,Math.max(a.endsAt,b.endsAt),()=>30);
+ assert.ok(m.character.capabilities.Reasoning-50>t.character.capabilities.Reasoning-50);
+ const before=m.character.capabilities.Resourcefulness,tb=t.character.capabilities.Resourcefulness;m.growth={};t.growth={};
+ for(let i=0;i<4;i++){m.ap=t.ap=100;const x=say(r,m,'Help repair the Harbor ferry'),y=say(r,t,'Help repair the Harbor ferry');tick(r,Math.max(x.endsAt,y.endsAt),()=>92)}
+ assert.ok(m.character.capabilities.Resourcefulness-before>t.character.capabilities.Resourcefulness-tb);
+ const conf=t.character.personality.Confidence;for(let i=0;i<4;i++){t.ap=100;const y=say(r,t,'Help repair the Harbor ferry');tick(r,y.endsAt,()=>99)}
+ assert.ok(t.character.personality.Confidence<conf&&t.character.personality.Confidence>=conf-3);
+});
+test('Coin: fresh funds every session, savings kept apart, and starting games over saves nothing',()=>{
+ const p=(o)=>({wealth:0,brought:0,startingCoin:400,coin:400,escaped:true,...o});
+ assert.equal(savedAfter(p({})),0); // came and went with the same: nothing saved
+ assert.equal(savedAfter(p({coin:500})),100);assert.equal(savedAfter(p({coin:500,escaped:false})),0); // a gain is only saved by someone who got out
+ assert.equal(savedAfter(p({coin:100})),0); // fresh funds lost are simply gone; savings never go below nothing
+ assert.equal(savedAfter(p({wealth:550,brought:55,startingCoin:455,coin:300})),495); // a loss costs at most what was brought along
+ assert.ok(savedAfter(p({wealth:2000,coin:700}))-2000<120); // the more is saved, the less each gain adds
+ let w=0;for(let i=0;i<50;i++)w=savedAfter(p({wealth:w}));assert.equal(w,0); // fifty games of doing nothing
+ const r=game();for(const x of r.players){assert.equal(x.coin,x.character.startingCoin);assert.equal(view(r,x).me.brought,0)}
+ const vaults={},g=createRoom({code:'SAVED1',hostName:'A',now:T0});addPlayer(g,'B');addPlayer(g,'C');g.players.forEach((x,i)=>{attach(x,accountFor(vaults,null));selectProfile(g,x,ORIGINS[i],'Balanced')});
+ prepareLives(g,vaults);g.players[0].wealth=550;startRoom(g,T0);assert.equal(g.players[0].coin,300+55);assert.equal(g.players[0].brought,55);assert.equal(g.players[0].wealth,550);
+});
+test('a life keeps what it trained; the character keeps its picture, story and skill',()=>{
+ const vaults={},r=createRoom({code:'LIFE10',hostName:'A',fast:true,duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>{attach(p,accountFor(vaults,null));selectProfile(r,p,ORIGINS[i],'Balanced')});prepareLives(r,vaults);startRoom(r,T0);
+ const p=r.players[0];p.character.capabilities.Execution=71;p.character.workStyles.Delivering=66;
+ tick(r,r.stormAt,()=>30);for(const x of r.players)commitPlan(r,x,'ferry');tick(r,r.stormAt+1,()=>30);assert.equal(r.phase,'finished');finishLives(r,vaults);
+ const account=vaults[p.accountId],life=account.variations[0],next=createRoom({code:'LIFE11',hostName:'A'}),q=next.players[0];
+ attach(q,account);selectProfile(next,q,'origin-mushroom','Balanced');chooseVariation(account,q,{variationId:life.id});
+ assert.equal(q.character.capabilities.Execution,71);assert.equal(q.character.workStyles.Delivering,66);assert.equal(q.character.skill.name,'Choose Your Story');assert.match(q.character.portrait,/mushroom-evolved/);
+});

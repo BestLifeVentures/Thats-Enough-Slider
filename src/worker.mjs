@@ -322,7 +322,7 @@ export default {
    const path=new URL(req.url).pathname;
    if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
    // Answered here, not by the coordinator: a busy coordinator can keep running the previous version after a deploy.
-   if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries(availableProfiles(true).map(c=>[c.id,lobbyDetails(c)])));
+   if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries([...availableProfiles(true),...availableProfiles(true,true)].map(c=>[c.id,lobbyDetails(c)])));
    const room=()=>env.GAME.get(env.GAME.idFromName('private-playtest-v1'));
    try{
      const known=await identity(req,env,path,code=>room().fetch(new Request(new URL('/api/rooms/'+code+'/state',req.url),{headers:{authorization:req.headers.get('authorization')||''}})));
