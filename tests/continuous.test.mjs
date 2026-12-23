@@ -169,7 +169,7 @@ test('a picture is made for the opening and for big moments only',()=>{
  assert.ok(reserveScene(r,env));
 });
 test('the ending tells everyone\'s part, the same for all to read',()=>{
- const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];r.placesTaken=99;accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
  const w=say(r,b,'Help repair the Harbor ferry'),s=say(r,c,'Learn Reasoning');tick(r,Math.max(w.endsAt,s.endsAt),works);shareInfo(r,a,{to:b.id,information:a.knowledge[0].id});
  ferry.progress=ferry.required;ferry.capacity=2;tick(r,r.stormAt,works);commitPlan(r,a,'ferry');commitPlan(r,b,'ferry');commitPlan(r,c,'rescue');tick(r,r.stormAt+1,works);
  assert.equal(r.phase,'finished');const seen=view(r,c).results,mine=view(r).results;assert.deepEqual(seen.map(x=>x.did),mine.map(x=>x.did));
@@ -350,6 +350,7 @@ test('a well-suited job with the right help is certain, and a failed job is no s
 });
 test('passage differs by way out, locals pay from their own pocket, and pushing aboard holds a way out up',()=>{
  const r=game(4),[a,b,c,d]=r.players,[ferry,rescue,,refuge]=r.routes;
+ r.placesTaken=99; // no islanders buying places in this one
  assert.equal(passOf(ferry).name,'ferry ticket');assert.equal(passOf(rescue).hand,false);assert.equal(passOf(refuge).name,'refuge bed');
  rescue.reserved=[{player:a.id,why:'arranged'}];assert.throws(()=>propose(r,a,{to:b.id,seat:'rescue'}),/radio operator keeps that list/);
  ferry.reserved=[{player:a.id,why:'arranged'}];assert.equal(view(r,a).me.seats.find(s=>s.route==='ferry').pass,'ferry ticket');accept(r,b,propose(r,a,{to:b.id,seat:'ferry'}).id);
@@ -358,4 +359,10 @@ test('passage differs by way out, locals pay from their own pocket, and pushing 
  tick(r,r.stormAt,()=>30);assert.equal(r.phase,'commit');pushAboard(r,d);assert.equal(d.pushing,'ferry');for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,()=>30);
  assert.equal(d.escaped,false);assert.equal(r.players.filter(p=>p.escaped).length,2);assert.ok(b.escaped); // held up: it left one short, and the ticket still boarded
  assert.match(r.story.at(-1)+JSON.stringify(r.results??''),/push aboard|tried to push/);
+});
+test('other islanders take places as the storm nears, but never so many that the table cannot all fit',()=>{
+ const r=game(4),total=()=>r.routes.reduce((s,x)=>s+x.capacity,0),before=total();
+ for(let i=0;i<r.rounds-1;i++)tick(r,r.deadline+1,()=>30);
+ assert.equal(r.placesTaken,1);assert.equal(total(),before-1);assert.ok(total()>r.players.length);
+ assert.match(JSON.stringify(r.updates.map(u=>u.publicEvents)),/An islander took a /);
 });

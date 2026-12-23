@@ -337,7 +337,9 @@ function resolveTrade(room,p,a,publicEvents,round){
  if(!p.contacts.includes(n.id))p.contacts.push(n.id);develop(p,'Communication',2);
  p.privateUpdates.push('The '+n.role.toLowerCase()+' kept the deal: '+givesText(room,n)+'.');return 'success';
 }
-const ODDS={likely:15,even:0,unlikely:-18};
+// How likely an idea is for an ordinary person in a place like this, before the character is counted.
+// A long shot or a remote chance stays possible: tried enough times it can come off, and every try costs time.
+const ODDS={likely:15,even:0,unlikely:-18,longshot:-32,remote:-45};
 const skillOf=(p,a)=>a.ruling.skills.reduce((s,k)=>s+attributeValue(p,k),0)/a.ruling.skills.length;
 // How well this job suits the character: a nudge in words, never the odds.
 function fitFor(p,a,room=null){
@@ -415,7 +417,7 @@ const setbackFrom=(room,p)=>live(room)?clamp(95+(attributeValue(p,'Composure')-5
 // another on the strengths a job leans on is about thirty-three points apart in its chance of working.
 export const SHARP=2;
 export function chanceOf(room,p,a,team=true){
- if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
+ if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),live(room)?3:10,90);
  if(a.intent==='invent')return live(room)?clamp(55+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-62)*SHARP+skillLean(p,a),8,100):clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
  const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
@@ -426,7 +428,7 @@ export function chanceOf(room,p,a,team=true){
  const npc=room.npcs.find(n=>n.id===(activation?.npc??a.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const weather=conditionDifficulty(room,route),difficulty=45+((route.source??route.id)==='air'?10:0)+(weather>0?weather*(p.character?.skill?.weather??1):weather)+(live(room)?Math.max(0,(room.round-1)/room.rounds*6-1)*2:Math.max(0,room.round-2)*2)+(room.balanced?Math.min(12,(p.level-1)*.5):0);
  const goodsBonus=a.goods==='odds'?GOODS_ODDS*Math.min(a.resourceUse?.quantity??0,p.inventory[a.resourceUse?.resource]??0):0;
  const extra=goodsBonus+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent)+skillLean(p,a,{team:cooperating.length>0});
- if(live(room))return clamp(55+(score-(difficulty+17))*SHARP+extra,8,100); // a strong fit with the right help is a sure thing
+ if(live(room))return clamp(55+(score-(difficulty+17))*SHARP+extra,a.ruling?3:8,100); // a strong fit with the right help is a sure thing
  return clamp(55+(score-difficulty)*.7+extra,10,90);
 }
 // What a phone shows beside a move: the trait that matters most here, and the odds in words.
@@ -746,6 +748,9 @@ function closeChapter(room,at){
  const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[]; // the lines were already news as each job landed
  for(const n of room.owedNews??[])lookup(room,n.to).privateUpdates.push(n.text);room.owedNews=[];
  settleDeals(room,round);for(const p of room.players)updateObjectives(room,p);
+ // Other people on the island are trying to leave as well, and they buy places while the table is still deciding.
+ if(live(room)&&round>=Math.ceil(room.rounds/2)&&(room.placesTaken??0)<Math.ceil(room.players.length/6)){const open=r=>r.capacity-(r.reserved?.length??0),all=room.routes.reduce((s,r)=>s+r.capacity,0),pick=room.routes.filter(r=>!r.dynamic&&open(r)>1).sort((a,b)=>open(b)-open(a))[0];
+  if(pick&&all>room.players.length+1){pick.capacity--;pick.locals=(pick.locals??0)+1;room.placesTaken=(room.placesTaken??0)+1;events.push('An islander took a '+passOf(pick).name+'. The '+pick.name+' has room for '+pick.capacity+' of you now.')}}
  // The people who run a way out work on it too, once they have been won over. They never finish it for you.
  if(live(room))for(const r of room.routes){const won=r.stages?.findIndex(s=>s.key==='win')??-1,at=stageOf(r),local=room.npcs.find(n=>n.id===r.npc);if(!local||won<0||!at||at.index<=won||r.progress>=r.required-1)continue;r.progress++;r.crew=(r.crew??0)+1;events.push('The '+local.role.toLowerCase()+' and crew put in a shift on the '+r.name+'.')}
  refresh(room,round);room.updates.push({round,publicEvents:events,condition:room.world?.conditions?.[round-1]?.text??null});
