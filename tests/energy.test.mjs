@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,resolveRound,chanceOf,propose,accept} from '../src/engine.mjs';
 import {accountFor,attach,chooseVariation,prepareLives,finishLives} from '../src/vault.mjs';
-import {ENERGY,UNIT,COST,energyCost,styleOf,styleRatings,styleBand,styleSummary,STYLES} from '../src/energy.mjs';
+import {ENERGY,UNIT,COST,SAVING_CAP,characterSaving,energyCost,styleOf,styleRatings,styleBand,styleSummary,STYLES} from '../src/energy.mjs';
 function game(count=3,opts={}){
  const r=createRoom({code:'ENERGY',hostName:'Jo',duration:30,fast:true,...opts});
  for(let i=1;i<count;i++)addPlayer(r,'Player '+i);
@@ -116,4 +116,17 @@ test('work style ratings belong to one life: growth shows in the summary and is 
  assert.equal(q.character.workStyles.Constructing,grown);
  // A second, new life of the same character starts from the template again.
  const other=createRoom({code:'LIFE03',hostName:'Z',fast:true}),z=other.players[0];selectProfile(other,z,'core-0','Balanced');assert.equal(styleRatings(z.character).Constructing,start);
+});
+test('a defining skill and a work style add up, with a ceiling: no stack of savings runs away',()=>{
+ const flat=Object.fromEntries(STYLES.map(k=>[k,50])),cost=c=>energyCost({intent:'advance',style:'Constructing',character:c}).cost;
+ assert.equal(cost({workStyles:flat}),UNIT);
+ const general={workStyles:flat,energy:{all:.9}}; // cheaper at everything, whatever the work
+ for(const s of STYLES)assert.ok(energyCost({intent:'improvise',style:s,character:general}).cost<UNIT,s);
+ assert.equal(energyCost({intent:'develop',character:general}).cost,Math.round(COST.develop*.9));
+ const both={workStyles:{...flat,Constructing:100},energy:{all:.9}},wild={workStyles:{...flat,Constructing:100},energy:{all:.01,Constructing:500}};
+ assert.ok(cost(both)<cost(general)&&cost(both)<cost({workStyles:{...flat,Constructing:100}}));
+ assert.equal(characterSaving(both,'Constructing').saving,SAVING_CAP);assert.equal(cost(wild),cost(both));assert.equal(cost(both),Math.round(UNIT*(1-SAVING_CAP)));
+ // With every saving there is, and helpful conditions, a round still holds at most six jobs of work, not eight.
+ assert.ok(Math.floor(ENERGY/energyCost({intent:'advance',style:'Constructing',character:wild,condition:-1}).cost)<=6);
+ assert.equal(characterSaving({workStyles:{...flat,Promoting:0},energy:{all:5}},'Promoting').saving,-SAVING_CAP);
 });

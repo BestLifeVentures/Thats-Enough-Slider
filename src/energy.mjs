@@ -46,16 +46,25 @@ export function styleOf(intent,method,named,text=''){
  return said??BY_INTENT[intent];
 }
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+// How a character's own savings combine. Each part is bounded, the parts are ADDED (never multiplied together), and the
+// sum is capped, so a defining skill on top of a strong work style can never run away.
+//   work style: up to 15% either way, from the rating for the kind of work this is
+//   defining skill, one style: points added to that rating (character.energy[Style]); the rating still stops at 100
+//   defining skill, everything: up to 10% either way (character.energy.all, 0.9 = 10% cheaper)
+//   together: never more than 22% cheaper or 22% dearer than the listed price
+export const SKILL_ALL_SWING=.10,SAVING_CAP=.22;
+export function characterSaving(character,style){
+ const rating=style?clamp(styleRatings(character)[style]+(Number(character?.energy?.[style])||0),0,100):50;
+ const fromStyle=STYLE_SWING*(rating-50)/50;
+ const fromSkill=clamp(1-(Number(character?.energy?.all)||1),-SKILL_ALL_SWING,SKILL_ALL_SWING);
+ return {rating,fromStyle,fromSkill,saving:clamp(fromStyle+fromSkill,-SAVING_CAP,SAVING_CAP)};
+}
 // What an action costs this character right now. Inputs are all bounded: the kind of action, its size (1 to 3), the work
-// style, the round's conditions on that way out (-1 easier, 0, +1 harder), and the character's own efficiency.
-// A defining skill may make everything a little cheaper (character.energy.all) or lift one style (character.energy[Style],
-// points added to that rating). Both are optional; nothing sets them yet.
+// style, the round's conditions on that way out (-1 easier, 0, +1 harder), and the character's own savings above.
 export function energyCost({intent,scope=1,style=null,character=null,condition=0,units=null}){
  const size=units??(SCALES.includes(intent)?clamp(Math.round(scope)||1,1,3):1);
  const base=(COST[intent]??UNIT)*size;
- const rating=style?clamp(styleRatings(character)[style]+(Number(character?.energy?.[style])||0),0,100):50;
- const how=1-STYLE_SWING*(rating-50)/50;
- const all=clamp(Number(character?.energy?.all)||1,.8,1.2);
+ const own=characterSaving(character,style);
  const world=1+.1*clamp(Math.sign(condition),-1,1);
- return {cost:clamp(Math.round(base*how*all*world),5,ENERGY),style,rating,band:style?styleBand(rating):null,size};
+ return {cost:clamp(Math.round(base*(1-own.saving)*world),5,ENERGY),style,rating:own.rating,band:style?styleBand(own.rating):null,size,saving:own.saving};
 }
