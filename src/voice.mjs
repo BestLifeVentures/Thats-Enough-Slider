@@ -22,7 +22,7 @@ const list=n=>n.length<2?n.join(''):n.slice(0,-1).join(', ')+' and '+n.at(-1);
 export const introLines=r=>["A storm broke the island. The ferry won't sail. The radio is dead. The runway is buried. Another storm is coming, and nobody can leave.",
  ...(r.phase==='lobby'?[]:[(NUMBERS[r.players.length]??r.players.length)+' people are stuck here. '+list(r.players.map(p=>p.character?.name??p.name))+'.',
  (NUMBERS[r.routes.length]??r.routes.length)+' ways off, and none of them work. Fix one together. Seats are limited, so not everyone may fit.',
- (NUMBERS[r.rounds]??r.rounds)+' rounds until the storm. Talk out loud and make deals. Spend your energy on what your character does. Pick a way out, then tap ready. The more people who make it, the better everyone does.'])];
+ (r.rules??1)>=3?'The storm is on its way. Talk out loud and make deals: that is always free. Your character does one thing at a time, and it costs energy, which comes back. Pick a way out. When the storm hits, lock it in. The more people who make it, the better everyone does.':(NUMBERS[r.rounds]??r.rounds)+' rounds until the storm. Talk out loud and make deals. Spend your energy on what your character does. Pick a way out, then tap ready. The more people who make it, the better everyone does.'])];
 export const voiceKeys=code=>[voiceKey(code),...Array.from({length:MAX_PIECES},(_,i)=>voiceKey(code)+':'+i),...[0,1,2,3].map(i=>voiceKey(code)+':intro:'+i)];
 // What a voice id stands for: its lines, where they are kept and how often recording may still be tried.
 export function voiceJob(r,id){

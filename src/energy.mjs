@@ -1,10 +1,10 @@
 // Energy: one resource for everything a character does in a round. Every number that sets a cost lives in this file,
 // and every one is provisional. The AI never sees or sets a cost: it names the kind of action, the engine prices it.
 // Rules 1 = the old action points (2 to 4 a round by table size). A game keeps the rules it started with.
-export const RULES=2;
+export const RULES=3;
 export const defaultRules=()=>[1,2,3].includes(Number(globalThis.process?.env?.JIVE_RULES))?Number(globalThis.process.env.JIVE_RULES):RULES;
-// Rules 3 = continuous play: no rounds. Energy refills with time, one action runs at a time, each resolves when it is done.
-// Opt-in until its screens exist (createRoom rules:3, or JIVE_RULES=3).
+// Rules 3 = continuous play, how every new game is played: no rounds. Energy refills with time, one action runs at a
+// time, each resolves when it is done. A game that began on rounds (1 or 2) finishes on them.
 export const continuous=room=>(room?.rules??1)>=3;
 export const energetic=room=>(room?.rules??1)>=2;
 export const ENERGY=100;

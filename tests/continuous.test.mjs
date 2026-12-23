@@ -98,3 +98,17 @@ test('games on the round rules are untouched by any of this',()=>{
  const before=JSON.stringify(r);tick(r,Date.now()+99*MIN);assert.equal(JSON.stringify(r),before);assert.equal(view(r).clock,null);
  const p=r.players[0];say(r,p,'Help repair the Harbor ferry');say(r,p,'Investigate the Coast rescue');assert.equal(p.actions.length,2);assert.doesNotThrow(()=>cancelAction(r,p,p.actions[0].id));
 });
+test('a new game has no rounds unless it began on them',()=>{
+ const r=createRoom({code:'NEWGAM',hostName:'Jo'});assert.equal(r.rules,3);assert.equal(createRoom({code:'OLDGAM',hostName:'Jo',rules:2}).rules,2);
+});
+test('goods can be found by looking: the island has some lying about, it runs out, and nothing is taken when it has',()=>{
+ const r=game(4),[a,b]=r.players,have=a.inventory.equipment??0,lying=view(r).island.equipment;assert.ok(lying>=2);
+ const act=say(r,a,'Search the island for equipment');assert.equal(act.intent,'improvise');assert.equal(act.ruling.goods,'equipment');
+ tick(r,act.endsAt,works);assert.equal(a.inventory.equipment,have+1);assert.equal(view(r).island.equipment,lying-1);
+ assert.match(view(r,a).me.lastActions[0].told.join(' '),/came away with 1 equipment/);
+ // The quick move is offered to someone who lacks what the nearest job needs, at its real price.
+ b.inventory.equipment=0;const quick=view(r,b).me.moves.find(m=>/^Search the island for/.test(m.text));assert.ok(quick);assert.equal(say(r,b,quick.text).ap,quick.cost);
+ r.world.stock.island.supplies=0;const energy=r.players[2].ap;
+ assert.throws(()=>say(r,r.players[2],'Look around for supplies'),/picked clean of supplies/);assert.equal(r.players[2].ap,energy);
+ assert.equal(view(r,r.players[2]).me.moves.some(m=>m.text==='Search the island for supplies'),false);
+});

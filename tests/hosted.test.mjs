@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check the round-by-round hosted flow; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GameCoordinator} from '../src/worker.mjs';
@@ -244,10 +245,10 @@ test('anyone can pause, nothing moves while paused, and ending early frees every
  assert.equal((await go('resume',{},b.token)).data.phase,'ended');
 });
 test('a hosted game without rounds: actions resolve by the clock, are saved once, the storm brings a final choice, and everyone is resolved together',async()=>{
- const real=Date.now;let t=real();Date.now=()=>t;
+ const real=Date.now,pinned=process.env.JIVE_RULES;let t=real();Date.now=()=>t;delete process.env.JIVE_RULES; // a new game today
  try{
   const storage=new Storage(),{app}=coordinator(storage);
-  const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,continuous:true,difficulty:'easy'})).data,path='/api/rooms/'+a.code;
+  const a=(await req(app,'/api/rooms',{hostName:'A',accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,difficulty:'easy'})).data,path='/api/rooms/'+a.code;
   const b=(await req(app,path+'/join',{name:'B'})).data,c=(await req(app,path+'/join',{name:'C'})).data;
   for(const [i,p] of [a,b,c].entries())await req(app,path+'/select',{fixtureId:'core-'+i,ambition:'Balanced'},p.token);
   const start=(await req(app,path+'/start',{},a.token)).data;assert.equal(start.rules,3);assert.equal(start.difficulty,'easy');assert.ok(start.clock.stormAt>t);
@@ -270,5 +271,5 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   for(const p of [a,b])assert.equal((await req(app,path+'/commitplan',{route:'ferry'},p.token)).data.phase,'commit');
   const end=(await req(app,path+'/commitplan',{route:'rescue'},c.token)).data;assert.equal(end.phase,'finished');assert.equal(end.results.length,3);
   assert.ok(!JSON.stringify((await req(app,path+'/board')).data).includes(a.token));
- }finally{Date.now=real}
+ }finally{Date.now=real;process.env.JIVE_RULES=pinned}
 });

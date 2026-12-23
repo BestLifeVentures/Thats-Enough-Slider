@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check seat rights through whole round games; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,resolveRound,propose,accept,setPlan,seatOrder} from '../src/engine.mjs';

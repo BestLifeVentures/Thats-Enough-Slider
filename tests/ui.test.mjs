@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check screens of a game on rounds; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

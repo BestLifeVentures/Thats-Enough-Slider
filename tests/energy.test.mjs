@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check energy on the round rules; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,resolveRound,chanceOf,propose,accept} from '../src/engine.mjs';

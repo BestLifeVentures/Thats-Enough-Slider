@@ -1,3 +1,4 @@
+process.env.JIVE_RULES??='2'; // these check round-stamped records; games that began on rounds still finish on them
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,localInterpret,resolveRound,chanceOf,propose,accept,shareInfo,discloseInfo,claimInfo} from '../src/engine.mjs';

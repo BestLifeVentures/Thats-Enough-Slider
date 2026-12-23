@@ -138,3 +138,6 @@ body:has(.gamebar) .mast{position:static}.gamebar{position:sticky;top:0;z-index:
 
 /* Continuous play: what the character is doing now. */
 .busy .energy-bar i{background:var(--orange,#f5923e);transition:width .5s linear}.busy .clock{font-weight:800}
+
+/* The top bar's four items are buttons: tap one to see what it is for. */
+.purse>button{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}.purse>button:focus-visible{outline:2px solid var(--yellow);border-radius:8px}
