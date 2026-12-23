@@ -154,3 +154,16 @@ test('the bank is the player\'s: filled by getting out, spent on unlocking chara
  assert.throws(()=>chooseVariation(a,me,{}),/Unlock this character for 100 Coin/);chooseVariation(a,me,{unlock:true});assert.equal(a.bank,150);assert.equal(priceFor(a,ORIGINS[4]),200);
  selectProfile(n,me,ORIGINS[4],'Balanced');assert.throws(()=>chooseVariation(a,me,{unlock:true}),/costs 200 Coin/);assert.equal(a.bank,150);
 });
+test('Coin trains a character slowly, and one owner opens a world for the table',async()=>{
+ const {train,trainLeft,TRAIN_PRICE,worldPrice,unlockWorld,openWorld}=await import('../src/vault.mjs');
+ const vaults={},r=createRoom({code:'TRAIN1',hostName:'A',fast:true,duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>{attach(p,accountFor(vaults,null));selectProfile(r,p,ORIGINS[i],'Balanced');chooseVariation(vaults[p.accountId],p,{})});prepareLives(r,vaults);
+ const a=vaults[r.players[0].accountId],v=a.variations[0];v.activeRoom=null;const was=v.character.capabilities.Reasoning;
+ assert.throws(()=>train(a,v.id,'Reasoning'),/costs 400 Coin/);a.bank=1500;train(a,v.id,'Reasoning');train(a,v.id,'Patience');
+ assert.equal(v.character.capabilities.Reasoning,was+1);assert.equal(a.bank,1500-2*TRAIN_PRICE);assert.equal(trainLeft(v),0);
+ assert.throws(()=>train(a,v.id,'Reasoning'),/Play to level up/);assert.throws(()=>train(a,v.id,'Freedom'),/capability or a trait/);
+ const world={id:'paid',name:'Paid World',price:3000},b=vaults[r.players[1].accountId];
+ assert.throws(()=>openWorld(r,vaults,world),/Someone at the table has to own Paid World/);assert.throws(()=>unlockWorld(b,world),/costs 3000 Coin/);
+ b.bank=3200;unlockWorld(b,world);assert.equal(b.bank,200);assert.equal(worldPrice(b,world),0);openWorld(r,vaults,world); // one owner is enough
+ const free={id:'gift',name:'Gift',price:3000,freeUntil:'2999-01-01'};openWorld(r,vaults,free);assert.ok(a.worlds.includes('gift')); // played while free: kept
+});

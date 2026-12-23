@@ -2,7 +2,8 @@ import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
 import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
-import { bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
+import { settingOf } from './settings.mjs';
+import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
@@ -221,6 +222,12 @@ export class GameCoordinator{
        return json(201,{code,token:r.players[0].token,vaultToken:a.token,state:this.privateView(r,r.players[0],vaults)});
      })
    }
+   // Training between games: Coin from the bank for one point on one trait.
+   if(req.method==='POST'&&path==='/api/train'){
+     this.limit(req,'characters',60);const b=await readBody(req);
+     return this.locked(async()=>{const t=b.vaultToken,a=typeof t==='string'&&t.length>20&&t.length<=100?await this.storage.get(vaultKey(await this.storage.get(tokenKey(t)))):null;if(!a||a.token!==t)reject(403,'Sign in again to train.');
+       try{train(a,String(b.id),String(b.trait))}catch(e){reject(400,e.message)}await this.storage.put(vaultKey(a.id),a);return json(200,{characters:cards(a),bank:bankOf(a)})})
+   }
    // Your characters: the ones on this phone, or, signed in, the ones on your BLV ID.
    if(req.method==='POST'&&path==='/api/my-characters'){
      this.limit(req,'characters',60);const b=await readBody(req),who=readId(req.headers.get('x-blv-id'),this.env);
@@ -305,6 +312,7 @@ export class GameCoordinator{
        case 'accept':accept(r,p,b.id);break;
        case 'counter':counter(r,p,b.id,b);break;
        case 'push':pushAboard(r,p);break;
+       case 'unlockworld':if(r.phase!=='lobby')reject(409,'The game has started.');unlockWorld(vaults[p.accountId],settingOf(r));break;
        case 'decline':decline(r,p,b.id);break;
        case 'cancel':cancelAction(r,p,b.id);break;
        case 'share':shareInfo(r,p,b);break;

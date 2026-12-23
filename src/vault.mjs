@@ -3,6 +3,7 @@ import { fail } from './engine.mjs';
 import { currentIdentity,availableProfiles,summaryOf } from './characters.mjs';
 import { defaultRules } from './energy.mjs';
 import { publicReputation } from './reputation.mjs';
+import { settingOf } from './settings.mjs';
 // Anonymous browser-scoped prototype vault. Production replaces this with authenticated Supabase rows.
 export function accountFor(vaults,token){
  if(typeof token==='string'&&token.length>20){for(const a of Object.values(vaults))if(a.token===token)return a}
@@ -17,7 +18,7 @@ export function owned(account){return account.variations.filter(current).map(v=>
 export function traitGrowth(before,after){return ['capabilities','personality','motivations'].flatMap(k=>Object.entries(after?.[k]||{}).filter(([t,v])=>Number.isFinite(before?.[k]?.[t])&&v>before[k][t]).map(([t,v])=>({trait:t,from:before[k][t],to:v}))).sort((a,b)=>(b.to-b.from)-(a.to-a.from))}
 export function cards(account){
  const base=availableProfiles(true);
- return (account?.variations||[]).filter(current).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {summary:summaryOf(c),skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:null,id:v.id,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
+ return (account?.variations||[]).filter(current).map(v=>{const c=currentIdentity(v.character,v.fixtureId);return {summary:summaryOf(c),skill:c.skill?{name:c.skill.name,explain:c.skill.explain}:null,id:v.id,trainLeft:trainLeft(v),trainPrice:TRAIN_PRICE,name:c.name,portrait:c.portrait??null,level:v.level,xp:v.xp,next:100+8*(v.level-1),wealth:v.wealth,active:!!v.activeRoom,fixtureId:v.fixtureId,background:c.background,charts:{capabilities:c.capabilities,personality:c.personality,motivations:c.motivations},grew:traitGrowth(base.find(x=>x.id===v.fixtureId),v.character)}}).reverse();
 }
 // One BLV ID, one set of characters. `local` is what this phone was using. A phone's unclaimed characters move to the
 // person who signs in; characters that already belong to someone else are never touched.
@@ -46,6 +47,24 @@ function unlock(a,fixtureId,pay,now=Date.now()){
  const price=priceFor(a,fixtureId,now);
  if(price>0){if(!pay)fail('Unlock this character for '+price+' Coin first. Your bank has '+bankOf(a)+'.');if(bankOf(a)<price)fail('That costs '+price+' Coin. Your bank has '+bankOf(a)+'.');a.bank-=price;a.unlocked.push(fixtureId)}
 }
+// Training with Coin, between games. It is slow and it runs out: two points for each level a life has reached. Playing is the fast way to grow.
+export const TRAIN_PRICE=400,TRAIN_PER_LEVEL=2;
+export const trainLeft=v=>Math.max(0,TRAIN_PER_LEVEL*(v.level??1)-(v.bought??0));
+export function train(a,variationId,trait){
+ const v=a?.variations?.find(x=>x.id===variationId&&!x.retired);if(!v)fail('That character is not yours.');if(v.activeRoom)fail('That character is in a game.');
+ const group=['capabilities','personality'].find(g=>trait in (v.character?.[g]??{}));if(!group)fail('Choose a capability or a trait.');
+ if(!trainLeft(v))fail('That is all the training Coin can buy at level '+(v.level??1)+'. Play to level up.');
+ if(v.character[group][trait]>=95)fail('That is as far as training goes.');if(bankOf(a)<TRAIN_PRICE)fail('Training costs '+TRAIN_PRICE+' Coin. Your bank has '+bankOf(a)+'.');
+ a.bank-=TRAIN_PRICE;v.character[group][trait]+=1;v.bought=(v.bought??0)+1;return v;
+}
+// A world belongs to whoever unlocked it, and one owner at the table opens it for everyone. A world played while it is free is kept.
+export function worldPrice(a,setting,now=Date.now()){if(!setting?.price||(a?.worlds??[]).includes(setting.id))return 0;return setting.freeUntil&&now<Date.parse(setting.freeUntil)?0:setting.price}
+export function unlockWorld(a,setting){if(!a)fail('Player vault not available.');a.worlds??=[];if(a.worlds.includes(setting.id))return;const price=worldPrice(a,setting);if(bankOf(a)<price)fail('That world costs '+price+' Coin. Your bank has '+bankOf(a)+'.');a.bank-=price;a.worlds.push(setting.id)}
+export function openWorld(room,vaults,setting,now=Date.now()){
+ if(!setting?.price)return;const accounts=room.players.map(p=>vaults[p.accountId]).filter(Boolean);
+ if(!accounts.some(a=>worldPrice(a,setting,now)===0))fail('Someone at the table has to own '+setting.name+'. It costs '+setting.price+' Coin from the bank.');
+ if(setting.freeUntil&&now<Date.parse(setting.freeUntil))for(const a of accounts){a.worlds??=[];if(!a.worlds.includes(setting.id))a.worlds.push(setting.id)}
+}
 export function chooseVariation(account,p,body){
  if(!body.variationId)unlock(account,p.fixtureId,body.unlock===true);
  p.variationId=null;p.retireId=null;
@@ -57,6 +76,7 @@ export function chooseVariation(account,p,body){
  }
 }
 export function prepareLives(room,vaults){
+ openWorld(room,vaults,settingOf(room));
  // Validate all selections and duplicate planned use before changing any record.
  const reserved=new Set(),newCounts=new Map();
  for(const p of room.players){const a=vaults[p.accountId];if(!a)fail('Player vault not available.');
