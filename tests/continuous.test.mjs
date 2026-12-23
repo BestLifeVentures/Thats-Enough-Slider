@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {reserveScene} from '../src/scene.mjs';
+import {readFileSync} from 'node:fs';
+import {STAGES,ORDER,goodsAt} from '../src/stages.mjs';
 import {ENERGY,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS} from '../src/energy.mjs';
 const T0=1_000_000_000_000,MIN=60_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
@@ -257,4 +259,18 @@ test('supplies and equipment work on any way out, and what they do depends on th
  upTo(refuge,'build');const tools=say(r,a,'Help with the High-ground refuge; use 1 equipment');assert.equal(tools.goods,'work'); // a way out that used to take supplies only
  const was=refuge.progress;tick(r,tools.endsAt,works);assert.equal(refuge.progress,was+2);assert.equal(a.inventory.equipment,1);
  assert.deepEqual(view(r,a).routes.find(x=>x.id==='shelter').stage.goods,{supplies:'odds',equipment:'work'});
+});
+
+test('a short game is the 30-minute game on a faster clock: same work, same odds, quicker jobs',()=>{
+ const make=duration=>{const r=createRoom({code:'SHORT1',hostName:'Jo',duration,rules:3,now:T0});addPlayer(r,'B');addPlayer(r,'C');r.players.forEach((p,i)=>selectProfile(r,p,TEN[i],'Balanced'));startRoom(r,T0);r.world.conditions=[];return r};
+ const full=make(30),job=r=>say(r,r.players[0],'Help with the Harbor ferry'),base=job(full);
+ for(const [minutes,speed] of [[10,3],[15,2],[20,1.5]]){const r=make(minutes),a=job(r);
+  assert.ok(Math.abs((r.stormAt-T0)/60000-minutes)<2,minutes+' min');assert.equal(r.duration,30);assert.ok(r.routes.every(x=>[18,28].includes(x.required))); // sized as the 30-minute gameassert.ok(Math.abs(a.chance-base.chance)<=12); // the same game: only which way out starts ahead is drawn per table
+  assert.ok(Math.abs(a.seconds-base.seconds/speed)<=1);assert.equal(a.endsAt-a.startedAt,a.seconds*1000);assert.equal(view(r,r.players[0]).me.busy.endsAt,T0+a.seconds*1000)}
+});
+test('the character card and the manual show how the numbers apply: this character at each kind of work',()=>{
+ const r=game(3),p=r.players[0],fits=view(r,p).me.fits;assert.deepEqual(fits.map(f=>f.key),ORDER);
+ for(const f of fits){p.actions=[];const route=r.routes[0];let n=0;for(const s of route.stages){if(s.key===f.key)break;n+=s.need}route.progress=n;p.knowledge=[];const a=say(r,p,'Help with the Harbor ferry');assert.equal(a.stage,f.key);assert.equal(a.seconds,f.seconds)}
+ const page=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ for(const k of ORDER){const s=STAGES[k];assert.ok(page.includes("['"+s.name+"','"+s.does+"','"+s.traits[0]+"','"+s.traits[1]+"','"+s.style+"'"),'the manual is out of step for '+s.name);const g=goodsAt(k),row=page.slice(page.indexOf("['"+s.name+"','"));for(const kind of ['supplies','equipment'])if(g[kind])assert.match(row.slice(0,row.indexOf(']')),new RegExp(kind,'i'))}
 });
