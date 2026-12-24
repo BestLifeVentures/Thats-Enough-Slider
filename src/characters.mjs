@@ -22,6 +22,8 @@ const entries=[
 //   develop: how much more a reflection or a practice teaches · learnFromFailure: how much more a failed try teaches
 //   findOnPartial: a search that partly worked can still turn up an opportunity · energy.all: the cost of everything (0.92 = 8% less)
 export const STYLES=['Setting','Constructing','Altering','Promoting','Delivering','Sustaining','Analyzing','Coordinating'];
+// The people who live in a world: their pictures, by the short name in the world's own file.
+export const localArt=art=>art?ART+'Locals/'+art+'.png':null;
 const ART='https://res.cloudinary.com/dj0spw2w8/image/upload/f_auto,q_auto,w_640,c_limit/BLV%20Assets/Jive%20Life/';
 const TEN=[
  {id:'origin-mushroom',name:'Mushroom',art:'Origins/mushroom-evolved.png',c:[58,82,56,62,74,43],p:[83,49,66,63,43,78],m:[84,48,67,90,42,65],w:[73,57,84,60,43,60,75,45],coin:300,

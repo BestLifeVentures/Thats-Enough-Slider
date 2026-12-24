@@ -8,12 +8,12 @@ const ROUTES=[
  {id:'sleigh',name:'Sleigh and route',description:'Ready the sleigh and plan a route that can be flown tonight.',npc:'stable',required:5,assist:'supplies',measure:'onTime',shape:{size:1,win:1.5,gather:1,design:1.5,build:1.5,board:2}}
 ];
 const NPCS=[
- {id:'clerk',name:'Pip',kind:'penguin',manner:'tidy and exact; reads every letter twice',wont:'guess what a town wants',role:'Letters clerk',interest:'Every letter read and nothing guessed',words:'clerk|letters clerk'},
- {id:'foreman',name:'Bjorn',kind:'polar bear',manner:'big, fair and steady; cannot stand queue jumpers',wont:'move one order ahead for a favor',role:'Shop foreman',interest:'Benches running and no order jumped unfairly',words:'foreman'},
- {id:'tester',name:'Sable',kind:'arctic fox',manner:'sharp-eyed; lets nothing slide',wont:'pass a toy that does not work',role:'Toy tester',interest:'Nothing leaves that does not work',words:'tester'},
- {id:'stable',name:'Juniper',kind:'reindeer',manner:'patient, protective of the herd',wont:'send tired reindeer out',role:'Stable master',interest:'Rested reindeer and a sound sleigh',words:'stable master'},
- {id:'weather',name:'Frost',kind:'snowman',manner:'stands outside all day and never hurries',wont:'promise a window that is not there',role:'Weather watcher',interest:'A clear window and an honest forecast',at:'sleigh',words:'weather watcher|forecaster'},
- {id:'supplier',name:'Tusk',kind:'walrus',manner:'jovial, and drives a hard bargain',wont:'sell on credit to someone who broke a deal',role:'Supplier',interest:'A fair price and a returning customer',at:'shop',words:'supplier'}
+ {id:'clerk',name:'Pip',art:'pip',kind:'penguin',manner:'tidy and exact; reads every letter twice',wont:'guess what a town wants',role:'Letters clerk',interest:'Every letter read and nothing guessed',words:'clerk|letters clerk'},
+ {id:'foreman',name:'Bjorn',art:'bjorn',kind:'polar bear',manner:'big, fair and steady; cannot stand queue jumpers',wont:'move one order ahead for a favor',role:'Shop foreman',interest:'Benches running and no order jumped unfairly',words:'foreman'},
+ {id:'tester',name:'Sable',art:'sable',kind:'arctic fox',manner:'sharp-eyed; lets nothing slide',wont:'pass a toy that does not work',role:'Toy tester',interest:'Nothing leaves that does not work',words:'tester'},
+ {id:'stable',name:'Juniper',art:'juniper',kind:'reindeer',manner:'patient, protective of the herd',wont:'send tired reindeer out',role:'Stable master',interest:'Rested reindeer and a sound sleigh',words:'stable master'},
+ {id:'weather',name:'Frost',art:'frost',kind:'snowman',manner:'stands outside all day and never hurries',wont:'promise a window that is not there',role:'Weather watcher',interest:'A clear window and an honest forecast',at:'sleigh',words:'weather watcher|forecaster'},
+ {id:'supplier',name:'Tusk',art:'tusk',kind:'walrus',manner:'jovial, and drives a hard bargain',wont:'sell on credit to someone who broke a deal',role:'Supplier',interest:'A fair price and a returning customer',at:'shop',words:'supplier'}
 ];
 const CONDITIONS=[
  {source:'letters',delta:7,text:'A sack of letters got wet; reading them is harder for now.'},

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SETTINGS,outcomeOf,relex,contentOf} from '../src/settings.mjs';
-import {createRoom,addPlayer,selectProfile,startRoom,tick,commitPlan} from '../src/engine.mjs';
-import {tenProfiles} from '../src/characters.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,tick,commitPlan,view,localsOf} from '../src/engine.mjs';
+import {tenProfiles,localArt} from '../src/characters.mjs';
 // The checklist in WORLDS.md, enforced. A world that is marked playable has to meet all of it.
 const playable=Object.values(SETTINGS).filter(w=>!w.soon);
 test('every world has a name, a label, a one-line pitch and a price',()=>{
@@ -33,4 +33,17 @@ test('a playable world after the first leaves none of the first world\'s words o
  assert.ok(lines.size>40,'the shared rules were found');
  for(const w of playable.filter(x=>x.id!=='island')){assert.ok(Array.isArray(w.words)&&w.words.length,w.id+' words');assert.equal(typeof w.ai,'string',w.id+' AI setting');
   const left=[...lines].filter(t=>rx.test(relex(t,w)));assert.deepEqual(left,[],w.id+' still shows: '+left.slice(0,5).join(' | '))}
+});
+test('every local in a playable world has a picture, and every screen that shows people shows it',()=>{
+ const fromCloud=/^https:\/\/res\.cloudinary\.com\/dj0spw2w8\/image\/upload\/[\w,]+\/BLV%20Assets\/Jive%20Life\/Locals\/[a-z]+\.png$/;
+ for(const w of playable){
+  const r=createRoom({code:'FACES',hostName:'A',world:w.id});for(const n of r.npcs){assert.match(localArt(n.art)??'',fromCloud,w.id+': '+n.id);n.visible=true}
+  assert.equal(new Set(r.npcs.map(n=>n.art)).size,r.npcs.length);
+  for(const n of view(r).npcs)assert.match(n.portrait,fromCloud);
+  for(const n of r.npcs)delete n.art; // a game saved before the pictures existed
+  for(const n of view(r).npcs)assert.match(n.portrait,fromCloud);
+  r.phase='finished';r.locals=localsOf(r);assert.ok(!JSON.stringify(r.locals).includes('cloudinary'),'the storyteller is never sent picture addresses');
+  for(const l of view(r).locals){assert.match(l.portrait,fromCloud);assert.ok(l.name)}
+  r.npcs.push({id:'person-x',role:'Net mender',interest:'Nets',dynamic:true,visible:true,coin:0});assert.equal(view(r).npcs.at(-1).portrait,undefined);
+ }
 });
