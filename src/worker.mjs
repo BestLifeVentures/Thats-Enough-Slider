@@ -22,7 +22,7 @@ const requiredCode=env=>typeof env.PLAYTEST_ACCESS_CODE==='string'&&env.PLAYTEST
 const digest=text=>createHash('sha256').update(text).digest();
 function gate(env,value){
  if(!requiredCode(env))reject(503,'Hosting is not switched on.');
- if(typeof value!=='string'||value.length>500||!timingSafeEqual(digest(value),digest(env.PLAYTEST_ACCESS_CODE)))reject(403,'The host access code is incorrect.');
+ if(typeof value!=='string'||value.length>500||!timingSafeEqual(digest(value),digest(env.PLAYTEST_ACCESS_CODE)))reject(403,'That host code is not right. Message Miles for the code.');
 }
 function auth(req,r){
  const header=req.headers.get('authorization')||'';
