@@ -293,3 +293,10 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   assert.ok(!JSON.stringify((await req(app,path+'/board')).data).includes(a.token));
  }finally{Date.now=real;process.env.JIVE_RULES=pinned}
 });
+
+test('the shared screen is told whether there is a narrator, so it never says one is on when it is not',async()=>{
+ for(const [vars,on] of [[env,false],[{...env,AI:{run(){}}},true],[{...env,AI:{run(){}},VOICE_ENABLED:'0'},false]]){
+  const {app}=coordinator(new Storage(),vars),{code}=(await req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,screen:true})).data,board=(await req(app,'/api/rooms/'+code+'/board')).data;
+  assert.equal(board.narrator,on);assert.equal(!!board.intro,on);
+ }
+});

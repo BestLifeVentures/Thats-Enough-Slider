@@ -197,7 +197,7 @@ async function playClips(urls){
 const SILENT=()=>'data:audio/wav;base64,'+btoa('RIFF\xb4\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x90\x01\0\0'+'\x80'.repeat(400));
 function unlock(){if(unlocked||playing)return;unlocked=true;if(blocked)soundAt=Date.now();blocked=false;sound.onended=sound.onerror=null;sound.src=SILENT();sound.play().then(()=>followStory()).catch(e=>{if(e.name==='NotAllowedError')unlocked=false})}
 const voiceOn=()=>!!playing||deviceVoice;
-const voiceLabel=()=>boardCode?(blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
+const voiceLabel=()=>boardCode?(state?.narrator===false?'No narrator right now':blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
 function paintVoice(){document.querySelectorAll('[data-act=narrate]').forEach(b=>b.textContent=voiceLabel())}
 function quiet(){hush_();paintVoice()}
 function deviceRead(){if(!window.speechSynthesis)return notify('The voice is unavailable. Read it aloud.');const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>{deviceVoice=false;paintVoice()};deviceVoice=true;speechSynthesis.speak(u);paintVoice()}

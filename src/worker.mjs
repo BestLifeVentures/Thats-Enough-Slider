@@ -89,7 +89,7 @@ export class GameCoordinator{
    if(expired.length)await this.dropRooms(index,expired);
    await this.nextAlarm(index);return index;
  }
- boardView(r){return {...publicView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
+ boardView(r){return {...publicView(r),narrator:voiceEnabled(this.env),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
  privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),bank:{...bankView(vaults[p.accountId]),banked:p.banked??null},ai:aiEnabled(this.env)}}
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
@@ -204,7 +204,7 @@ export class GameCoordinator{
  }
  async request(req){
    const url=new URL(req.url),path=url.pathname;
-   if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),mode:'hosted-playtest'});
+   if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),voice:voiceEnabled(this.env),mode:'hosted-playtest'});
    if(!requiredCode(this.env))reject(503,'Hosting is not switched on.');
    if(req.method==='POST'&&path==='/api/rooms'){
      this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
