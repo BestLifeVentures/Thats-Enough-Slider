@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {createRoom,addPlayer,selectProfile,startRoom,view} from '../src/engine.mjs';
+import {createRoom,addPlayer,renamePlayer,selectProfile,startRoom,view} from '../src/engine.mjs';
+import {introLines} from '../src/voice.mjs';
 
 // Template checks in a browser-like JS sandbox. Not a real visual browser test.
 function harness(search=''){
@@ -115,4 +116,23 @@ test('anyone can tap a character or a local to see them, on a phone and on the s
  const board=harness('?board=UITEWH');const html=board.update(view(r));
  assert.ok(html.includes('data-act="who" data-id="player:'+b.id+'"'));board.ctx.id=seen.id;
  assert.doesNotMatch(vm.runInContext("whoLocal(state.npcs.find(n=>n.id===id))",board.ctx),/With you|Gave you/);
+});
+test('a player can put their own name right, before and during a game, and only to a real name',()=>{
+ const r=createRoom({hostName:'Mlies',code:'UITNAM'});addPlayer(r,'B');
+ const {update}=harness(),a=r.players[0];
+ assert.match(update({...view(r,a),vault:[]}),/data-act="rename"/);
+ renamePlayer(r,a,'  Miles ');assert.equal(a.name,'Miles');
+ assert.throws(()=>renamePlayer(r,a,'   '),/Type your name/);assert.equal(a.name,'Miles');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ renamePlayer(r,a,'x'.repeat(50));assert.equal(a.name.length,30);
+ r.phase='ended';assert.throws(()=>renamePlayer(r,a,'Late'),/over/);
+});
+test('the invitation and the spoken opening belong to the world being played',()=>{
+ const {ctx}=harness('?join=ABC123'),page=w=>{ctx.w=w;return vm.runInContext('invite=w;landing()',ctx)};
+ assert.match(page('christmas'),/hero invite christmas/);assert.match(page('christmas'),/Toys/);assert.doesNotMatch(page('christmas'),/island|Departure/i);
+ assert.match(page('island'),/Departure/);assert.doesNotMatch(page(null),/island|Toys/i);
+ for(const [world,not] of [['christmas',/island|storm|ferry|way out/i],['island',/North Pole|sleigh/i]]){
+  const r=createRoom({hostName:'A',code:'UITWLD',world,christmas:world==='christmas'});assert.equal(introLines(r).length,1);assert.doesNotMatch(introLines(r).join(' '),not);
+  addPlayer(r,'B');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);assert.equal(introLines(r).length,4);assert.doesNotMatch(introLines(r).join(' '),not);
+ }
 });

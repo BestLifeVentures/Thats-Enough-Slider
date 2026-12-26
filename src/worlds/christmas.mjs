@@ -81,6 +81,11 @@ export const CHRISTMAS={
  id:'christmas',label:'World: Christmas-001',name:'Toys, Toys, Toys',line:'Christmas Eve at the North Pole. One delivery: on time, correct and working.',price:3000,freeUntil:'2027-01-02',
  theme:'ice',noPassage:true,work:.66, // nobody boards anything here: no seats, no tickets, no lock-in
  story:'A blizzard shut the North Pole down on Christmas Eve. One delivery has to go out tonight: every town, on time, the right present, and working.',
+ // What the shared screen says out loud at the start, one line per scene.
+ opening:(players,names)=>['A blizzard shut the North Pole down. The benches are cold. The letters are soaked. The sleigh is grounded. Launch is tonight, and nothing is ready.',
+  players+' people, one delivery. '+names+'.',
+  'Four stations, and none of them are ready. All four feed the one delivery. A weak one drags the whole night down.',
+  'Launch is tonight. Talk out loud and make deals: that is always free. Your character does one thing at a time, and it costs energy, which comes back. Get all four stations ready before launch. One delivery, one result. The better it goes, the more everyone keeps.'],
  goal:'Get one delivery out: every town, on time, the right present, and working.',
  // Two posts. Whoever holds one names which of its stations comes first, and work there goes better for everyone.
  // Any character can hold a post; the one it was made for is a little better at it.

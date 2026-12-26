@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,removePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,removePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
@@ -296,7 +296,7 @@ export class GameCoordinator{
      if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
      if(req.method!=='POST')reject(404,'Not found.');
      roundCheck(r,b);
-     if(r.paused&&!['pause','resume','end','leave','begin'].includes(op))reject(409,r.paused.opening?'The clock starts when the opening is over.':'The game is paused.');
+     if(r.paused&&!['pause','resume','end','leave','begin','rename'].includes(op))reject(409,r.paused.opening?'The clock starts when the opening is over.':'The game is paused.');
      switch(op){
        // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
        case 'pause':if(live(r)){if(r.paused?.opening)break;pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
@@ -306,6 +306,7 @@ export class GameCoordinator{
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<2||r.players.some(x=>!x.character))reject(400,'At least two players must select profiles.');prepareLives(r,vaults);startRoom(r,Date.now(),{opening:true});hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
+       case 'rename':renamePlayer(r,p,b.name);break;
        case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
        case 'propose':{const d=propose(r,p,b);if(live(r))answerBotLive(r,d);else answerBot(r,d);break}

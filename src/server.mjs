@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -81,6 +81,7 @@ const server=createServer(async(req,res)=>{
       case 'act':{if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)fail('Describe an action (1–1000 characters).');const intendedRound=room.round;const raw=await interpret(room,p,b.text);if(room.round!==intendedRound)fail('The round has closed; submit again for the new round.');if(b.preview===true)previewAction(room,p,b.text,raw);else queueAction(room,p,b.text,raw);break}
       case 'commit':commitAction(room,p,b.id);break;
       case 'begin':host(room,p);beginRoom(room);break;
+      case 'rename':renamePlayer(room,p,b.name);break;
       case 'commitplan':commitPlan(room,p,b.route);break;
       case 'pause':pauseRoom(room,Date.now(),p.name);break;
       case 'resume':resumeRoom(room);break;
@@ -97,7 +98,7 @@ const server=createServer(async(req,res)=>{
   }
   if(req.method!=='GET')return respond(res,404,{error:'Not found.'});
   const files={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
-  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:{'/art/logo.webp':['art/logo.webp','image/webp'],'/art/scribble.jpg':['art/scribble.jpg','image/jpeg'],'/art/icon-512.png':['art/icon-512.png','image/png'],'/fonts/Fredoka-500-latin.woff2':['fonts/Fredoka-500-latin.woff2','font/woff2']}[path]);if(!file){res.writeHead(404);return res.end('Not found')}
+  const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:{'/art/logo.webp':['art/logo.webp','image/webp'],'/art/island.webp':['art/island.webp','image/webp'],'/art/christmas.webp':['art/christmas.webp','image/webp'],'/art/scribble.jpg':['art/scribble.jpg','image/jpeg'],'/art/icon-512.png':['art/icon-512.png','image/png'],'/fonts/Fredoka-500-latin.woff2':['fonts/Fredoka-500-latin.woff2','font/woff2']}[path]);if(!file){res.writeHead(404);return res.end('Not found')}
   res.writeHead(200,{'Content-Type':file[1]+(file[1].startsWith('image/')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
  }catch(e){respond(res,400,{error:e.message||'Request failed.'})}
 });

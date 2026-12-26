@@ -215,11 +215,19 @@ body[data-theme=ice] .world.w-christmas{border-color:#e5383b}
 body[data-theme=ice] .tabbar .active{background:#e5383b;color:#fff}
 body[data-theme=ice] .progress>span{background:linear-gradient(90deg,#1f9d55,#7bd88f)}
 .scorecard .meter{display:grid;gap:4px}.scorecard .pct{font-size:22px}
-.who{background:none;border:0;padding:4px 0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}.who:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.who:active{transform:scale(.98)}
-.cast h2{display:flex;align-items:center;gap:8px;margin:0}.cast-row{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 6px;-webkit-overflow-scrolling:touch}.cast-one{flex:none;width:88px;display:grid;justify-items:center;gap:2px;text-align:center}.cast-one strong,.cast-one small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cast-face{width:72px;height:72px;border-radius:50%;object-fit:cover;object-position:center 27%;border:2px solid var(--border)}.cast-one:hover .cast-face{border-color:var(--gold)}
-@media(min-width:900px){.cast-row{flex-wrap:wrap}.cast-one{width:120px}.cast-face{width:104px;height:104px}#who .preview{width:min(620px,calc(100vw - 24px))}#who .public-portrait{width:170px}}
+.whos-tap{background:none;border:0;padding:4px 0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}.whos-tap:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.whos-tap:active{transform:scale(.98)}
+.whos h2{display:flex;align-items:center;gap:8px;margin:0}.whos-row{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 6px;-webkit-overflow-scrolling:touch}.whos-one{flex:none;width:88px;display:grid;justify-items:center;gap:2px;text-align:center}.whos-one strong,.whos-one small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whos-face{width:72px;height:72px;border-radius:50%;object-fit:cover;object-position:center 27%;border:2px solid var(--border)}.whos-one:hover .whos-face{border-color:var(--gold)}
+@media(min-width:900px){.whos-row{flex-wrap:wrap}.whos-one{width:120px}.whos-face{width:104px;height:104px}#who .preview{width:min(620px,calc(100vw - 24px))}#who .public-portrait{width:170px}}
 #who .center{text-align:center}
-.world.stack>*,.cast,.cast-row{min-width:0}.world.stack{grid-template-columns:minmax(0,1fr)}.cast h3{margin:0;font-size:16px}.cast{overflow:hidden}
-.cast-one .cast-face{box-sizing:border-box;width:76px;min-width:76px;max-width:76px;height:76px;min-height:76px;aspect-ratio:1;margin:0}.ways summary>span:first-child{flex:1;min-width:0}.ways .side{flex:0 1 44%;text-align:right}
-@media(min-width:900px){.cast-one .cast-face{width:108px;min-width:108px;max-width:108px;height:108px;min-height:108px}}
+.world.stack>*,.whos,.whos-row{min-width:0}.world.stack{grid-template-columns:minmax(0,1fr)}.whos h3{margin:0;font-size:16px}.whos{overflow:hidden}
+.whos-one .whos-face{box-sizing:border-box;width:76px;min-width:76px;max-width:76px;height:76px;min-height:76px;aspect-ratio:1;margin:0}.ways summary>span:first-child{flex:1;min-width:0}.ways .side{flex:0 1 44%;text-align:right}
+@media(min-width:900px){.whos-one .whos-face{width:108px;min-width:108px;max-width:108px;height:108px;min-height:108px}}
+/* The Christmas world's own picture, wherever the island's would be: the invitation, the lobby and the opening story. */
+.hero.invite:not(.island){min-height:clamp(420px,62vw,560px);display:flex;flex-direction:column;justify-content:flex-start;background:#1b1922}
+.hero.invite.christmas,.hero.christmas{color:#fff;background:linear-gradient(180deg,#0b1a3ce6 0,#0b1a3c99 40%,#0b1a3c33 75%),url(/art/christmas.webp) 64% 40%/cover no-repeat #0b1a3c}.hero.christmas>*{position:relative;text-shadow:0 1px 10px #000c}
+@media(min-width:760px){.hero.invite:not(.island){min-height:clamp(300px,42vh,380px)}.hero.invite.christmas,.hero.christmas{background:linear-gradient(90deg,#0b1a3ce6 0,#0b1a3c80 42%,#0b1a3c00 70%),url(/art/christmas.webp) 50% 28%/cover no-repeat #0b1a3c}}
+@media(max-width:759px){.hero.invite:not(.island){min-height:calc(180px + 80vw)}.hero.invite.christmas{background:linear-gradient(180deg,#0b1a3c 0,#0b1a3c00 40%) 50% 100%/100% 80vw no-repeat,url(/art/christmas.webp) 50% 100%/100% auto no-repeat #0b1a3c}}
+body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/cover}
+@media(max-width:759px){body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 62% 0/auto 60% no-repeat #14121a}}
+#rename .modal{z-index:71}#rename .modal-shade{z-index:70}

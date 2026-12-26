@@ -49,6 +49,12 @@ export function createRoom({code,hostName,duration=45,balanced=true,christmas=fa
 }
 function makePlayer(name,role='player'){return {id:id(),token:id()+id(),name:safeText(name,30)||'Player',role,fixtureId:null,character:null,ambition:'Balanced',coin:0,startingCoin:0,wealth:0,xp:0,level:1,ap:0,actions:[],knowledge:[],objectives:[],privateUpdates:[],reputation:publicReputation(),npcReputation:{},events:[],inventory:{},contacts:[],plan:null,ready:false}}
 export function addPlayer(room,name){if(room.phase!=='lobby'||room.players.length>=12)fail('Room is closed or full.');const p=makePlayer(name);room.players.push(p);room.hostId??=p.id;return p}
+// A typo in a name can be put right at any point until the game is over. Same limits as joining; only the player's own name.
+export function renamePlayer(room,p,name){
+ if(room.phase==='ended')fail('This game is over.');
+ const next=safeText(name,30);if(!next)fail('Type your name first.');
+ p.name=next;return p;
+}
 export function removePlayer(room,id,byScreen=false){
  if(room.phase!=='lobby')fail('Players can only be removed before the game starts.');
  if(id===room.hostId&&!byScreen)fail('The host cannot be removed.');
