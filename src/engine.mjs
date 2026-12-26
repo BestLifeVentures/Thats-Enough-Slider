@@ -65,7 +65,7 @@ export function selectProfile(room,p,fixtureId,ambition){
 function objectiveList(p,balanced,count){
  const rankings=Object.entries(p.character.motivations).map(([key,value])=>[key,value+randomInt(-6,7)]).sort((a,b)=>b[1]-a[1]);const weights=[10,5,4,3,2,1];
  const thresholds={Security:Math.max(50,Math.round((p.startingCoin+randomInt(1,5)*25)/25)*25),Connection:Math.min(count-1,randomInt(2,4)),Discovery:randomInt(2,4),Contribution:randomInt(1,4)};
- const descriptions={Freedom:'Leave by a way out you helped fix',Security:'Finish with '+thresholds.Security+' Coin or more',Connection:'Make deals with '+thresholds.Connection+' different players',Discovery:'Learn '+thresholds.Discovery+' new secrets',Recognition:'Win over one of the locals',Contribution:'Help a way out '+(thresholds.Contribution===1?'once':thresholds.Contribution+' times')};
+ const descriptions={Freedom:'Leave by a way out you helped fix',Security:'Finish with '+thresholds.Security+' Coin or more',Connection:thresholds.Connection===1?'Make a deal with another player':'Make deals with '+thresholds.Connection+' different players',Discovery:'Learn '+thresholds.Discovery+' new secrets',Recognition:'Win over one of the locals',Contribution:'Help a way out '+(thresholds.Contribution===1?'once':thresholds.Contribution+' times')};
  const personalTarget=(p.ambition==='Steady'?1:p.ambition==='Ambitious'?5:3)+(balanced?Math.min(2,Math.floor((p.level-1)/4)):0);
  return rankings.map(([key],i)=>({id:key,label:descriptions[key],type:'motivation',points:weights[i],threshold:thresholds[key]??1,done:false})).concat([
  {id:'personal',label:'Have '+personalTarget+' of your actions work',threshold:personalTarget,type:'personal',points:p.ambition==='Steady'?6:p.ambition==='Ambitious'?14:10,done:false},
@@ -75,7 +75,7 @@ function objectiveList(p,balanced,count){
 }
 export function startRoom(room,now=Date.now(),{opening=false}={}){
  if(room.phase!=='lobby')fail('Game already started.');
- if(room.players.length<3)fail('At least 3 players are required.');
+ if(room.players.length<2)fail('At least 2 players are required.');
  if(room.players.some(p=>!p.character))fail('Everyone must select a character first.');
  const n=room.players.length;
  room.routes=contentOf(room).routes.map((r,i)=>{
