@@ -136,3 +136,10 @@ test('the invitation and the spoken opening belong to the world being played',()
   addPlayer(r,'B');r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);assert.equal(introLines(r).length,4);assert.doesNotMatch(introLines(r).join(' '),not);
  }
 });
+test('the home page opens on the Christmas world while it is free, then on the island, and shows the picked world',()=>{
+ const {ctx}=harness(),run=c=>vm.runInContext(c,ctx);
+ assert.equal(run('xmasNow(new Date(2027,0,1,23,59).getTime())'),true);assert.equal(run('xmasNow(new Date(2027,0,2).getTime())'),false);
+ const page=w=>run("hostWorld='"+w+"';landing()"),hero=h=>h.slice(0,h.indexOf('</section>'));
+ assert.match(hero(page('christmas')),/hero invite christmas/);assert.doesNotMatch(hero(page('christmas')),/island|Departure/i);
+ assert.match(hero(page('island')),/hero invite island[\s\S]*Departure/);
+});

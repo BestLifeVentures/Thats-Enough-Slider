@@ -227,7 +227,11 @@ function joinScreen(){
  +(screenKey?'<div class="row wrap">'+screenButton('Start game','start','',ready?'':'disabled')+(ps.length<12?screenButton('Add a practice player','bot','ghost'):'')+'</div>':'')+'<div class="row">'+button(voiceLabel(),'narrate','ghost small')+'</div>'
  +'<p class="muted">'+(ps.length<2?(ps.length?'1 more to start.':'Waiting for phones. You need at least 2 players.'):choosing.length?'Waiting for '+choosing.map(p=>esc(p.name)).join(', ')+' to choose a character.':screenKey?'Everyone is ready.':'Ready to start.')+'</p></div>'+qrBox()+'</div>';
 }
-const WORLDS=[['island','World: Island-001','Island Storm','A storm-hit island. Get everyone off.',0,false],['christmas','World: Christmas-001','Toys, Toys, Toys','Christmas Eve at the North Pole. One delivery: on time, correct and working.',3000,false]];let hostWorld='island';
+const WORLDS=[['island','World: Island-001','Island Storm','A storm-hit island. Get everyone off.',0,false],['christmas','World: Christmas-001','Toys, Toys, Toys','Christmas Eve at the North Pole. One delivery: on time, correct and working.',3000,false]];
+// While the Christmas world is free (through January 1) it comes first and is the one picked. After that the island is, by itself.
+const xmasNow=(at=Date.now())=>at<new Date(2027,0,2).getTime();
+if(xmasNow())WORLDS.reverse();
+let hostWorld=xmasNow()?'christmas':'island';
 const noSeats=()=>!!state?.setting?.noPassage;
 // A world that scores the night: one bar for each thing measured, and the overall number.
 const scoreCard=(big)=>{const sc=state?.score,m=state?.setting?.measures;if(!sc||!m)return '';return '<section class="card stack scorecard">'+(big?'':sec('ring','The delivery','<small>Under '+Math.round((state.setting.floor??.5)*100)+'% and the night is lost</small>'))+'<div class="row"><strong>Overall</strong>'+pct(sc.rate*100)+'</div>'+m.map(([k,t])=>'<div class="meter"><div class="row"><small>'+t+'</small><small>'+Math.round(sc[k]*100)+'%</small></div><span class="progress"><span style="width:'+Math.round(sc[k]*100)+'%"></span></span></div>').join('')+'<small>On time, correct and working only count for toys that were delivered.</small></section>'};
@@ -243,6 +247,7 @@ if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new Muta
 // An invitation wears the world of the game it leads to. Until the game answers it shows no world at all, so the wrong one never flashes up.
 let invite=null;
 const INVITES={island:['The Last<br>Departure.','A storm broke the island. Another one is coming. Get off together before it hits.'],christmas:['Toys, Toys,<br>Toys.','A blizzard shut the North Pole down on Christmas Eve. One delivery has to go out tonight. Get it ready together.']};
+const HOME={island:'A storm broke the island. Another one is coming. Talk, trade and work together to get off before it hits.',christmas:'A blizzard shut the North Pole down on Christmas Eve. Talk, trade and work together to get one delivery out tonight.'};
 const inviteHero=()=>{const w=INVITES[invite]?invite:null,[t,d]=INVITES[w]||['Jive Life.','Finding your game…'];return '<section class="hero invite'+(w?' '+w:'')+'" data-invite><div class="eyebrow">You are invited</div><h1>'+t+'</h1><p>'+d+'</p></section>'};
 async function findInvite(){
  if(!joinCode||session)return;
@@ -252,7 +257,7 @@ async function findInvite(){
 }
 function landing(){
  if(joinCode)return '<div class="stack">'+inviteHero()+backCard()+joinForm()+button('This is the TV: just show the game','tv','ghost')+'</div>';
- return html`<div class="stack"><section class="hero island"><div class="eyebrow">A game about people</div><h1>The Last<br>Departure.</h1><p>A storm broke the island. Another one is coming. Talk, trade and work together to get off before it hits.</p>${button(ic('person')+'Your characters','characters','')}${button('How to play','howto','secondary')}</section>
+ return html`<div class="stack"><section class="hero invite ${hostWorld}" data-home><div class="eyebrow">A game about people</div><h1>${INVITES[hostWorld][0]}</h1><p>${HOME[hostWorld]}</p>${button(ic('person')+'Your characters','characters','')}${button('How to play','howto','secondary')}</section>
  ${howModal()}${backCard()}<div class="grid"><form id="create" class="card stack"><h2>Start a game</h2><div class="worlds">${WORLDS.map(([k,n,t,d,cost,soon])=>'<button type="button" class="world w-'+k+'" '+(soon?'disabled':'data-act="world" data-id="'+k+'"')+' aria-pressed="'+(hostWorld===k)+'"><small class="wnum">'+n+'</small><strong>'+t+'</strong><small>'+d+'</small>'+(cost?priceTag(cost):'')+(soon?'<small class="until">Coming soon</small>':cost?'<small class="until">Free through January 1</small>':'')+'</button>').join('')}</div><input type="hidden" name="world" value="${hostWorld}"><div class="where">${WHERE.map(([k,icon,t,d])=>'<button type="button" data-act="where" data-id="'+k+'" aria-pressed="'+(hostWhere===k)+'">'+ic(icon)+'<strong>'+t+'</strong><small>'+d+'</small></button>').join('')}</div><div data-hostname ${hostWhere==='screen'?'hidden':''}>${label('Your name','<input name="hostName" placeholder="Name" maxlength="30">')}</div>${label('Host code','<input name="accessCode" type="password" maxlength="500" autocomplete="off" required>')}<small>Message Miles for the code. Joining a game needs no code.</small>${label('How long',opt('duration',[[10,'10 minutes'],[15,'15 minutes'],[20,'20 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'60 minutes']],15))}<small>The clock starts after the intro. Short games are the same game on a faster clock.</small><details class="more"><summary>Settings</summary><div class="stack">${label('Narrator',opt('voice',[['draco','Draco'],['athena','Athena'],['zeus','Zeus'],['orion','Orion'],['luna','Luna']],'draco'))}<label class="check"><input type="checkbox" name="balanced" checked> Balanced · experienced characters get harder goals</label><label class="check"><input type="checkbox" name="christmas" checked> Santa and Elf · free through January 1</label><label>How hard<select name="difficulty"><option value="easy">Easy</option><option value="standard" selected>Standard</option><option value="hard">Hard</option></select></label></div></details><button class="btn" data-go>${hostWhere==='screen'?'Show the QR code':'Create game'}</button></form>
  <form id="join" class="card stack"><h2>Join a game</h2>${label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required style="text-transform:uppercase">')}${label('Your name','<input name="name" placeholder="Name" required maxlength="30">')}<button class="btn secondary">Join room</button></form></div>
  <div data-cards></div><div data-games></div></div>`;
@@ -740,7 +745,7 @@ function paintPause(){
   :'<h2>Paused</h2><p class="muted">'+(v3()?'':'Round '+state.round+' of '+state.rounds+', ')+clock()+(v3()?' until the storm.':' left.')+(z.by?' '+esc(z.by)+' paused it.':'')+'</p>'+(may?'<div class="preview-actions">'+b('resume','Keep playing',1)+'<div class="row links">'+b('ask',runs?'End the game':'Leave the game')+'</div></div>':'<p>Keep playing from any phone.</p>'))+'</div>';
  if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}
 }
-function paintTheme(){const t=state?.setting?.theme||(!state&&joinCode&&invite==='christmas'?'ice':'');if(document.body&&document.body.dataset.theme!==t)document.body.dataset.theme=t}
+function paintTheme(){const t=state?.setting?.theme||(!state&&!boardCode&&(joinCode?invite:hostWorld)==='christmas'?'ice':'');if(document.body&&document.body.dataset.theme!==t)document.body.dataset.theme=t}
 function paintWorld(){paintTheme();const n=document.querySelector('img.logo+small');const t=(state?.setting?.name??(document.body?.dataset.theme==='ice'?'Toys, Toys, Toys':'The Last Departure')).toUpperCase();if(n&&n.textContent!==t)n.textContent=t}
 function render(){draw();paintIntro();paintDeal();paintPause();paintWorld();paintLook();paintWho()}
 function draw(){
@@ -865,7 +870,7 @@ el.addEventListener('click',async e=>{
  if(a==='push')return mutate('push');
  if(a==='post')return mutate('post',{id:k,action:b.dataset.op,route:b.dataset.route});
  if(a==='christmas')return mutate('christmas',{on:!state.christmas});
- if(a==='world'){hostWorld=k;document.querySelectorAll('.world').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.id===k)));const h=document.querySelector('#create [name=world]');if(h)h.value=k;return}
+ if(a==='world'){hostWorld=k;document.querySelectorAll('.world').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.id===k)));const h=document.querySelector('#create [name=world]');if(h)h.value=k;const p=document.querySelector('[data-home]');if(p){p.className='hero invite '+k;p.querySelector('h1').innerHTML=INVITES[k][0];p.querySelector('p').textContent=HOME[k]}paintWorld();return}
  if(a==='bot')return mutate('bot');
  if(a==='pickway'||a==='ready'&&!me().ready&&noWayOut()&&warnedWay!==state.code){if(a==='ready'){warnedWay=state.code;notify('Last round. Pick a way out, or you stay behind.')}tab='board';render();document.querySelector('.ways')?.scrollIntoView({block:'start',behavior:'smooth'});return}
  if(a==='ready')return mutate('ready',{ready:!me().ready});
