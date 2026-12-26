@@ -100,3 +100,19 @@ test('the microphone turns off when they finish, when the round ends and when th
  c2.nextState={...state,phase:'finished',results:r.players.map(p=>({playerId:p.id,name:p.name,profile:'x',score:0,xp:0,teamMultiplier:0,impact:1}))};
  vm.runInContext('state=nextState;render()',c2);assert.equal(made[1].on,false);assert.equal(layer.innerHTML,'');
 });
+test('anyone can tap a character or a local to see them, on a phone and on the shared screen, and nothing private shows',()=>{
+ const r=createRoom({hostName:'A',code:'UITEWHO'.slice(0,6)});addPlayer(r,'B');addPlayer(r,'C');
+ r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
+ const [a,b]=r.players,seen=r.npcs.find(n=>n.visible);
+ r.ledger.push({type:'resource-acquired',npc:seen.id,by:b.id,resource:'supplies',quantity:2});b.coinRefused=[seen.id];
+ const {ctx,update}=harness(),phone=update({...view(r,a),vault:[]});
+ for(const p of r.players)assert.ok(phone.includes('data-act="who" data-id="player:'+p.id+'"'));
+ assert.ok(phone.includes('data-act="who" data-id="local:'+seen.id+'"'));
+ const card=id=>{ctx.id=id;return vm.runInContext("whoPlayer(state.players.find(p=>p.id===id))",ctx)},local=()=>{ctx.id=seen.id;return vm.runInContext("whoLocal(state.npcs.find(n=>n.id===id))",ctx)};
+ assert.match(card(b.id),/Reputation/);assert.doesNotMatch(card(b.id),new RegExp('>'+b.coin+' Coin'));
+ assert.match(local(),/With you so far/);assert.doesNotMatch(local(),/Gave you|Would not take/); // what passed with B is B's to tell
+ update({...view(r,b),vault:[]});assert.match(local(),/Gave you 2 supplies/);assert.match(local(),/Would not take your Coin/);
+ const board=harness('?board=UITEWH');const html=board.update(view(r));
+ assert.ok(html.includes('data-act="who" data-id="player:'+b.id+'"'));board.ctx.id=seen.id;
+ assert.doesNotMatch(vm.runInContext("whoLocal(state.npcs.find(n=>n.id===id))",board.ctx),/With you|Gave you/);
+});
