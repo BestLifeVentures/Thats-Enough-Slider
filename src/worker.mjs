@@ -31,7 +31,8 @@ function auth(req,r){
 }
 // Set by the outer Worker from the BLV record, never by a phone.
 const ownGames=req=>{try{return JSON.parse(req.headers.get('x-own-games')||'[]')}catch{return []}};
-function host(r,p){if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
+// Whoever started the game runs it: the computer it was started on, or the phone when it was started on a phone.
+function host(r,p){if(r.screenToken){if(!p.screen)reject(403,'Only the computer that started this game can do that.')}else if(r.hostId!==p.id)reject(403,'Only the host can do that.')}
 function roundCheck(r,b){if(live(r))return; /* no rounds to fall out of step with */if(b.expectedRound!==undefined&&b.expectedRound!==r.round)reject(409,'The round has changed. Review the new scene and try again.')}
 function description(b){if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)reject(400,'Describe your intent in 1–1000 characters.');return b.text}
 async function readBody(req){
@@ -289,8 +290,8 @@ export class GameCoordinator{
      }
      // The screen that started the game may run it (start, add, remove, end a round). It only ever gets the shared view.
      const screen=!!r.screenToken&&req.headers.get('authorization')==='Bearer '+r.screenToken;
-     if(screen&&!['start','christmas','remove','bot','resolve','pause','resume','end'].includes(op))reject(403,'Do that on a phone.');
-     const p=screen?{id:r.hostId}:auth(req,r),vaults=await this.loadVaults(r);
+     if(screen&&!['start','christmas','remove','bot','resolve','pause','resume','begin','end'].includes(op))reject(403,'Do that on a phone.');
+     const p=screen?{id:null,screen:true}:auth(req,r),vaults=await this.loadVaults(r);
      const shown=()=>json(200,screen?this.boardView(r):this.privateView(r,p,vaults));
      await this.expire(r,vaults);
      if(req.method==='GET'&&op==='state')return json(200,this.privateView(r,p,vaults));
@@ -302,7 +303,7 @@ export class GameCoordinator{
        case 'pause':if(live(r)){if(r.paused?.opening)break;pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;
        case 'resume':if(live(r)){if(!r.paused?.opening)resumeRoom(r);break}if(r.paused){r.deadline=Date.now()+r.paused.left;r.paused=null}break;
        case 'end':host(r,p);if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to end.');await this.ended(r,vaults);return shown();
-       case 'leave':{if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(r.hostId===p.id)r.hostId=next.id;break}
+       case 'leave':{if(!['connect','commit'].includes(r.phase))reject(409,'There is no game to leave.');p.left=true;p.ready=true;const next=r.players.find(x=>!x.left&&!x.bot);if(!next){await this.ended(r,vaults);return shown()}if(!r.screenToken&&r.hostId===p.id)r.hostId=next.id;break}
        case 'select':selectProfile(r,p,b.fixtureId,b.ambition);chooseVariation(vaults[p.accountId],p,b);break;
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<2||r.players.some(x=>!x.character))reject(400,'At least two players must select profiles.');prepareLives(r,vaults);startRoom(r,Date.now(),{opening:true});hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
@@ -323,7 +324,7 @@ export class GameCoordinator{
        case 'commit':commitAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
-       case 'begin':if(!screen)host(r,p);beginRoom(r);playBotsLive(r);break;
+       case 'begin':host(r,p);beginRoom(r);playBotsLive(r);break;
        case 'commitplan':commitPlan(r,p,b.route);tick(r);if(r.phase==='finished'){finishLives(r,vaults);await this.tell(r,vaults);return shown()}break;
        case 'ready':if(live(r))reject(409,'There are no rounds in this game.');if(r.phase!=='connect')reject(409,'The round is not open.');p.ready=!!b.ready;p.left=false;break;
        case 'resolve':if(live(r))reject(409,'There are no rounds in this game.');host(r,p);if(r.phase!=='connect')reject(409,'The round is not open.');if(!r.fast&&!r.players.every(x=>x.ready)&&Date.now()<r.deadline)reject(400,'Wait until everyone is ready or time expires.');await this.resolved(r,vaults);return shown();

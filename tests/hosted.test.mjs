@@ -192,22 +192,36 @@ test('characters follow the BLV ID, show what grew, and never cross between peop
  assert.equal((await ask(g.a.vaultToken,'forged.note')).data.linked,false);assert.ok(storage);
 });
 
-test('a game started on a screen seats nobody, the first phone leads, and the screen only sees the shared view',async()=>{
+test('a game started on a screen seats nobody, only that screen runs it, and the screen only sees the shared view',async()=>{
  const {app}=coordinator(),made=await req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,fast:true,screen:true});
  assert.equal(made.status,201);const {code,screenToken}=made.data,path='/api/rooms/'+code;assert.ok(screenToken);
  const board=(await req(app,path+'/board')).data;assert.equal(board.players.length,0);assert.ok(!JSON.stringify(board).includes(screenToken));
  const seats=[];for(const name of ['A','B','C'])seats.push((await req(app,path+'/join',{name})).data);
- assert.equal((await req(app,path+'/board')).data.hostId,seats[0].state.me.id);assert.ok(!JSON.stringify(seats).includes(screenToken));
+ assert.equal((await req(app,path+'/board')).data.hostId,null);assert.ok(!JSON.stringify(seats).includes(screenToken));
  const act=(op,body={},token=screenToken)=>req(app,path+'/'+op,{expectedRound:0,...body},token);
+ for(const s of seats)for(const [op,body] of [['start',{}],['remove',{id:seats[2].state.me.id}],['bot',{}],['christmas',{on:true}],['begin',{}],['end',{}]])assert.equal((await act(op,body,s.token)).status,403,op); // no phone, not even the first
+ assert.equal((await req(app,path+'/board')).data.players.length,3);
  assert.equal((await act('start')).status,400);
- assert.equal((await act('remove',{id:seats[0].state.me.id})).status,200);assert.equal((await req(app,path+'/board')).data.hostId,seats[1].state.me.id);
- assert.equal((await act('remove',{id:seats[1].state.me.id},seats[1].token)).status,400); // a phone still cannot remove its own host seat
+ assert.equal((await act('remove',{id:seats[0].state.me.id})).status,200);assert.equal((await req(app,path+'/board')).data.hostId,null);
  seats[0]=(await req(app,path+'/join',{name:'A2'})).data;
  for(const [i,s] of seats.entries())assert.equal((await act('select',{fixtureId:'core-'+i,ambition:'Balanced'},s.token)).status,200);
  const start=await act('start');assert.equal(start.status,200);assert.equal(start.data.round,1);assert.equal(start.data.me,undefined);
  for(const op of ['act','ready','plan','propose','select','state'])assert.notEqual((await act(op,{expectedRound:1,text:'x'})).status,200,op);
+ assert.equal((await act('resolve',{expectedRound:1},seats[1].token)).status,403);
  const end=await act('resolve',{expectedRound:1});assert.equal(end.status,200);assert.equal(end.data.me,undefined);
  assert.notEqual((await act('resolve',{expectedRound:2},'wrong')).status,200);
+});
+test('the computer that started a continuous game can start its clock and end it; when a player leaves, no phone takes over',async()=>{
+ const was=process.env.JIVE_RULES;process.env.JIVE_RULES='3';
+ try{
+  const {app}=coordinator(),{code,screenToken}=(await req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,screen:true})).data,path='/api/rooms/'+code,go=(op,b,t=screenToken)=>req(app,path+'/'+op,b,t);
+  const seats=[];for(const name of ['A','B','C'])seats.push((await req(app,path+'/join',{name})).data);
+  for(const [i,s] of seats.entries())assert.equal((await go('select',{fixtureId:s.state.roster[i].id,ambition:'Balanced'},s.token)).status,200);
+  assert.equal((await go('start',{},seats[0].token)).status,403);assert.equal((await go('start',{})).status,200);
+  assert.equal((await go('begin',{},seats[0].token)).status,403);const on=await go('begin',{});assert.equal(on.status,200);assert.ok(!on.data.opening);
+  assert.equal((await go('leave',{},seats[0].token)).data.hostId,null);assert.equal((await go('end',{},seats[1].token)).status,403);
+  assert.equal((await go('end',{})).status,200);
+ }finally{if(was===undefined)delete process.env.JIVE_RULES;else process.env.JIVE_RULES=was}
 });
 test('a past game on the record brings its character to the BLV ID; a phone cannot claim one by naming it',async()=>{
  const {issue}=await import('../src/identity.mjs'),{default:front}=await import('../src/worker.mjs'),vars={...env,AI_API_KEY:'k'},{app}=coordinator(new Storage(),vars),g=await game(app);let end;
