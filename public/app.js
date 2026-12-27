@@ -465,7 +465,7 @@ function phoneWorld(){
  ${scene()}
  ${v3()&&(state.broadcasts||[]).length?'<button type="button" class="card news-open" data-act="news"><strong>'+ic('storm')+'Island News</strong><small>'+esc(sentences(state.broadcasts.at(-1).text)[0]||'')+'</small><span>'+state.broadcasts.length+(state.broadcasts.length===1?' report':' reports')+' · Open</span></button>':''}
  ${publicPanels()}
- ${fold('people','<strong>'+ic('people')+(v3()?'Locals you know':'Known people')+'</strong>',pill(v3()&&state.met?state.met.known+' of '+state.met.total:people?people+' with a deal':state.npcs.length+''),(v3()&&state.met?'<small>The islanders your character has met. '+(state.met.total-state.met.known>0?(state.met.total-state.met.known)+' more are out there. Meet one by working where they are, or say "I look for someone who can help with…".':'You know everyone on the island.')+'</small>':'')+state.npcs.map(n=>'<div class="line stack"><div class="row">'+localRow(n,localFace(n)+'<strong>'+(n.name?esc(n.name)+' the '+esc(n.kind)+' <small>· '+esc(n.role)+'</small>':esc(n.role))+'</strong>')+(n.private?pill(knows(n.knownBy,of),'gold'):'')+'</div>'+(n.manner?'<small>'+esc(n.manner[0].toUpperCase()+n.manner.slice(1))+'.</small>':'')+'<small>Wants: '+esc(n.interest)+'</small>'+(n.wants?'<small>'+(n.done?'Has made a deal.':'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.')+'</small>'+(n.done?'':button('Make this deal','deal-npc','ghost small','data-id="'+esc(n.id)+'"')):'')+(n.stock?'<small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join(''))}</div>`;
+ ${fold('people','<strong>'+ic('people')+(v3()?'Locals':'Known people')+'</strong>',pill(v3()&&state.met?state.met.known+' of '+state.met.total:people?people+' with a deal':state.npcs.length+''),(v3()&&state.met?'<small>The people your character knows about. '+(state.met.total-state.met.known>0?(state.met.total-state.met.known)+' more are out there. Meet one by working where they are, or say "I look for someone who can help with…".':'You know everyone on the island.')+'</small>':'')+state.npcs.map(n=>'<div class="line stack"><div class="row">'+localRow(n,localFace(n)+'<strong>'+(n.name?esc(n.name)+' the '+esc(n.kind)+' <small>· '+esc(n.role)+'</small>':esc(n.role))+'</strong>')+(n.private?pill(knows(n.knownBy,of),'gold'):'')+'</div>'+(n.manner?'<small>'+esc(n.manner[0].toUpperCase()+n.manner.slice(1))+'.</small>':'')+'<small>Wants: '+esc(n.interest)+'</small>'+(n.wants?'<small>'+(n.done?'Has made a deal.':'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.')+'</small>'+(n.done?'':button('Make this deal','deal-npc','ghost small','data-id="'+esc(n.id)+'"')):'')+(n.stock?'<small>Available: '+fmt(n.stock.equipment)+' equipment · '+fmt(n.stock.supplies)+' supplies</small>':'')+'</div>').join(''))}</div>`;
 }
 // The shared screen is a news channel playing in the background: one headline, the clock, how many can leave, the latest line.
 function newsroom(seats){
@@ -764,7 +764,7 @@ const whoFace=(p,cls='avatar')=>portrait(p.portrait,p.profile||p.name,cls);
 const whoRow=(p,small)=>p.profile?'<button type="button" class="person-line whos-tap" data-act="who" data-id="player:'+esc(p.id)+'" aria-label="See '+esc(p.profile)+'">'+whoFace(p)+'<span><strong>'+esc(p.name)+'</strong><br><small>'+small+'</small></span></button>':'<div class="person-line"><strong>'+esc(p.name)+'</strong></div>';
 const localRow=(n,inner)=>'<button type="button" class="person-line whos-tap" data-act="who" data-id="local:'+esc(n.id)+'" aria-label="See '+esc(n.name||n.role)+'">'+inner+'</button>';
 const castOne=(id,face,name,small)=>'<button type="button" class="whos-tap whos-one" data-act="who" data-id="'+esc(id)+'" aria-label="See '+esc(name)+'">'+face+'<strong>'+esc(name)+'</strong><small>'+esc(small)+'</small></button>';
-const cast=()=>'<section class="card stack whos"><h2>'+ic('people')+'Who is playing</h2>'+(boardCode&&state.players.some(p=>p.profile)?'<div>'+button('Show each character','who','ghost small','data-id="player:'+esc(state.players.find(p=>p.profile).id)+'"')+'</div>':'')+'<div class="whos-row">'+state.players.map(p=>castOne('player:'+p.id,whoFace(p,'whos-face'),p.profile||p.name,p.name+(boardCode&&p.ready?' · Ready':''))).join('')+'</div>'+(state.npcs?.length?'<div class="row"><h3>'+(boardCode?'People everyone knows':'Locals you know')+'</h3>'+(state.met?'<small>'+state.met.known+' of '+state.met.total+'</small>':'')+'</div><div class="whos-row">'+state.npcs.map(n=>castOne('local:'+n.id,localFace(n,'whos-face')||portrait('',n.role,'whos-face'),n.name||n.role,n.done?'Made a deal':n.wants?'Has a deal':n.name?n.role:'')).join('')+'</div>':'')+'</section>';
+const cast=()=>'<section class="card stack whos"><h2>'+ic('people')+'Who is playing</h2>'+(state.players.some(p=>p.profile)?'<div class="row wrap whos-do">'+(boardCode?button('Show each character','who','ghost small','data-id="player:'+esc(state.players.find(p=>p.profile).id)+'"'):'')+button('Compare a trait','rank','ghost small')+'</div>':'')+'<div class="whos-row">'+state.players.map(p=>castOne('player:'+p.id,whoFace(p,'whos-face'),p.profile||p.name,p.name+(boardCode&&p.ready?' · Ready':''))).join('')+'</div>'+(state.npcs?.length?'<div class="row"><h3>'+(boardCode?'People everyone knows':'Locals')+'</h3>'+(state.met?'<small>'+state.met.known+' of '+state.met.total+'</small>':'')+'</div><div class="whos-row">'+state.npcs.map(n=>castOne('local:'+n.id,localFace(n,'whos-face')||portrait('',n.role,'whos-face'),n.name||n.role,n.done?'Made a deal':n.wants?'Has a deal':boardCode||!n.you?(n.name?n.role:''):n.you.cameRound?'Knows you':n.you.met?'Met':'Not met yet')).join('')+'</div>':'')+'</section>';
 const whoList=()=>[...state.players.filter(p=>p.profile).map(p=>'player:'+p.id),...(state.phase==='connect'?state.npcs||[]:[]).map(n=>'local:'+n.id)];
 async function openWho(id){whoOpen=id;whoDrawn='';paintWho();if(!Object.keys(details).length)try{details=await request('/api/characters');paintWho()}catch{}}
 // The highest number on each of the three webs, and whether anyone else playing starts higher.
@@ -785,11 +785,11 @@ function whoPlayer(p){
 }
 // A local as they are right now: it is drawn again every time the game moves, so stock, deals and what passed between you stay current.
 function whoLocal(n){
- const y=n.you||{},gave=Object.entries(y.gave||{}).map(([k,v])=>v+' '+k),you=[y.cameRound?'Came round to you':'',gave.length?'Gave you '+gave.join(', '):'',y.deals?'Made '+(y.deals===1?'a deal':y.deals+' deals')+' with you':'',y.refusedCoin?'Would not take your Coin':''].filter(Boolean);
+ const y=n.you||{},gave=Object.entries(y.gave||{}).map(([k,v])=>v+' '+k),you=[y.cameRound?'Met, and came round to you':y.met?'Met, but has not come round to you yet':'',gave.length?'Gave you '+gave.join(', '):'',y.deals?'Made '+(y.deals===1?'a deal':y.deals+' deals')+' with you':'',y.refusedCoin?'Would not take your Coin':''].filter(Boolean);
  const line=(t,v)=>v?'<div class="line"><small>'+t+'</small><br><strong>'+v+'</strong></div>':'';
  return '<div class="public-hero">'+(localFace(n,'public-portrait')||portrait('',n.role,'public-portrait'))+'<div><h2>'+esc(n.name||n.role)+'</h2><small>'+esc([n.kind?n.kind[0].toUpperCase()+n.kind.slice(1):'',n.name?n.role:''].filter(Boolean).join(' · '))+'</small></div></div>'+(n.manner?'<p>'+esc(n.manner[0].toUpperCase()+n.manner.slice(1))+'.</p>':'')
   +line('Cares about',esc(n.interest))+line('Deal right now',n.done?'Already made a deal':n.wants?'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.':'')+line('Has left',n.stock?fmt(n.stock.equipment)+' equipment, '+fmt(n.stock.supplies)+' supplies':'')
-  +(boardCode?'':line('With you so far',you.length?esc(you.join('. '))+'.':'Nothing yet'))+(boardCode?'':'<small>'+(n.knownBy<=1?'Only you know them so far.':n.knownBy>=state.players.length?'Everyone at the table knows them.':n.knownBy+' of '+state.players.length+' players know them.')+'</small>');
+  +(boardCode?'':line('With you so far',you.length?esc(you.join('. '))+'.':'You have not met yet'))+(boardCode?'':'<small>'+(n.knownBy<=1?'Only you know them so far.':n.knownBy>=state.players.length?'Everyone at the table knows them.':n.knownBy+' of '+state.players.length+' players know them.')+'</small>');
 }
 function stepWho(by){const l=whoList(),i=l.indexOf(whoOpen);whoOpen=l[(i+by+l.length)%l.length];paintWho();const m=document.querySelector('#who .modal');if(m)m.scrollTop=0}
 function paintWho(){
@@ -800,6 +800,29 @@ function paintWho(){
  if(body===whoDrawn)return;whoDrawn=body;const top=n.querySelector('.modal')?.scrollTop||0,open=!!n.querySelector('details.reputation[open]');n.innerHTML=body;const m=n.querySelector('.modal');if(m)m.scrollTop=top;if(open)n.querySelector('details.reputation')?.setAttribute('open','');
 }
 document.addEventListener?.('keydown',e=>{if(!whoOpen)return;if(e.key==='Escape'){whoOpen=null;paintWho()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft')stepWho(e.key==='ArrowRight'?1:-1)});
+// Type a capability or a personality trait and see everyone playing in order. A kind of work finds the traits it uses.
+// What a character cares about is not ranked. Like the character view, the numbers are how each one starts.
+let rankFor='';
+function ranked(typed){
+ const q=typed.trim().toLowerCase(),in1=state.players.filter(p=>p.profile&&details[p.fixtureId]?.charts),charts=in1[0]&&details[in1[0].fixtureId].charts;
+ if(!in1.length)return '<p class="muted">Nobody has picked a character yet.</p>';
+ const all=['capabilities','personality'].flatMap(k=>Object.keys(charts[k]).map(t=>({k,t})));
+ if(!q)return '<div class="row wrap rank-all">'+all.map(x=>'<button type="button" class="btn ghost small" data-trait="'+esc(x.t)+'">'+esc(x.t)+'</button>').join('')+'</div>';
+ let hit=all.filter(x=>x.t.toLowerCase().startsWith(q));if(!hit.length)hit=all.filter(x=>x.t.toLowerCase().includes(q));
+ if(!hit.length&&q.length>2)hit=all.filter(x=>String(GOOD_FOR[x.t]||'').toLowerCase().split(/[^a-z]+/).some(w=>w.length>3&&(w.startsWith(q)||q.startsWith(w))));
+ if(!hit.length)return '<p class="muted">'+(Object.keys(charts.motivations||{}).some(t=>t.toLowerCase().startsWith(q))?'That is a motivation. Only capabilities and personality traits are ranked.':'No trait called that. Clear the box to see them all.')+'</p>';
+ return hit.slice(0,3).map(({k,t})=>{const of=p=>details[p.fixtureId].charts[k][t]??0,list=in1.slice().sort((a,b)=>of(b)-of(a));
+  return '<section class="rank"><h3>'+esc(t)+'</h3><ol>'+list.map(p=>'<li><span class="rank-n">'+(1+list.filter(o=>of(o)>of(p)).length)+'</span>'+whoFace(p)+'<div><strong>'+esc(p.profile)+'</strong><small>'+esc(p.name)+'</small></div><b>'+fmt(of(p))+'</b><i style="width:'+Math.min(100,of(p))+'%"></i></li>').join('')+'</ol></section>'}).join('');
+}
+function closeRank(){document.querySelector('#rank')?.remove()}
+async function openRank(){
+ closeRank();rankFor='';const n=document.createElement('div');n.id='rank';document.body.append(n);
+ n.innerHTML='<div class="modal-shade" data-close></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Compare a trait"><div class="row"><h2>Compare a trait</h2><button type="button" class="btn ghost small" data-close>Close</button></div><input type="search" aria-label="Trait to look for" placeholder="Type a trait, like Patience" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="rank-out"></div></div>';
+ const box=n.querySelector('input'),show=()=>{rankFor=box.value;n.querySelector('.rank-out').innerHTML=ranked(rankFor)};
+ box.addEventListener('input',show);n.addEventListener('click',e=>{if(e.target.closest('[data-close]'))return closeRank();const t=e.target.closest('[data-trait]');if(t){box.value=t.dataset.trait;show()}});
+ show();box.focus();if(!Object.keys(details).length)try{details=await request('/api/characters');show()}catch{notify('Could not load the characters. Try again.')}
+}
+document.addEventListener?.('keydown',e=>{if(e.key==='Escape')closeRank()});
 // Fixing a typo in your own name. It lives outside the page, so the game moving on never wipes what is being typed.
 const myName=()=>state?.players.find(p=>p.id===me()?.id)?.name||'';
 function closeName(){document.querySelector('#rename')?.remove()}
@@ -813,10 +836,6 @@ function openName(){
 document.addEventListener?.('keydown',e=>{if(e.key==='Escape')closeName()});
 // Paused: one screen over everything, on every phone and the shared screen, until someone starts it again.
 let ending=false;
-// When Island News lands, every phone stops for a moment and shows only the headline. The clock keeps running.
-let lookUntil=0,lookText='';
-function lookUp(before){if(boardCode||!v3()||state?.phase!=='connect'||state.opening||!before||before.code!==state.code)return;const last=l=>(l?.broadcasts||[]).filter(b=>b.level==='broadcast').at(-1),was=last(before),now=last(state);if(now&&now.text!==was?.text&&(before.broadcasts||[]).length){lookText=String(now.text).split(/(?<=[.!?])\s+/).slice(0,2).join(' ');lookUntil=Date.now()+20000;setTimeout(()=>{if(Date.now()>=lookUntil)paintLook()},20100)}}
-function paintLook(){if(!document.body)return;let n=document.querySelector('#lookup');const on=Date.now()<lookUntil&&state?.phase==='connect'&&!state.paused;if(!on){n?.remove();return}if(!n){n=document.createElement('div');n.id='lookup';document.body.append(n)}const html='<div class="modal-shade"></div><div class="modal stack lookup" role="dialog" aria-modal="true" aria-label="Look up"><div class="eyebrow">Island News</div><h2>Look up.</h2><p>'+esc(lookText)+'</p><p class="muted">Talk about it. Phones are back in a moment.</p></div>';if(n.dataset.html!==html){n.dataset.html=html;n.innerHTML=html}}
 function paintPause(){
  if(!document.body)return;let n=document.querySelector('#paused');const z=inPlay()&&state.paused;
  if(!z){n?.remove();ending=false;return}
@@ -833,7 +852,7 @@ function paintPause(){
 }
 function paintTheme(){const t=state?.setting?.theme||(!state&&!boardCode&&(joinCode?invite:hostWorld)==='christmas'?'ice':'');if(document.body&&document.body.dataset.theme!==t)document.body.dataset.theme=t}
 function paintWorld(){paintTheme();const n=document.querySelector('img.logo+small');const t=(state?.setting?.name??(document.body?.dataset.theme==='ice'?'Toys, Toys, Toys':'The Last Departure')).toUpperCase();if(n&&n.textContent!==t)n.textContent=t}
-function render(){draw();paintIntro();paintDeal();paintPause();paintWorld();paintLook();paintWho()}
+function render(){draw();paintIntro();paintDeal();paintPause();paintWorld();paintWho()}
 function draw(){
  needsRender=false;
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
@@ -984,6 +1003,7 @@ el.addEventListener('click',async e=>{
  if(a==='toggleqr'){qrOpen=!qrOpen;render();return}
  if(a==='howto'){howOpen=true;if(state){recapAgain=false;recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen)}render();return}
  if(a==='closehow'){howOpen=false;render();return}
+ if(a==='rank')return void openRank();
  if(a==='page'){const [key,by]=k.split(':');turnPage(key,+by);return}
  if(a==='news'){newsOpen=true;delete pageAt.news;render();return}
  if(a==='closenews'){newsOpen=false;render();return}
@@ -1013,7 +1033,7 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;dealNews(before);lookUp(before);if(!state.paused){boardNews();followStory()}if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
+ state=next;dealNews(before);if(!state.paused){boardNews();followStory()}if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&!state?.paused&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());document.querySelectorAll('[data-busy]').forEach(x=>x.textContent=mmss(+x.dataset.busy-Date.now()));void poll()},500);

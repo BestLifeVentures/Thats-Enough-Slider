@@ -410,3 +410,11 @@ test('one offer can go to several people: each may take it, or only the first, a
  const n=r.proposals.length;assert.throws(()=>proposeAll(r,a,{tos:[b.id,a.id],coin:5}),/another player/);assert.equal(r.proposals.length,n);
  assert.equal(proposeAll(r,a,{to:b.id,coin:5}).length,1);
 });
+test('talking to a local counts as meeting them however it went, and every answer agrees',async()=>{
+ const {metLocal,localAnswer}=await import('../src/engine.mjs'),r=game(3),[p,q]=r.players,n=r.npcs.find(x=>x.id===r.routes[0].npc),ask='What does the '+n.role.toLowerCase()+' want?',you=()=>view(r,p).me&&view(r,p).npcs.find(x=>x.id===n.id)?.you;
+ assert.equal(metLocal(r,p,n),false);assert.match(localAnswer(r,p,ask),/has not met you yet/);
+ const a=say(r,p,'Talk to the '+n.role.toLowerCase());tick(r,a.endsAt,never);
+ assert.equal(p.contacts.includes(n.id),false);assert.equal(metLocal(r,p,n),true);assert.match(localAnswer(r,p,ask),/has met you, but has not come round/);assert.match(p.lastActions[0].told.join(' '),/You talked to the /);
+ if(you())assert.equal(you().met,true);assert.equal(metLocal(r,q,n),false);
+ p.contacts.push(n.id);assert.match(localAnswer(r,p,ask),/knows you and has come round/);
+});

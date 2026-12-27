@@ -31,6 +31,12 @@ export const NPCS=SETTINGS.island.npcs;
 const homeOf=(room,n)=>room.routes.find(r=>r.npc===n.id&&!r.dynamic)?.id??n.at??null;
 const localAt=(room,a,route)=>room.npcs.find(n=>n.id===(a.npc??route?.npc))??null;
 // A world names its own people; these are the first world's, kept for games saved before worlds had files.
+// Meeting someone and winning them over are two things. Anyone you have talked to, dealt with or got goods from has met you, however it
+// went; only a talk that goes well brings them round (contacts). Read from what happened, so a game already going gets it right too.
+export function metLocal(room,p,n){
+ return p.contacts.includes(n.id)||(p.coinRefused??[]).includes(n.id)||room.ledger.some(e=>e.npc===n.id&&e.by===p.id&&['resource-acquired','trade'].includes(e.type))
+  ||p.events.some(e=>e.type==='action'&&e.result!=='unavailable'&&(e.npc?e.npc===n.id:['contact','passage','acquire'].includes(e.intent)&&room.routes.find(r=>r.id===e.target)?.npc===n.id));
+}
 const saidOf=n=>n.words?new RegExp('\\b(?:'+n.words+')\\b'):LOCAL_WORDS[n.id];
 const LOCAL_WORDS={captain:/\b(?:captain|sleigh chief|chief)\b/,radio:/\b(?:(?:radio )?operator|dispatcher)\b/,pilot:/\bpilot\b/,director:/\bdirector\b/,merchant:/\b(?:merchant|trader|shopkeeper|storekeeper)\b/,mechanic:/\bmechanic\b/};
 // A lead helps the one way out it is about. Older saved leads carry no route, so they are matched by whole word.
@@ -379,7 +385,7 @@ export function localAnswer(room,p,text){
  const route=[...room.routes].find(r=>t.includes(r.name.toLowerCase())||t.split(/[^a-z]+/).includes(r.id))??room.routes.find(r=>r.id===hinted(room,t))??null;
  const local=room.npcs.find(n=>knowsPerson(p,n)&&t.includes(n.role.toLowerCase()))??room.npcs.find(n=>!n.dynamic&&saidOf(n)?.test(t));
  if(route){const share=route.progress/route.required;out.push('The '+route.name+' is '+(share>=1?'ready':share>=.75?'nearly ready':share>=.45?'about half ready':share>=.2?'some way off':'barely started')+', with room for '+route.capacity+'.'+(route.resourceAssist&&share<1?' '+route.resourceAssist[0].toUpperCase()+route.resourceAssist.slice(1)+' used on a job there makes it go further.':''));const lead=usable(room,p).find(k=>leadFor(k,route));if(lead)out.push('You know something useful about it: '+lead.text)}
- if(local){const known=knowsPerson(p,local)||!local.dynamic,stock=localStock(room,local.id);out.push('The '+local.role.toLowerCase()+(p.contacts.includes(local.id)?' knows you.':' has not met you yet.')+' What matters to them: '+local.interest+'.'+(local.wants?' They want '+wantsText(local,room)+' and offer '+givesText(room,local)+'.':'')+(stock&&(stock.supplies||stock.equipment)?' They have '+[stock.equipment?stock.equipment+' equipment':'',stock.supplies?stock.supplies+' supplies':''].filter(Boolean).join(' and ')+'.':'')+(p.contacts.includes(local.id)?'':' To learn more, go and talk to them.'))}
+ if(local){const known=knowsPerson(p,local)||!local.dynamic,stock=localStock(room,local.id);out.push('The '+local.role.toLowerCase()+(p.contacts.includes(local.id)?' knows you and has come round to you.':metLocal(room,p,local)?' has met you, but has not come round to you yet.':' has not met you yet.')+' What matters to them: '+local.interest+'.'+(local.wants?' They want '+wantsText(local,room)+' and offer '+givesText(room,local)+'.':'')+(stock&&(stock.supplies||stock.equipment)?' They have '+[stock.equipment?stock.equipment+' equipment':'',stock.supplies?stock.supplies+' supplies':''].filter(Boolean).join(' and ')+'.':'')+(p.contacts.includes(local.id)?'':metLocal(room,p,local)?' Talk to them again, or bring something they care about.':' To learn more, go and talk to them.'))}
  if(/equipment|supplies|goods/.test(t)){const g=/equipment/.test(t)?'equipment':'supplies';out.push('You have '+(p.inventory[g]??0)+' '+g+'. '+(lyingAbout(room,g)>0?'There is some lying about the island if you go looking.':'The island has been picked clean of it.'))}
  if(/energy|tired|time|how long/.test(t))out.push('Everything you do takes time, and the storm is coming. Work that suits you goes faster. Asking and talking take none.');
  if(/coin|money|pay/.test(t))out.push('You have '+p.coin+' Coin. You can pay another player in a deal, or offer it to a local with a job.');
@@ -571,7 +577,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
      else if(!npc)p.privateUpdates.push('You keep your '+a.spend+' Coin: there was nobody here to pay.');
      else if(npc.coinPreference<=0){p.coinRefused=[...new Set([...(p.coinRefused??[]),npc.id])];p.privateUpdates.push('You keep your '+a.spend+' Coin: the '+role+' does not take Coin. Something else may matter more to them.')}
      else p.privateUpdates.push('You keep your '+a.spend+' Coin: the '+role+' is only paid when the job works.');}a.result=result;
-   record(p,{type:'action',round,id:a.id,target:a.target,intent:a.intent,result,ap:a.ap,units:a.scope??1});
+   record(p,{type:'action',round,id:a.id,target:a.target,npc:a.npc??undefined,intent:a.intent,result,ap:a.ap,units:a.scope??1});
    // Doing a kind of work well makes it a little cheaper next time. Slower the better you already are.
    if(energetic(room)&&a.style&&successful(result))practiceStyle(p,a.style);
    let detail=OUTCOME[result]??result;
@@ -605,7 +611,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const told=p.private
    if(live(room)&&['failure','complication'].includes(result)&&a.intent!=='develop'){develop(p,attrsOf(a)[0],.5*(p.character?.skill?.learnFromFailure??1));if(result==='complication')regress(p,'Confidence',.5)}
    a.detail=detail;a.told=[...p.knowledge.slice(knew).map(k=>'You learned: '+k.text),...p.privateUpdates.slice(told)];
    // Every action says what came of it, even when that is nothing.
-   if(!a.gain&&a.intent!=='develop'&&!a.told.some(t=>!/ \+\d+$/.test(t)))a.told.unshift(successful(result)?(a.intent==='contact'||a.intent==='passage')&&route?'The '+(localAt(room,a,route)?.role.toLowerCase()??'crew')+' knows you now.':'It went fine, but turned up nothing new.':'Nothing changed.');
+   if(!a.gain&&a.intent!=='develop'&&!a.told.some(t=>!/ \+\d+$/.test(t)))a.told.unshift(successful(result)?(a.intent==='contact'||a.intent==='passage')&&route?'The '+(localAt(room,a,route)?.role.toLowerCase()??'crew')+' knows you now.':'It went fine, but turned up nothing new.':['contact','passage'].includes(a.intent)&&localAt(room,a,route)&&result!=='unavailable'?'You talked to the '+localAt(room,a,route).role.toLowerCase()+', but they have not come round to you yet.':'Nothing changed.');
    p.privateUpdates.push(detail+': '+a.text);
 
 }
@@ -656,7 +662,7 @@ const faceOf=(room,n)=>localArt(contentOf(room).npcs.find(x=>x.id===n.id&&x.name
 // What has passed between one player and one local so far. Only that player is told; the table reads everyone's at the end.
 function withLocal(room,p,n){
  const gave={};for(const e of room.ledger)if(e.type==='resource-acquired'&&e.npc===n.id&&e.by===p.id)gave[e.resource]=(gave[e.resource]??0)+e.quantity;
- return {cameRound:p.contacts.includes(n.id)||undefined,gave:Object.keys(gave).length?gave:undefined,deals:room.ledger.filter(e=>e.type==='trade'&&e.npc===n.id&&e.by===p.id).length||undefined,refusedCoin:(p.coinRefused??[]).includes(n.id)||undefined};
+ return {met:metLocal(room,p,n)||undefined,cameRound:p.contacts.includes(n.id)||undefined,gave:Object.keys(gave).length?gave:undefined,deals:room.ledger.filter(e=>e.type==='trade'&&e.npc===n.id&&e.by===p.id).length||undefined,refusedCoin:(p.coinRefused??[]).includes(n.id)||undefined};
 }
 export function localsOf(room){
  const name=p=>p.character?.name??p.name,met=n=>n.visible||room.players.some(p=>p.contacts.includes(n.id));
@@ -830,6 +836,7 @@ const FLAVOR_ORDER=p=>[...Object.entries(p.character.capabilities),...Object.ent
 // Continuous play: ideas for this character. Each open way out is offered at the stage it is at, with this character's
 // own chance and time, best fit first. So the list itself says where this character is strong and where someone else
 // would do better. They are only ideas: anything realistic can be said instead.
+const meetWord=(room,p,n)=>(metLocal(room,p,n)?'Talk again to the ':'Meet the ')+n.role.toLowerCase();
 function liveIdeas(room,p){
  const idea=(text,label,extra={})=>{try{const a=normalizeAction(room,p,text,{...localInterpret(text,room,p),...extra});Object.assign(a,readMove(room,p,a));return {text,label,intent:a.intent,target:a.target,npc:a.npc??undefined,cost:0,seconds:a.seconds,chance:a.chance,odds:a.odds,uses:a.uses,fit:a.fit,leans:a.leans,stage:a.stage??undefined}}catch{return null}};
  const open=room.routes.filter(r=>r.progress<r.required);
@@ -839,7 +846,7 @@ function liveIdeas(room,p){
  const has=n=>!n.dynamic&&(localStock(room,n.id)?.[resource]??0)>0,seller=resource&&!have?room.npcs.find(n=>homeOf(room,n)===(gathering.source??gathering.id)&&has(n))??room.npcs.find(has):null;
  const goods=!resource?usable:have?usable:[...usable,seller?idea('Acquire '+resource+' from the '+seller.role.toLowerCase()+' for the '+gathering.name,'Get '+resource+' from the '+seller.role.toLowerCase()):null,lyingAbout(room,resource)>0?idea('Search the island for '+resource,'Search the island for '+resource):null];
  const found=knownOpportunities(room,p).map(o=>idea('Organize the '+o.name+' as a safety route','Open up the '+o.name));
- const stranger=room.npcs.find(n=>!n.dynamic&&!p.contacts.includes(n.id)&&open.some(r=>homeOf(room,n)===(r.source??r.id)))??null,meet=stranger?[idea('Talk to the '+stranger.role.toLowerCase(),'Meet the '+stranger.role.toLowerCase())]:[];
+ const stranger=room.npcs.find(n=>!n.dynamic&&!p.contacts.includes(n.id)&&open.some(r=>homeOf(room,n)===(r.source??r.id)))??null,meet=stranger?[idea('Talk to the '+stranger.role.toLowerCase(),meetWord(room,p,stranger))]:[];
  // Training is aimed at what the table is stuck on, if this character is weak at it; otherwise at their weakest capability.
  const need=jobs.at(-1)?.stage?STAGES[jobs.at(-1).stage].traits[0]:null,weakest=need??Object.entries(p.character.capabilities).sort((a,b)=>a[1]-b[1])[0][0];
  const all=[...found,...jobs.slice(0,4),...goods,...meet,idea((CAPABILITIES.includes(weakest)?'Learn ':'Practice ')+weakest,'Get better at '+weakest)].filter(Boolean);
@@ -851,7 +858,7 @@ export function refreshIdeas(room,p){if(!live(room)||room.phase!=='connect'||!p.
 function freshIdeas(room,p,open,first,idea){
  const shown=new Set(first.map(m=>m.text)),good=m=>m&&m.intent&&m.intent!=='other'&&!shown.has(m.text),deal=list=>list.filter(good),order=FLAVOR_ORDER(p);
  const ways=deal(open.flatMap((_,i)=>order.map((t,j)=>{const r=open[(i+j)%open.length],m=idea(FLAVOR[t](r.name),FLAVOR_LABEL[t]+' the '+r.name);return m&&m.target===r.id?m:null})));
- const meet=deal(room.npcs.filter(n=>!n.dynamic&&!p.contacts.includes(n.id)).map(n=>idea('Talk to the '+n.role.toLowerCase(),'Meet the '+n.role.toLowerCase())));
+ const meet=deal(room.npcs.filter(n=>!n.dynamic&&!p.contacts.includes(n.id)).map(n=>idea('Talk to the '+n.role.toLowerCase(),meetWord(room,p,n))));
  const grow=deal([...order].reverse().map(t=>idea((CAPABILITIES.includes(t)?'Learn ':'Practice ')+t,'Get better at '+t)));
  const goods=deal(['supplies','equipment'].filter(k=>lyingAbout(room,k)>0).map(k=>idea('Search the island for '+k,'Search the island for '+k)));
  const hands=[];for(let i=0;i*4<ways.length||i<Math.max(meet.length,grow.length);i++)hands.push([...ways.slice(i*4,i*4+4),meet[i],grow[i],goods[i]].filter(Boolean));
