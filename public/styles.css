@@ -277,3 +277,5 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .clip{display:block;overflow:hidden;flex:none}.clip img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;transform:scale(1.9);transform-origin:50% 24%;display:block}
 .place{position:relative;overflow:hidden;background:#14121a}.round-scene .place img,.place img{position:absolute;left:50%;top:50%;height:auto;max-width:none;max-height:none;display:block}.place.wide{height:clamp(170px,26vh,260px)}.place.strip{height:96px;border-radius:12px}.part .place.strip{margin:-4px -4px 4px}
 .part-top strong+small{display:block}
+
+.village{position:relative;margin:0;width:100%;min-width:0;border-radius:14px;overflow:hidden;aspect-ratio:3/2;background:#0b1a3c}.village>img:first-child{width:100%;height:100%;object-fit:cover;display:block}.village .np{position:absolute;width:10%;height:auto;transform:translate(-50%,-85%);filter:drop-shadow(0 2px 3px #0008);animation:np-in .5s ease-out both}@keyframes np-in{from{opacity:0;transform:translate(-50%,-130%) scale(.6)}}@media(prefers-reduced-motion:reduce){.village .np{animation:none}}

@@ -42,7 +42,7 @@ test('the World shows its own painting, moved to the place in the news, and neve
  const {update}=harness(),state={...view(r,r.players[0]),vault:[]},made={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
  const pic=h=>h.match(/<figure class="round-scene">.*?<\/figure>/s)?.[0];
  assert.match(pic(update({...state,sceneImage:made})),/\/art\/island\.webp/);assert.doesNotMatch(update({...state,sceneImage:made}),/\/scene\?round|Illustrating/);
- const ice=pic(update({...state,setting:{...state.setting,theme:'ice'}}));assert.match(ice,/\/art\/christmas\.webp/);assert.doesNotMatch(ice,/island\.webp/);
+ const ice=pic(update({...state,setting:{...state.setting,theme:'ice'}}));assert.match(ice,/\/art\/northpole\.jpg/);assert.doesNotMatch(ice,/island\.webp/);
  assert.match(pic(update({...state,story:'The Harbor ferry is ready.'})),/<figcaption>Harbor ferry/);
  assert.doesNotMatch(update(state,'character'),/round-scene/);
 });

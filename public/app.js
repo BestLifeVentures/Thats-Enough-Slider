@@ -294,8 +294,11 @@ if(xmasNow())WORLDS.reverse();
 let hostWorld=xmasNow()?'christmas':'island';
 const noSeats=()=>!!state?.setting?.noPassage;
 // A world that scores the night: one bar for each thing measured, and the overall number.
+// The village: one painting, and each station's own things pile up on the snow beside it as that station fills.
+const VILLAGE={letters:[.07,.38],shop:[.1,.88],bench:[.7,.9],sleigh:[.76,.41]};
+const village=(sc,m)=>'<figure class="village"><img src="/art/northpole.jpg" alt="The North Pole village" decoding="async">'+m.map(([k,done,now,id])=>{const at=VILLAGE[id];if(!at)return '';return Array.from({length:Math.min(5,Math.floor((sc[k]||0)*5+.001))},(_,i)=>'<img class="np" src="/art/np-'+id+'.png" alt="" style="left:'+((at[0]+i*.045)*100).toFixed(1)+'%;top:'+((at[1]-(i%2)*.035)*100).toFixed(1)+'%">').join('')}).join('')+'</figure>';
 const scoreCard=big=>{const sc=state?.score,m=state?.setting?.measures;if(!sc||!m)return '';const n=x=>Math.round(x*100),rows=m.map(([k,done,now,id])=>'<div class="meter"><div class="row"><small>'+(id?ic(id):'')+(big?done:now||done)+'</small><small>'+n(sc[k])+'%</small></div><span class="progress"><span style="width:'+n(sc[k])+'%"></span></span></div>').join('');
- return '<section class="card stack scorecard">'+(big?'':sec('ring','The delivery','<small>Needs '+n(state.setting.floor??.5)+'%</small>'))+'<div class="row"><strong>'+(big?'Overall':'If it left now')+'</strong>'+pct(sc.rate*100)+'</div>'+rows+'<small>'+(big?'On time, correct and working only count for toys that were delivered.':'A toy only counts if it is built. Then the sleigh, the letters and the testing each count for a third.')+'</small></section>'};
+ return '<section class="card stack scorecard">'+(big?'':sec('ring','The delivery','<small>Needs '+n(state.setting.floor??.5)+'%</small>'))+'<div class="row"><strong>'+(big?'Overall':'If it left now')+'</strong>'+pct(sc.rate*100)+'</div>'+village(sc,m)+rows+'<small>'+(big?'On time, correct and working only count for toys that were delivered.':'A toy only counts if it is built. Then the sleigh, the letters and the testing each count for a third.')+'</small></section>'};
 // Posts: who runs what, and which of their stations comes first.
 const postsCard=()=>{const ps=state?.posts;if(!ps?.length||state.phase!=='connect')return '';const way=id=>state.routes.find(r=>r.id===id)?.name??id;return '<section class="card stack posts">'+sec('person','Who runs what','<small>Their first station goes better for everyone</small>')+ps.map(x=>{const mine=x.holder===me().id;return '<div class="line stack"><div class="row"><div><strong>'+esc(x.name)+'</strong><br><small>'+(x.holder?esc(x.holderName)+' · '+esc(way(x.priority))+' first · +'+x.boost+'% there':'Nobody yet. No boost.')+'</small></div>'+(mine?button('Step down','post','ghost small','data-id="'+x.id+'" data-op="leave"'):x.holder?'':button('Take it','post','small','data-id="'+x.id+'" data-op="take"'))+'</div>'+(mine?'<div class="grid duo">'+x.routes.map(r=>button(way(r)+' first','post',x.priority===r?'':'ghost','data-id="'+x.id+'" data-op="priority" data-route="'+r+'"')).join('')+'</div>':'')+'</div>'}).join('')+'</section>'};
 const costOf=id=>state?.bank?.prices?.[id]??0,owns=id=>!!state?.bank?.unlocked?.includes(id);
@@ -523,8 +526,8 @@ function npcModal(){
 }
 const knows=(n,of)=>(n>=of?ic('people'):ic('lock'))+(n>=of?'Everyone knows this':n<=1?'Only you know this':n+' of '+of+' know this');
 // Pictures of the world are always its own painting, moved in to the place that matters. Nothing here is ever generated.
-const SPOT={ferry:[.21,.72,3],rescue:[.49,.6,3.2],air:[.83,.62,2.9],shelter:[.67,.37,3],shop:[.74,.72,3.2],sleigh:[.58,.27,3],letters:[.9,.36,5],bench:[.88,.68,4.2]};
-const worldArt=()=>state?.setting?.theme==='ice'?'/art/christmas.webp':'/art/island.webp';
+const SPOT={ferry:[.21,.72,3],rescue:[.49,.6,3.2],air:[.83,.62,2.9],shelter:[.67,.37,3],shop:[.24,.66,2.6],sleigh:[.7,.24,2.6],letters:[.28,.24,2.8],bench:[.76,.64,2.8]};
+const worldArt=()=>state?.setting?.theme==='ice'?'/art/northpole.jpg':'/art/island.webp';
 const spotOf=r=>r&&SPOT[r.source??r.id];
 const placePic=(r,cls)=>{let [x,y,z]=spotOf(r)??[.5,.6,1];if(cls==='wide')z=Math.max(1,z*.62);x=Math.min(1-.5/z,Math.max(.5/z,x)); // never past the painting's edge
  return '<div class="place '+cls+'"><img src="'+worldArt()+'" alt="" decoding="async" style="width:'+z*100+'%;transform:translate(-'+x*100+'%,-'+y*100+'%)"></div>'};
