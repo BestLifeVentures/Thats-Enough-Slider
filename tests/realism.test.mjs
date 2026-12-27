@@ -97,3 +97,10 @@ test('talents and traits set the chance, work style sets the time, and neither d
  const a=see();p.character.capabilities.Discernment=5;p.character.personality.Patience=5;const weak=see();assert.ok(weak.chance<a.chance);assert.equal(weak.seconds,a.seconds);
  p.character.workStyles={...(p.character.workStyles??{}),Analyzing:100};const quick=see();assert.ok(quick.seconds<weak.seconds);assert.equal(quick.chance,weak.chance);
 });
+test('a world is private unless it says it is open, and when the game is over the story names everyone',async()=>{
+ const {SETTINGS}=await import('../src/settings.mjs'),{openWorld}=await import('../src/engine.mjs');
+ assert.deepEqual(Object.values(SETTINGS).filter(s=>s.open).map(s=>s.id),['christmas']);
+ const r=game(3),[p]=r.players;assert.equal(openWorld(r),false);const a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);
+ assert.equal(view(r,r.players[1]).players.find(x=>x.id===p.id).publicHistory,'');
+ r.phase='finished';assert.match(view(r,r.players[1]).players.find(x=>x.id===p.id).publicHistory,/1 verified/);
+});
