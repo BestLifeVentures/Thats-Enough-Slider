@@ -442,3 +442,24 @@ test('Coin a player says they will pay is always charged when it works, whatever
  // Someone who takes no Coin says so before any time is spent, and nothing is handed over for free.
  cap.coinPreference=0;assert.deepEqual(previewAction(r,p,'Pay the captain 50 Coin to sort it out',ruled('morale')),{asked:true});assert.equal(p.pending??null,null);assert.match(p.chat.at(-1).text,/does not take Coin/);assert.equal(p.coin,had);
 });
+test('Anyone a player went to by name counts as met, however the job was read, and nowhere says otherwise',()=>{
+ const r=game(3),p=r.players[0],n=r.npcs.find(x=>x.id==='mechanic')??r.npcs.find(x=>!x.dynamic),seen=()=>view(r,p).npcs.find(x=>x.id===n.id)?.you;
+ assert.ok(!seen()?.met);
+ const a=queueAction(r,p,'Ask the '+n.role.toLowerCase()+' to come and cheer everybody up',{category:'Create',intent:'improvise',npc:null,spend:0,scope:1,ruling:{effect:'morale',skills:['Communication'],odds:'even',effort:1,means:'People feel better.'}});
+ tick(r,a.endsAt,never);assert.equal(seen()?.met,true);p.lastActions=[];assert.equal(seen()?.met,true); // it holds after the list of recent moves has moved on
+ assert.ok(!view(r,r.players[1]).npcs.find(x=>x.id===n.id)?.you?.met); // but only for the one who went
+});
+test('Each part of the goal says what is stopping it, and names the person whose yes it needs',()=>{
+ const r=game(3),p=r.players[0],x=r.routes[0],of=()=>view(r,p).routes.find(q=>q.id===x.id).stopping;
+ assert.match(of()[0],/what is wrong/);x.progress=x.stages[0].need;const n=r.npcs.find(q=>q.id===x.npc);
+ assert.match(of()[0],new RegExp('The '+n.role+' has not agreed','i'));x.progress=x.required;assert.deepEqual(of(),[]);
+});
+test('What is not done always says why, and what is changed says so first',()=>{
+ const r=game(3),p=r.players[0],coin=p.coin;
+ assert.equal(previewAction(r,p,'I fly home on a dragon',{category:'Create',intent:'other',clarify:'There are no dragons here. A plane could fly if the runway were clear.'}).refused,true);
+ assert.equal(p.chat.at(-1).kind,'refused');assert.match(p.chat.at(-1).text,/no dragons here.*No time or Coin was used/);assert.equal(p.pending??null,null);assert.equal(p.coin,coin);
+ const idea={category:'Create',intent:'improvise',scope:1,ruling:{effect:'goods',goods:'supplies',skills:['Resourcefulness'],odds:'even',effort:1,means:'You have some timber.',plan:['Find timber','Find a shed','Build the hull']}};
+ previewAction(r,p,'I build a sailboat',idea);assert.match(p.pending.changed,/first step: Find timber. 2 more/);
+ previewAction(r,p,'I build a sailboat',{...idea,changed:'You look for timber first; a boat takes days.'});assert.equal(p.pending.changed,'You look for timber first; a boat takes days.');
+ const a=commitAction(r,p,p.pending.id);tick(r,a.endsAt,never);assert.match(p.lastActions[0].told.join(' '),/Why: .*\d+% chance/);assert.match(p.chat.at(-1).text,/Why: /);
+});
