@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyHelp,HELP_CAP,holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {xpToLevel,GROWTH,FADE,FADE_FLOOR,applyHelp,HELP_CAP,holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {judgeHelp} from '../src/ai.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
@@ -484,7 +484,7 @@ test('What is not done always says why, and what is changed says so first',()=>{
 });
 test('Practicing one trait all game shapes a character a little, and never remakes it',()=>{
  const r=game(3),p=r.players[0],from=p.character.personality.Patience;let t=T0;for(let i=0;i<9;i++){const a=say(r,p,'Practice Patience');t=a.endsAt;tick(r,t,works)}
- const up=p.character.personality.Patience-from;assert.ok(up>=2&&up<=6,'+'+up);
+ const up=p.character.personality.Patience-from;assert.ok(up>=5&&up<=15,'+'+up); // 2.5 times what it first was (Miles 2026-12-26)
 });
 test('personal objectives can be done and are checked: a kept work deal counts for both sides the moment the work lands, a ready station counts where there is no way out, and each one says how',()=>{
  const r=game(),[a,b]=r.players,goal=(p,id)=>view(r,p).me.objectives.find(o=>o.id===id);
@@ -503,4 +503,18 @@ test('personal objectives can be done and are checked: a kept work deal counts f
  // Christmas has no way out to leave by.
  const x=game(3,{world:'christmas'}),p=x.players[0],st=x.routes[0],free=()=>view(x,p).me.objectives.find(o=>o.id==='Freedom');
  tick(x,T0+1000,always);assert.equal(free().done,false);st.contributors[p.id]=1;st.progress=st.required;tick(x,T0+x.roundMs+1,always);assert.equal(free().done,true);
+});
+test('a character levels fast at first, grows in what the work leaned on, and fades in what it never used, but always comes out ahead',()=>{
+ assert.deepEqual([1,2,3,4,5,6,7,8,9,30].map(xpToLevel),[25,30,40,50,75,100,150,200,200,200]);assert.equal(GROWTH,2.5);
+ const r=game(3),p=r.players[0],c=p.character,sum=()=>['capabilities','personality'].reduce((t,k)=>t+Object.values(c[k]).reduce((a,b)=>a+b,0),0);
+ for(const k of ['capabilities','personality'])for(const n in c[k])c[k][n]=Math.max(c[k][n],40);p.began.capabilities={...c.capabilities};p.began.personality={...c.personality};
+ const before=sum(),was={...c.capabilities,...c.personality};let acts=0;
+ for(let i=0;i<8&&r.phase==='connect';i++){const a=say(r,p,'Help repair the Harbor ferry');acts++;tick(r,a.endsAt,always)}
+ const grown=Object.keys(was).filter(n=>(c.capabilities[n]??c.personality[n])>was[n]);assert.ok(grown.length>=2,'more than one thing grew: '+grown);
+ for(const n of grown)assert.ok(p.used[n],n+' was used');
+ tick(r,r.stormAt,always);for(const x of r.players)if(r.phase!=='finished')try{commitPlan(r,x,'ferry')}catch{}tick(r,r.stormAt+COMMIT_SECONDS*1000+1,always);assert.equal(r.phase,'finished');
+ const now={...c.capabilities,...c.personality},fell=Object.keys(was).filter(n=>now[n]<was[n]);
+ assert.ok(fell.length>=1,'something unused faded');for(const n of fell){assert.ok(!p.used[n],n+' was not used');assert.ok(was[n]-now[n]<=FADE);assert.ok(now[n]>=FADE_FLOOR)}
+ assert.ok(sum()>before,'gained more than lost: '+before+' to '+sum());
+ const rep=view(r,p).me.report??view(r,p).results?.find(x=>x.playerId===p.id)?.report;if(rep)assert.ok(rep.fell.length>=1);
 });

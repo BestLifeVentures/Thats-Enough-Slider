@@ -107,6 +107,7 @@ export function startRoom(room,now=Date.now(),{opening=false}={}){
    p.knowledge.push({id:'lead-'+(i%4),title:'Local contact',text:relex(contentOf(room).leads[i%contentOf(room).leads.length],settingOf(room)),source:'Personal observation',route:contentOf(room).routes[i%contentOf(room).routes.length].id});
    p.reputation=publicReputation(p.reputation);p.npcReputation={};p.privateUpdates=['Your private lead is available. Share it only if you choose.'];
  });
+ for(const p of room.players){if(live(room))p.rate=GROWTH;p.used={}}
  for(const p of room.players)p.began={level:p.level,wealth:p.wealth,workStyles:styleRatings(p.character),...Object.fromEntries(keys.map(k=>[k,{...p.character[k]}]))};
  room.round=1;stamp(room);room.phase='connect';room.deadline=now+room.roundMs+(room.fast?0:45000/(room.speed??1));
  if(live(room)){room.routes.forEach(withStages);room.startedAt=now;room.now=now;room.clockAt=now;room.stormAt=room.deadline+(room.rounds-1)*room.roundMs;room.broadcasts=[];room.chapterEvents=[];room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));
@@ -234,6 +235,7 @@ export function accept(room,p,dealId){
  if(seatRoute){const held=seatRoute.reserved.find(x=>x.player===from.id);held.player=p.id;held.why='given';}
  for(const b of room.proposals)if(b.status==='pending'&&b.id!==a.id&&proposalsConflict(a,b))b.status='conflicted';
  room.ledger.push({type:'agreement',id:a.id,from:from.id,to:p.id,round:room.round,kind:a.kind});
+ if(live(room))for(const x of [from,p])develop(x,'Communication',1); // making a deal is practice at talking, for both sides
  updateObjectives(room,from);updateObjectives(room,p); // a deal counts toward a goal the moment it is made
  return a;
 }
@@ -454,7 +456,7 @@ const grewSince=p=>keys.flatMap(k=>Object.entries(p.character[k]).filter(([t,v])
 // Growth slows as a trait rises, but it is never lost: what does not make a whole point is kept for next time.
 function practiceStyle(p,style){const c=p.character;c.workStyles=styleRatings(c);const before=c.workStyles[style];if(before>=100)return;p.growth??={};const key='style:'+style,total=(p.growth[key]??0)+.6*(1-before/115),delta=Math.min(100-before,Math.floor(total+1e-9));p.growth[key]=total-delta;c.workStyles[style]=before+delta;if(delta)p.privateUpdates.push(style+' work +'+delta)}
 // Within one game the same trait rises more slowly with every point already gained, so one evening shapes a character and never remakes it.
-export function develop(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];if(before>=100)return;p.growth??={};const gained=Math.max(0,before-(p.began?.[k]?.[attribute]??before)),total=(p.growth[attribute]??.5)+Math.max(0,amount*(1-before/115)/(1+.35*gained));const delta=Math.min(100-before,Math.floor(total+1e-9));p.growth[attribute]=total-delta;p.character[k][attribute]=before+delta;if(delta)p.privateUpdates.push(attribute+' +'+delta);return}}
+export function develop(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];if(before>=100)return;p.growth??={};const gained=Math.max(0,before-(p.began?.[k]?.[attribute]??before)),total=(p.growth[attribute]??.5)+Math.max(0,amount*(p.rate??1)*(1-before/115)/(1+.35*gained/(p.rate??1)));(p.used??={})[attribute]=(p.used[attribute]??0)+1;const delta=Math.min(100-before,Math.floor(total+1e-9));p.growth[attribute]=total-delta;p.character[k][attribute]=before+delta;if(delta)p.privateUpdates.push(attribute+' +'+delta);return}}
 // The traits a job leans on, and the chance it works. Resolving a round and the odds on a phone use this one place.
 // Continuous play: every kind of action also leans on one trait of temperament, with the same weight as each of the
 // other three. Every one of the six personality traits has a real job; none is decoration.
@@ -537,6 +539,17 @@ function skillLean(p,a,{team=false}={}){
  return clamp(lean,0,10);
 }
 // Losing ground is possible too, slowly: half-points are carried the same way gains are.
+// Continuous play: a character changes 2.5 times as much in one game as it first did, and what was never used fades.
+export const GROWTH=2.5,FADE=10,FADE_FLOOR=30,FADE_SHARE=.8;
+// At the end: a talent or a trait of temperament that nothing leaned on all game ends up to FADE lower, never below
+// FADE_FLOOR, and all the fading together is held under FADE_SHARE of what grew, so a character always comes out ahead.
+function fade(p){
+ if(!p.began||p.faded)return;p.faded=true;const kinds=['capabilities','personality'],used=p.used??{};
+ const gain=kinds.reduce((s,k)=>s+Object.entries(p.character[k]).reduce((t,[n,v])=>t+Math.max(0,v-(p.began[k][n]??v)),0),0);
+ const idle=kinds.flatMap(k=>Object.entries(p.character[k]).filter(([n,v])=>!used[n]&&v>FADE_FLOOR).map(([n,v])=>({k,n,drop:Math.min(FADE,v-FADE_FLOOR)})));
+ const want=idle.reduce((s,x)=>s+x.drop,0),room=Math.floor(gain*FADE_SHARE),scale=want>room?room/want:1;
+ for(const x of idle){const d=Math.floor(x.drop*scale);if(d>0)p.character[x.k][x.n]-=d}
+}
 function regress(p,attribute,amount){for(const k of keys)if(attribute in p.character[k]){const before=p.character[k][attribute];if(before<=5)return;p.growth??={};const key='down:'+attribute,total=(p.growth[key]??0)+amount,delta=Math.min(before-5,Math.floor(total+1e-9));p.growth[key]=total-delta;p.character[k][attribute]=before-delta;if(delta)p.privateUpdates.push(attribute+' −'+delta);return}}
 // A seat that is someone's by right: a local who controls it made room for them, or a holder passed theirs on in an
 // accepted deal. Finding or opening a way out is not ownership of it, and neither is work put into it. Rights are honored first, in the order they were established. Only people with no right draw lots.
@@ -658,9 +671,10 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const odds=live(room
       }
       if(['contact','passage'].includes(a.via??a.intent)||a.stage==='win'){const npc=localAt(room,a,route);if(npc){if(!p.contacts.includes(npc.id))p.contacts.push(npc.id);npc.visible=true}discovery(room,p,route);}
       if(acquired)p.privateUpdates.push('Acquired 1 '+acquired+' from finite local stock.');
-      const trait=(ATTR[a.intent]??ATTR.advance)[0];develop(p,trait,successful(result)?2:1);
+      // What grows is what the work leaned on: in continuous play that is the talent and the temperament of this kind of work.
+      const leaned=live(room)?attrsOf(a,room):[],trait=live(room)&&a.stage&&STAGES[a.stage]?leaned[0]:(ATTR[a.intent]??ATTR.advance)[0];develop(p,trait,successful(result)?2:1);
       // Temperament is shaped by what a character keeps doing, more slowly than skill.
-      if(live(room)&&TEMPER[a.intent]&&successful(result))develop(p,TEMPER[a.intent],.5);
+      const temper=live(room)&&a.stage&&STAGES[a.stage]?leaned[1]:TEMPER[a.intent];if(live(room)&&temper&&successful(result))develop(p,temper,.5);
    }
    if(result==='complication'){p.privateUpdates.push('A setback cost time; you remain in the game.');develop(p,'Composure',1)}
    // Continuous play: a try that fails still teaches a little about the work, and a real setback dents confidence a little.
@@ -793,6 +807,9 @@ export function epilogue(room){
 // How helpful a person was to the table, in points on top of everything else. The game works a figure out from the record:
 // shared work, deals kept, things told to others, less for deals broken. When the AI is on it judges the same people on
 // the same record afterwards, and its figure replaces this one. Either way the award stays between 0 and HELP_CAP.
+// XP to leave each level (Miles 2026-12-26): quick at first, then 200 for every level after the seventh.
+export const XP_STEPS=[25,30,40,50,75,100,150],XP_MAX=200;
+export const xpToLevel=level=>XP_STEPS[Math.max(1,level)-1]??XP_MAX;
 export const HELP_CAP=20;
 const helpOf=d=>Math.max(0,Math.min(HELP_CAP,Math.round(Math.min(10,Object.values(d.work).reduce((a,b)=>a+b,0))+d.kept*2+d.shared*1.5+d.told*1.5-d.broke*3)));
 export function applyHelp(room,awards){
@@ -818,11 +835,12 @@ function finale(room,roll){
       const useful=room.routes.filter(r=>r.progress>=r.required&&(settingOf(room).noPassage||room.players.some(x=>x.escaped&&x.plan===r.id))).reduce((s,r)=>s+(r.contributors[p.id]??0),0);
       const impact=1+Math.min(.3,useful*.05);const help={points:live(room)?helpOf(deedsOf(room,p)):0,by:'record'};const score=Number((base*impact+help.points).toFixed(2));
       const challenge=room.balanced?1+Math.min(.25,(p.level-1)*.01):1;const xp=Math.round(5+score*teamMultiplier*challenge);
-      p.xp+=xp;while(p.xp>=100+8*(p.level-1)){p.xp-=100+8*(p.level-1);p.level++}
+      p.xp+=xp;while(p.xp>=xpToLevel(p.level)){p.xp-=xpToLevel(p.level);p.level++}
       p.wealth=live(room)?savedAfter(p):p.wealth+(p.escaped?p.coin-p.startingCoin:-p.startingCoin);
       if(useful>=2)develop(p,'Contribution',2);if(p.escaped)develop(p,'Confidence',2);
       return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,help,xp,teamMultiplier,partners:bonds.partners,did:deedsOf(room,p),how:live(room)?{goals:p.objectives.map(o=>({label:o.label,points:o.points,done:!!o.done})),out:p.escaped?5:0,trust:bonds.points,helping:Math.round((impact-1)*100),help,xp:{base:5,kept:Math.round(teamMultiplier*100),safe:escaped.size,of:room.players.length}}:undefined};
    }).sort((a,b)=>b.score-a.score);
+   if(live(room))for(const p of room.players)fade(p);
    room.locals=live(room)?localsOf(room):undefined;
    room.phase='finished';room.deadline=0;room.story.push(live(room)?epilogue(room):escaped.size+' of '+room.players.length+' people reached safety. The experience is complete.');
 }

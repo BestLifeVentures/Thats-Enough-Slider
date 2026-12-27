@@ -101,7 +101,7 @@ test('Coin: fresh funds every session, savings kept apart, and starting games ov
 test('a life keeps what it trained; the character keeps its picture, story and skill',()=>{
  const vaults={},r=createRoom({code:'LIFE10',hostName:'A',fast:true,duration:30,now:T0});addPlayer(r,'B');addPlayer(r,'C');
  r.players.forEach((p,i)=>{attach(p,accountFor(vaults,null));selectProfile(r,p,ORIGINS[i],'Balanced')});prepareLives(r,vaults);startRoom(r,T0);
- const p=r.players[0];p.character.capabilities.Execution=71;p.character.workStyles.Delivering=66;
+ const p=r.players[0];p.character.capabilities.Execution=71;p.character.workStyles.Delivering=66;p.used.Execution=1; // used this game, so it does not fade
  tick(r,r.stormAt,()=>30);for(const x of r.players)commitPlan(r,x,'ferry');tick(r,r.stormAt+1,()=>30);assert.equal(r.phase,'finished');finishLives(r,vaults);
  const account=vaults[p.accountId],life=account.variations[0],next=createRoom({code:'LIFE11',hostName:'A'}),q=next.players[0];
  attach(q,account);selectProfile(next,q,'origin-mushroom','Balanced');chooseVariation(account,q,{variationId:life.id});

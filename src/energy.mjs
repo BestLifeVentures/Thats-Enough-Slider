@@ -81,7 +81,9 @@ export const REFILL_A_MINUTE=12;
 // How long each kind of action keeps a character busy, in seconds. A bigger job takes proportionally longer.
 // Long enough that the natural thing to do while a character works is talk to the table.
 // Time is the one cost, so an action has to be worth choosing: about two minutes in a 30-minute game.
-export const SECONDS={advance:120,protect:120,discover:90,contact:105,passage:105,acquire:90,activate:135,develop:135,trade:70,invent:180,improvise:120};
+// Every action takes a quarter less time than it first did (Miles 2026-12-26, after the first real table). The work a
+// goal needs went up by the same share (LIVE_WORK), so a table finishes about as often as before but does more things.
+export const SECONDS={advance:90,protect:90,discover:68,contact:79,passage:79,acquire:68,activate:101,develop:101,trade:53,invent:135,improvise:90};
 // A long shot is slower as well as less likely: fumbling through work that does not suit you takes longer.
 // At 60% or better nothing is added; a 30% job takes half as long again, and the worst nearly twice as long.
 export const slowFor=chance=>chance==null||chance>=60?1:1+(60-chance)/60;
@@ -109,4 +111,4 @@ export function timeSaving(character,style){
 
 // Continuous play: actions are longer (time is the one cost), so a table gets fewer of them. The work a way out needs
 // is sized down to match. Measured at .68: silent tables rarely all get out in 30 minutes, tables that share the work usually do.
-export const LIVE_WORK=.68;
+export const LIVE_WORK=.85;
