@@ -425,3 +425,20 @@ test('small updates are in the news but never announced; the Christmas bars say 
  assert.deepEqual(SETTINGS.christmas.measures.map(m=>[m[0],m[2]]),[['delivered','Toys built'],['onTime','Sleigh ready'],['correct','Letters sorted'],['working','Toys tested']]);
  for(const [k,,,id] of SETTINGS.christmas.measures)assert.equal(SETTINGS.christmas.routes.find(x=>x.id===id).measure,k);
 });
+test('Coin a player says they will pay is always charged when it works, whatever the AI made of it',async()=>{
+ const {statedCoin}=await import('../src/engine.mjs');
+ for(const [t,n] of [['Pay the supplier 50 Coin for equipment',50],['Give him 40 coins to look away',40],['Hire a crew for the toy shop for 60 Coin',60],['I pay her 30 for a lift',30],['Offer 25 coin',25],['Bribe the foreman with 20 coins',20],
+  ['Earn 50 Coin fixing boats',0],['Offer to fix boats for 50 Coin',0],['Ask him to pay me 50 Coin',0],['Get paid 50 Coin to haul crates',0],['Give 2 supplies to the crew',0],['Pay the captain to work 3 shifts',0],['Talk to the captain',0]])assert.equal(statedCoin(t),n,t);
+ const ruled=(effect,more={})=>({category:'Create',intent:'improvise',npc:'captain',spend:0,scope:1,ruling:{effect,skills:['Communication'],odds:'even',effort:1,means:'It helps.',...more}});
+ for(const raw of [ruled('goods',{goods:'equipment'}),ruled('morale'),ruled('work',{route:'ferry'}),ruled('lead',{route:'ferry'})]){
+  const r=game(3),p=r.players[0],cap=r.npcs.find(n=>n.id==='captain'),had=p.coin,his=cap.coin;cap.coinPreference=2;
+  const a=queueAction(r,p,'Pay the captain 50 Coin to sort it out',raw);assert.equal(a.spend,50);tick(r,a.endsAt,works);
+  assert.equal(p.coin,had-50,raw.ruling.effect);assert.equal(cap.coin,his+50);assert.match(p.lastActions[0].told.join(' '),/You paid 50 Coin/);
+ }
+ const r=game(3),[p,o]=r.players,cap=r.npcs.find(n=>n.id==='captain'),had=p.coin;
+ assert.throws(()=>queueAction(r,p,'Pay the captain 99999 Coin to sort it out',ruled('morale')),/Not enough/);
+ assert.throws(()=>queueAction(r,p,'Pay '+o.character.name+' 50 Coin to help me',ruled('morale')),/make them a deal/);
+ cap.coinPreference=2;const lost=queueAction(r,p,'Pay the captain 50 Coin to sort it out',ruled('morale'));tick(r,lost.endsAt,never);assert.equal(p.coin,had); // it failed: nothing is paid
+ // Someone who takes no Coin says so before any time is spent, and nothing is handed over for free.
+ cap.coinPreference=0;assert.deepEqual(previewAction(r,p,'Pay the captain 50 Coin to sort it out',ruled('morale')),{asked:true});assert.equal(p.pending??null,null);assert.match(p.chat.at(-1).text,/does not take Coin/);assert.equal(p.coin,had);
+});

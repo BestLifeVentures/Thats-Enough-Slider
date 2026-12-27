@@ -49,7 +49,7 @@ A question ("could we", "what does", "do I know") is ask. A statement of intent 
 Players speak naturally and rarely name a target. Work out which listed way out their words serve and use its exact id: radios, signals, calls for help and the mainland belong to rescue; boats, engines, the dock and the captain to ferry; planes, runways, fuel for flying and the pilot to air; high ground, roofs, bedding and food stores to shelter. A newly opened way out in routes counts too. If two fit equally, use other; if none does, use improvise.
 
 scope: 1 focused, 2 substantial, 3 major effort. Judge the work described, not how long the sentence is. Default 1.
-spend: 0 unless they state an exact amount of Coin to spend.
+spend: the exact amount of Coin they say they will pay, give or offer; 0 when they state none. Set it for every intent, improvise and invent included, and set npc to the local being paid.
 method: null unless they say HOW; then practical, relational, analytical, organizing, inventive or prepared.
 style: the kind of work it mostly is, one of Setting, Constructing, Altering, Promoting, Delivering, Sustaining, Analyzing, Coordinating; null for develop. Name what they would actually be doing, not what suits their character. You never state a cost, a chance or a result.
 approach: their plan in under 15 words.

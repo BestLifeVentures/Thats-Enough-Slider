@@ -255,3 +255,4 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .news-flash h1.long,.newsroom h1.long{font-size:clamp(24px,3vw,46px);line-height:1.18}
 .scorecard .meter small{display:flex;align-items:center;gap:7px}.scorecard .meter .ic{width:20px;height:20px}
 .sec>h2{flex:1 0 auto;max-width:62%}.sec>small{text-align:right}
+.pays{display:flex;align-items:center;gap:12px;margin:0;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.pays .ic{width:28px;height:28px;color:var(--gold)}.pays small{display:block;color:var(--muted)}

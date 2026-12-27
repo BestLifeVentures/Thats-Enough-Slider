@@ -81,7 +81,7 @@ test('7. Coin that comes back always says why',()=>{
  assert.throws(()=>say(r,a,text),/does not take Coin/);
  captain.coinPreference=2;say(r,b,text);resolveRound(r,{roll:()=>94});
  assert.equal(b.coin,200);assert.ok(b.lastActions[0].told.some(t=>/only paid when the job works/.test(t)));
- say(r,b,text);resolveRound(r,{roll:works});assert.equal(b.coin,150);assert.ok(b.lastActions[0].told.some(t=>/50 Coin accepted/.test(t)));
+ say(r,b,text);resolveRound(r,{roll:works});assert.equal(b.coin,150);assert.ok(b.lastActions[0].told.some(t=>/You paid 50 Coin/.test(t)));
 });
 
 test('8. the game master cannot change the odds of a round already under way',()=>{
