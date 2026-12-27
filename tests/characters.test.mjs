@@ -60,7 +60,7 @@ test('Toaster: everything costs a little less, on top of work style, inside the 
 });
 test('each defining skill leans the odds only at the kind of work it is about, and never past ten points',()=>{
  const r=game(ORIGINS);for(const p of r.players)p.knowledge=[];
- const odds=(name,stage,on=true)=>{const p=who(r,name),k=p.character.skill;if(!on)p.character.skill=null;const c=chanceOf(r,p,{intent:'advance',target:'air',stage,scope:1,spend:0},false);p.character.skill=k;return c};
+ const odds=(name,stage,on=true)=>{const p=who(r,name),k=p.character.skill;if(!on)p.character.skill=null;const c=chanceOf(r,p,{intent:'advance',target:'air',stage,scope:1,spend:0,bare:true},false);p.character.skill=k;return c};
  // Measured where neither end of the scale is in the way.
  for(const p of r.players)for(const k of [...CAPABILITIES,...PERSONALITY])(k in p.character.capabilities?p.character.capabilities:p.character.personality)[k]=55;
  const lean=(name,stage)=>Math.round((odds(name,stage)-odds(name,stage,false))*10)/10;
@@ -126,7 +126,7 @@ test('every one of the twelve strengths has a job: each stage leans on its own p
 });
 test('characters are sharply different: each is clearly strong at some kinds of work and clearly weak at others',()=>{
  const r=game(ORIGINS);for(const p of r.players)p.knowledge=[];
- const at=(name,stage)=>chanceOf(r,who(r,name),{intent:'advance',target:'ferry',stage,scope:1,spend:0},false);
+ const at=(name,stage)=>chanceOf(r,who(r,name),{intent:'advance',target:'ferry',stage,scope:1,spend:0,bare:true},false);
  assert.ok(at('Robot','build')>=85&&at('Robot','design')<=35);assert.ok(at('Fox','design')>=80&&at('Fox','build')<=35);
  assert.ok(at('Otter','win')>=85&&at('Otter','build')<=45);assert.ok(at('Owl','size')>=85&&at('Owl','win')<=45);
  for(const p of r.players){const all=Object.keys(STAGES).map(s=>at(p.character.name,s));assert.ok(Math.max(...all)>=75,p.character.name+' has nothing it is good at');assert.ok(Math.min(...all)<=45,p.character.name+' has nothing it is weak at')}

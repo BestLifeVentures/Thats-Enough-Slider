@@ -36,10 +36,33 @@ export function withStages(route){
  const sum=route.stages.reduce((s,x)=>s+x.need,0);if(sum!==route.required)route.stages.at(-1).need=Math.max(1,route.stages.at(-1).need+route.required-sum);
  return route;
 }
-// Where a way out stands: the stage being worked on now, and how far through it.
-export function stageOf(route){
- if(!route?.stages)return null;let before=0;
- for(const s of route.stages){if(route.progress<before+s.need)return {...STAGES[s.key],key:s.key,need:s.need,done:route.progress-before,index:route.stages.indexOf(s),count:route.stages.length};before+=s.need}
- return null;
+// Each kind of work at a station is its own amount, and a job goes into the kind of work it really is. Nothing forces
+// an order: any unfinished kind can be worked on. Work that arrives without a kind (a local's shift, an old saved
+// game) is poured into the unfinished kinds from the top, so the total and the parts always agree.
+export function sync(route){
+ if(!route?.stages)return route;
+ for(const s of route.stages)s.done=Math.max(0,Math.min(s.need,Number(s.done)||0));
+ let diff=Math.min(route.required,Math.max(0,route.progress))-route.stages.reduce((n,s)=>n+s.done,0);
+ for(const s of route.stages){if(diff<=0)break;const add=Math.min(diff,s.need-s.done);s.done+=add;diff-=add}
+ for(const s of [...route.stages].reverse()){if(diff>=0)break;const cut=Math.min(-diff,s.done);s.done-=cut;diff+=cut}
+ return route;
 }
-export const stagesView=route=>route?.stages?(()=>{let before=0;return route.stages.map(s=>{const done=Math.max(0,Math.min(s.need,route.progress-before));before+=s.need;return {key:s.key,name:STAGES[s.key].name,does:STAGES[s.key].does,traits:STAGES[s.key].traits,need:s.need,done}})})():undefined;
+const shown=(route,s)=>({...STAGES[s.key],key:s.key,need:s.need,done:s.done,index:route.stages.indexOf(s),count:route.stages.length});
+// The first kind of work still unfinished: what a job goes into when nobody said what kind it is.
+export function stageOf(route){
+ if(!route?.stages)return null;sync(route);const s=route.stages.find(x=>x.done<x.need);return s?shown(route,s):null;
+}
+// One named kind of work at a station, if any of it is left.
+export function stageAt(route,key){if(!route?.stages||!key)return null;sync(route);const s=route.stages.find(x=>x.key===key&&x.done<x.need);return s?shown(route,s):null}
+export const openKinds=route=>route?.stages?(sync(route),route.stages.filter(s=>s.done<s.need).map(s=>shown(route,s))):[];
+// Put work into one kind. What does not fit there goes on into the other unfinished kinds, so no step is thrown away.
+export function addKind(route,key,amount){
+ sync(route);let left=Math.max(0,Math.min(amount,route.required-route.progress));const total=left;
+ for(const s of [route.stages.find(x=>x.key===key),...route.stages].filter(Boolean)){if(left<=0)break;const add=Math.min(left,s.need-s.done);s.done+=add;left-=add}
+ route.progress+=total-left;return total-left;
+}
+// Some work honestly comes after other work: building before the materials and the fix are there is harder, not forbidden.
+export const NEEDS_FIRST={design:['size'],build:['gather','design'],board:['win']};
+export const missingFirst=(route,key)=>route?.stages?(sync(route),(NEEDS_FIRST[key]??[]).filter(k=>route.stages.some(s=>s.key===k&&s.done<s.need))):[];
+export const KIND_OF=Object.fromEntries(Object.entries(STAGES).flatMap(([k,v])=>[[k,k],[v.name.toLowerCase(),k]]));
+export const stagesView=route=>route?.stages?(sync(route),route.stages.map(s=>({key:s.key,name:STAGES[s.key].name,does:STAGES[s.key].does,traits:STAGES[s.key].traits,need:s.need,done:s.done}))):undefined;

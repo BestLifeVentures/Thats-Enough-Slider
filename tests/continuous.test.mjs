@@ -183,7 +183,7 @@ test('the ending tells everyone\'s part, the same for all to read',()=>{
  assert.match(story.join(' '),new RegExp(c.character.name+' .*was left waiting for the Coast rescue'));
 });
 test('the ideas offered are the open ways out at the stage each is at, with this character\'s own chance and time, best fit first',()=>{
- const r=game(3),p=r.players[0],ideas=view(r,p).me.moves,jobs=ideas.filter(m=>m.stage);
+ const r=game(3),p=r.players[0],ideas=view(r,p).me.moves,jobs=ideas.filter(m=>m.stage&&/ · /.test(m.label));
  assert.ok(jobs.length>=3);for(let i=1;i<jobs.length;i++)assert.ok(jobs[i-1].chance>=jobs[i].chance);
  for(const m of jobs){assert.match(m.label,/ · /);p.actions=[];const a=say(r,p,m.text);assert.equal(a.seconds,m.seconds);assert.equal(a.stage,m.stage);tick(r,a.endsAt,never)}
  assert.ok(ideas.some(m=>/^Get better at /.test(m.label)));

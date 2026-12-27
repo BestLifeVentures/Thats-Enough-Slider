@@ -73,6 +73,8 @@ export function playBotLive(room,p,rnd=Math.random){
  const owed=room.proposals.find(d=>d.to===p.id&&d.status==='accepted'&&d.round===room.round&&d.effort&&!d.fulfillment&&(d.botKeeps??=!p.selfish||rnd()<.5)&&p.events.filter(e=>e.type==='action'&&e.round===room.round&&e.target===d.undertaking).length<d.effort);
  const due=owed&&room.routes.find(x=>x.id===owed.undertaking);if(due&&help(due)){takeSeat(room,p);return}
  const r=focus(room,p),x=rnd(),say=text=>tryTo(()=>queueAction(room,p,text,localInterpret(text,room,p)));
+ // A small trouble at a station: someone who is not only out for themselves usually sees to it, once.
+ const t=(room.troubles??[]).find(u=>u.open&&!u.tried?.includes(p.id));if(t&&!p.selfish&&!room.players.some(q=>q.actions.some(b=>b.ruling?.trouble===t.id))){(t.tried??=[]).push(p.id);if(x<.6&&act('See to it: '+t.text,{category:'Protect',intent:'improvise',style:t.style,ruling:{effect:'trouble',trouble:t.id,skills:t.takes,odds:'even',effort:1,means:t.fixed}})){takeSeat(room,p);return}}
  if(['dealer','cooperator'].includes(p.style)&&r){
   // The quick moves a real player sees: organize a found opportunity, use goods on the job, get goods from a local.
   const moves=view(room,p).me.moves,found=moves.find(m=>m.intent==='activate'),goods=moves.find(m=>/; use 1 /.test(m.text)),buy=moves.find(m=>m.intent==='acquire');

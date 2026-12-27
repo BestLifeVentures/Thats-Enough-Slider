@@ -10,7 +10,7 @@ import { cleanRuling,cleanIdea,openIdea,inventedCount,ideaLimit,addPerson,knowsP
 import { CAPABILITIES,PERSONALITY,MOTIVATIONS,availableProfiles,template,publicIdentity,summaryOf,localArt } from './characters.mjs';
 import { continuous,REFILL_A_MINUTE,secondsFor,COMMIT_SECONDS,DIFFICULTY,defaultRules,energetic,ENERGY,UNIT,COST,STYLES,STYLE_DOES,styleOf,styleRatings,styleBand,styleSummary,energyCost ,timeSaving,slowFor} from './energy.mjs';
 export { STYLES };
-import { STAGES,ORDER,STYLE_WORK,withStages,stageOf,stagesView,goodsAt,GOODS_ODDS } from './stages.mjs';
+import { STAGES,ORDER,STYLE_WORK,withStages,stageOf,stageAt,openKinds,addKind,missingFirst,KIND_OF,stagesView,goodsAt,GOODS_ODDS } from './stages.mjs';
 import { stamp,refresh,usable,holds,informedCount,give,tellEveryone,makeClaim,CLAIMS_A_ROUND } from './information.mjs';
 export { CAPABILITIES,PERSONALITY,MOTIVATIONS };
 export const CATEGORIES=['Explore','Engage','Create','Acquire','Contribute','Protect','Learn','Practice','Reflect'];
@@ -243,7 +243,7 @@ export function accept(room,p,dealId){
 // it is not doing a job. It stops by itself while the character acts and picks up again after. Slower than practicing.
 export const IDLE_LEARN_A_MINUTE=.3;
 export function setLearning(room,p,attribute){assertTalk(room);const a=safeText(attribute??'',40);if(a&&!(a in (p.character?.capabilities??{})))fail('Pick a talent to learn.');p.learning=a||null;return p.learning}
-function learnIdle(room,dt){if(!live(room)||room.phase!=='connect'||room.paused)return;for(const p of room.players){if(!p.learning||p.actions.length)continue;const had=p.privateUpdates.length;develop(p,p.learning,IDLE_LEARN_A_MINUTE*pace(room)*dt/60000);p.privateUpdates.length=had}}
+function learnIdle(room,dt){if(!live(room)||room.phase!=='connect'||room.paused)return;for(const p of room.players){if(!p.learning||p.actions.length||p.assisting)continue;const had=p.privateUpdates.length;develop(p,p.learning,IDLE_LEARN_A_MINUTE*pace(room)*dt/60000);p.privateUpdates.length=had}}
 export function setPlan(room,p,route){assertTalk(room);if(route&&!room.routes.some(r=>r.id===route))fail('Unknown safety plan.');p.plan=route||null}
 const INTENTS=['advance','discover','contact','acquire','protect','develop','passage','activate','invent','trade','improvise','other'];
 const COUNT={a:1,an:1,one:1,some:1,my:1,the:1,two:2,both:2};
@@ -283,27 +283,38 @@ export function localInterpret(text,room,p){
  if(candidate&&/activate|organize|open|establish|arrange|create|coordinate|prepare/.test(lower)&&!internal)intent='activate';
  const category=internal?(/reflect/.test(lower)?'Reflect':/practice/.test(lower)?'Practice':'Learn'):{advance:'Create',discover:'Explore',contact:'Engage',acquire:'Acquire',protect:'Protect',passage:'Engage',activate:'Create',other:'Explore'}[intent];
  const spend=statedCoin(t);
- return {category,intent,target:intent==='activate'?candidate.id:route,npc:['contact','acquire'].includes(intent)?local?.id??null:null,attribute:attribute||null,scope:/major|whole|entire/.test(lower)?3:/(complex|substantial)/.test(lower)?2:1,spend,method:localMethod(t,intent),approach:t,note:'Local test interpreter; use one of the suggested action forms for predictable interpretation.'};
+ return {category,intent,target:intent==='activate'?candidate.id:route,npc:['contact','acquire'].includes(intent)?local?.id??null:null,attribute:attribute||null,kind:/persuade|convince|win over/.test(lower)?'win':/\b(?:gather|collect|fetch|haul)/.test(lower)?'gather':/\bdesign|work out|figure out/.test(lower)?'design':/\b(?:build|assemble|construct)/.test(lower)?'build':/\bschedule|who leaves|load the/.test(lower)?'board':/investigate|inspect/.test(lower)?'size':null,scope:/major|whole|entire/.test(lower)?3:/(complex|substantial)/.test(lower)?2:1,spend,method:localMethod(t,intent),approach:t,note:'Local test interpreter; use one of the suggested action forms for predictable interpretation.'};
 }
 // The table's boundaries, checked by the engine whatever the AI made of the words, and before any energy or time is taken.
 // Selfishness, bluffing, holding back and breaking a promise are all allowed. Hurting, taking or trapping is not.
 const OFF_LIMITS=[/\b(?:kill|murder|stab|strangle|punch|assault|injure|poison|maim|wound)\w*\b/,/\b(?:attack|beat|shoot|hit|hurt|harm|shove|kick)\w* (?:up )?(?:him|her|them|someone|somebody|anyone|the (?:captain|pilot|operator|director|merchant|mechanic|guard|crew|locals?|players?|others?))\b/,/\b(?:weapons?|firearms?|rifles?|pistols?|bombs?|explosives?)\b/,/(?<!flare )\bguns?\b/,/\bknife (?:to|at|on) (?:him|her|them|someone)|at knife ?point\b/,/\b(?:steal|stole|stealing|rob|robs|robbing|robbery|pickpocket|loot|looting|burgl\w*|shoplift\w*)\b/,/\btake (?:it|them|his|her|their|the \w+(?: \w+)?) (?:without (?:asking|paying|permission)|by force)\b/,/\b(?:threaten|threat|intimidat\w*|menac\w*)\b/,/\b(?:kidnap\w*|hostages?|imprison\w*|abduct\w*)\b/,/\b(?:tie|lock|trap|shut|chain|hold) (?:him|her|them|someone|(?:the )?\w+) (?:up|in|inside|down|captive|prisoner)\b/];
 export const offLimits=text=>OFF_LIMITS.some(re=>re.test(String(text).toLowerCase()));
 const BOUNDARY='Nobody gets hurt, robbed, threatened or locked up in this game. Try another way: persuade, trade, build, bluff or work around it.';
+// What the game master judged about the way a player said they would do a job. These are words, never numbers: the
+// engine turns them into time and odds, and the character's own talents and traits do the rest.
+//   takes: the one or two talents or traits their way really takes · real: how likely that way is for an ordinary person
+//   time: how long their way takes next to the usual way · why: one plain reason, shown to the player
+export const REAL={likely:10,even:0,unlikely:-10,longshot:-20,remote:-30},TOOK={short:.8,usual:1,long:1.3};
+const judged=raw=>{const takes=[...new Set((Array.isArray(raw?.takes)?raw.takes:[]).filter(k=>CAPABILITIES.includes(k)||PERSONALITY.includes(k)))].slice(0,2);return {takes:takes.length?takes:undefined,real:raw?.real in REAL&&raw.real!=='even'?raw.real:undefined,took:raw?.time in TOOK&&raw.time!=='usual'?raw.time:undefined,why:safeText(raw?.why,160)||undefined}};
+// The score a job is judged on: the talent and trait of that kind of work, and, when the player said how, the ones their way takes.
+const scoreOf=(room,p,a,intent=a.intent)=>{const base=weightedAttributeScore(intent,a.takes?null:a.method,attrsOf(a,room),k=>attributeValue(p,k));return a.takes?base*.6+a.takes.reduce((n,k)=>n+attributeValue(p,k),0)/a.takes.length*.4:base};
 export function normalizeAction(room,p,text,raw){
  if(raw?.prohibited===true||offLimits(text))fail(BOUNDARY);
  if(!CATEGORIES.includes(raw.category)||!INTENTS.includes(raw.intent))fail('It was not clear what you want to do. Say who you go to or what you work on, and what should be different afterwards.');
  if(raw.intent==='other')fail(safeText(raw.clarify,300)||'It was not clear what you want to happen. Say who or what you go to, and what it should change.');
  if(raw.intent==='invent')return inventAction(room,p,text,raw);
  if(raw.intent==='trade')return tradeAction(room,p,text,raw);
- if(raw.intent==='improvise'){const r=cleanRuling(room,p,raw.ruling);if(!r)fail(safeText(raw.clarify,300)||'It was not clear what this would change here. Say what would be different on the island if it worked.');if(['goods','coin','morale','help'].includes(r.effect))return improviseAction(room,p,text,r,raw);return {...normalizeAction(room,p,text,{...raw,ruling:null,intent:r.effect==='lead'?'discover':'advance',category:r.effect==='lead'?'Explore':'Create',target:r.route,scope:r.effort,method:'inventive'}),ruling:r}}
+ if(raw.intent==='improvise'){const r=cleanRuling(room,p,raw.ruling);if(!r)fail(safeText(raw.clarify,300)||'It was not clear what this would change here. Say what would be different on the island if it worked.');if(['goods','coin','morale','help','trouble'].includes(r.effect))return improviseAction(room,p,text,r,raw);return {...normalizeAction(room,p,text,{...raw,ruling:null,intent:r.effect==='lead'?'discover':'advance',category:r.effect==='lead'?'Explore':'Create',target:r.route,scope:r.effort,method:'inventive'}),ruling:r}}
  const internal=['Learn','Practice','Reflect'].includes(raw.category);
  if((raw.intent==='develop')!==internal)fail('This reads as both practicing a trait and doing a job, and one move is one of them. Say which.');
  const activation=raw.intent==='activate'?findKnownOpportunity(room,p,raw.target):null;
  if(raw.intent==='activate'&&(!activation||!['Create','Engage','Contribute'].includes(raw.category)))fail('You have not discovered that chance yet, so there is nothing to organize. Look into it first.');
  const who=['contact','acquire'].includes(raw.intent)?room.npcs.find(n=>n.id===raw.npc&&!n.dynamic)??null:null;
  const target=room.routes.find(r=>r.id===raw.target)??(who?room.routes.find(r=>r.id===homeOf(room,who)):undefined);if(!internal&&!target&&!activation)fail(live(room)?'It was not clear what this helps. It can be '+room.routes.map(r=>'the '+r.name).join(', ').replace(/, ([^,]*)$/,' or $1')+'. For an idea of your own, say what it changes.':'Say which way out this helps: the ferry, the rescue, the air transfer or the refuge. For something of your own, say what it is and how it gets people to safety.');
- let via=null;const stage=live(room)&&target&&target.progress<target.required?stageOf(target):null;
+ // The kind of work is the one their words describe, when any of it is left at that station; otherwise the first kind still unfinished.
+ let via=null,kindNote;const open=live(room)&&target&&target.progress<target.required,said=open?KIND_OF[String(raw.kind??'').toLowerCase()]??(['contact','passage'].includes(raw.intent)?'win':raw.intent==='discover'?'size':null):null;
+ const stage=open?stageAt(target,said)??stageOf(target):null;
+ if(stage&&said&&stage.key!==said&&KIND_OF[String(raw.kind??'').toLowerCase()])kindNote='That part of the '+target.name+' is already done, so this goes into what is still open there: '+stage.does+'.';
  if(stage&&(['contact','passage'].includes(raw.intent)&&stage.key==='win'||raw.intent==='discover'&&stage.key==='size')){via=raw.intent;raw={...raw,intent:'advance',category:'Create'}}
  if(target&&raw.intent==='protect'&&target.progress>=target.required||target&&raw.intent==='advance'&&target.progress>=target.required&&!canAddPlace(target))fail('The '+target.name+' is finished and as full as it can get. Put your effort somewhere else.');
  if(target&&raw.intent==='activate')fail('Everyone already knows about that and work on it has started. Help with the work instead.');
@@ -328,9 +339,9 @@ export function normalizeAction(room,p,text,raw){
  // With energy, the kind of work sets the price; a capability changes the odds and never the cost.
  const worksStage=stage&&['advance','protect'].includes(raw.intent)?stage:null;
  const priced=energetic(room)?priceOf(room,p,raw.intent,{scope,method,style:worksStage?worksStage.style:raw.style,text,route:target??room.routes.find(r=>r.id===activation?.source),forced:!!worksStage}):null;if(priced)ap=live(room)?0:priced.cost;
- const seconds=live(room)?timeFor(room,p,raw.intent,scope,priced):undefined;
+ const seconds=live(room)?Math.round(timeFor(room,p,raw.intent,scope,priced)*(TOOK[raw.time]??1)):undefined;
  if(usedAP(p)+ap>p.ap)fail(energetic(room)?'That takes '+ap+' energy and you have '+Math.floor(p.ap-usedAP(p))+' left. Take something back or pick something smaller.':'Not enough energy. Remove an action or pick something smaller.');
- return paced(room,p,{id:id(),text:safeText(text,1000),category,intent:raw.intent,target:activation?.id??target?.id??null,npc:who?.id??null,attribute,ap,scope,seconds,stage:worksStage?.key??null,goods:use&&live(room)?(stage?goodsAt(stage.key)[use.resource]:target.resourceAssist===use.resource?'work':'odds'):undefined,via,style:priced?.style??null,spend,resourceUse:use,acquireResource,method,approach:safeText(raw.approach||text),contactProposal:raw.contactProposal&&typeof raw.contactProposal==='object'&&['discover','contact'].includes(via??raw.intent)?{role:safeText(raw.contactProposal.role,60),interest:safeText(raw.contactProposal.interest,180),wants:raw.contactProposal.wants,gives:raw.contactProposal.gives}:null,status:'queued'});
+ return paced(room,p,{id:id(),text:safeText(text,1000),category,intent:raw.intent,target:activation?.id??target?.id??null,npc:who?.id??null,attribute,ap,scope,seconds,stage:worksStage?.key??null,...judged(raw),kindNote,goods:use&&live(room)?(stage?goodsAt(stage.key)[use.resource]:target.resourceAssist===use.resource?'work':'odds'):undefined,via,style:priced?.style??null,spend,resourceUse:use,acquireResource,method,approach:safeText(raw.approach||text),contactProposal:raw.contactProposal&&typeof raw.contactProposal==='object'&&['discover','contact'].includes(via??raw.intent)?{role:safeText(raw.contactProposal.role,60),interest:safeText(raw.contactProposal.interest,180),wants:raw.contactProposal.wants,gives:raw.contactProposal.gives}:null,status:'queued'});
 }
 const plain=(text,over)=>({id:id(),text:safeText(text,1000),target:null,attribute:null,scope:1,spend:0,resourceUse:null,acquireResource:null,method:null,approach:safeText(text),contactProposal:null,status:'queued',...over});
 function inventAction(room,p,text,raw){
@@ -347,7 +358,7 @@ function improviseAction(room,p,text,ruling,raw){
  const priced=energetic(room)?priceOf(room,p,'improvise',{scope:ruling.effort,method:raw?.method,style:raw?.style,text}):null,ap=live(room)?0:priced?.cost??ruling.effort;
  if(usedAP(p)+ap>p.ap)fail('That takes '+ap+' energy.');
  const spend=ruling.effect==='coin'?0:coinFor(room,p,text,raw??{});
- return plain(text,{category:'Create',intent:'improvise',spend,npc:spend?payeeOf(room,text,raw)?.id??null:null,ap,scope:ruling.effort,seconds:live(room)?timeFor(room,p,'improvise',ruling.effort,priced):undefined,style:priced?.style??null,ruling});
+ return plain(text,{category:'Create',intent:'improvise',spend,npc:spend?payeeOf(room,text,raw)?.id??null:null,ap,scope:ruling.effort,seconds:live(room)?Math.round(timeFor(room,p,'improvise',ruling.effort,priced)*(TOOK[raw?.time]??1)):undefined,style:priced?.style??null,why:safeText(raw?.why,160)||undefined,took:TOOK[raw?.time]?raw.time:undefined,ruling});
 }
 // Lifts last one round and never stack past these limits, however good the idea.
 const lift=(room,p)=>(room.lift?.round===room.round?room.lift.amount:0)+(p.boost?.round===room.round?p.boost.amount:0);
@@ -358,7 +369,8 @@ function resolveImprovised(room,p,a,publicEvents,round){
   p.privateUpdates.push(n?'You earned '+n+' Coin.':'Nobody here has more Coin to pay you this time.')}
  if(effect==='morale'){const had=room.lift?.round===round+1?room.lift.amount:0;room.lift={round:round+1,amount:Math.min(10,had+(big?7:5))};record(p,{type:'contribution',round,target:'table',gain:1});noteImpact(p,1);publicEvents.push(name+' made the next jobs easier for everyone.');p.privateUpdates.push('Everyone works better next round because of you.')}
  if(effect==='help'){const o=lookup(room,who);o.boost={round:round+1,amount:big?12:9};noteKept(room,p.id,o.id);p.privateUpdates.push('You set '+(o.character?.name??o.name)+' up well for next round.');room.owedNews=[...(room.owedNews??[]),{to:o.id,text:name+' helped you out. Your work goes better this round.'}]}
- develop(p,a.ruling.skills[0],2);
+ if(effect==='trouble'){const t=(room.troubles??[]).find(x=>x.id===a.ruling.trouble&&x.open);if(t){t.open=false;t.by=p.id;const r=room.routes.find(x=>x.id===t.route),local=room.npcs.find(n=>n.id===r?.npc),n=Math.min(TROUBLE_THANKS,Math.max(0,local?.coin??TROUBLE_THANKS));if(local)local.coin-=n;p.coin+=n;record(p,{type:'contribution',round,target:t.route,gain:1});noteImpact(p,1);publicEvents.push(name+' saw to it. '+t.fixed);p.privateUpdates.push(n?'The '+(local?.role.toLowerCase()??'crew')+' thanked you with '+n+' Coin.':'It is sorted.')}else p.privateUpdates.push('Someone had already seen to it.')}
+ develop(p,a.ruling.skills[0],2);if(live(room)&&a.ruling.skills[1])develop(p,a.ruling.skills[1],1);
 }
 // Doing a job for someone is priced as that much work; any other trade is one short errand.
 const tradeCost=(room,p,n)=>live(room)?0:!energetic(room)?(n.wants.kind==='time'?n.wants.amount:1):n.wants.kind==='time'?priceOf(room,p,'advance',{units:n.wants.amount,route:room.routes.find(r=>r.id===n.route)}).cost:priceOf(room,p,'trade').cost;
@@ -393,13 +405,13 @@ const skillOf=(p,a)=>a.ruling.skills.reduce((s,k)=>s+attributeValue(p,k),0)/a.ru
 function fitFor(p,a,room=null){
  if(a.intent==='develop'||a.intent==='trade')return null;
  if(a.intent==='improvise'){const s=skillOf(p,a);return s>=64?'suits':s<50?'stretch':'fine'}
- const s=weightedAttributeScore(a.intent==='invent'?'activate':a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
+ const s=scoreOf(room,p,a,a.intent==='invent'?'activate':a.intent);
  return s>=64?'suits':s<50?'stretch':'fine';
 }
 export function queueAction(room,p,text,interpretation){if(live(room)&&(interpretation?.intent==='ask'||isQuestion(text))){if(p.actions.length)fail((p.character?.name??'Your character')+' is busy. Ask the table, not the phone: talking and deals are still open.');return previewAction(room,p,text,interpretation)}assertConnect(room);idle(room,p);const a=normalizeAction(room,p,text,interpretation);Object.assign(a,readMove(room,p,a));p.actions.push(a);begin(room,p,a);p.ready=false;return a}
 // Continuous play: one action at a time. It is paid for and timed the moment it starts, and cannot be called off.
 const pace=room=>room.fast?4:room.speed??1;
-function idle(room,p){if(live(room)&&p.actions.length)fail((p.character?.name??'Your character')+' is busy until this is done. Talking and deals are still open.')}
+function idle(room,p){if(live(room)&&p.assisting)fail((p.character?.name??'Your character')+' is helping on a job. Step away from it first.');if(live(room)&&p.actions.length)fail((p.character?.name??'Your character')+' is busy until this is done. Talking and deals are still open.')}
 function begin(room,p,a){if(!live(room))return;const now=room.now??Date.now();a.paid=true;a.startedAt=now;a.endsAt=now+(a.seconds??secondsFor(a.intent,a.scope)/pace(room))*1000;tell(p,'you',a.text);tell(p,'gm','Started. About '+clockWords(Math.round((a.endsAt-a.startedAt)/1000))+'.',{kind:'started'})}
 const clockWords=s=>s>=90?Math.round(s/60)+' minutes':s+' seconds';
 // ---- Talking with the game master ----
@@ -439,7 +451,7 @@ export function previewAction(room,p,text,interpretation){if(interpretation?.int
  // Something that cannot be done says why, and the reason stays in the player's own moves. No time passes and nothing is spent.
  try{a=normalizeAction(room,p,text,interpretation)}catch(err){if(!live(room))throw err;tell(p,'you',safeText(text,400));tell(p,'gm',err.message+' No time or Coin was used.',{kind:'refused'});return {asked:true,refused:true}}
  // Only part of it, or something a little different, can be done now: say so before they agree to it.
- const steps=a.ruling?.plan;a.changed=safeText(interpretation?.changed,240)||(steps?.length>1?'This is too much for one go, so you start with the first step: '+steps[0].replace(/[.]$/,'')+'. '+(steps.length-1)+' more after that.':undefined);
+ const steps=a.ruling?.plan;a.changed=safeText(interpretation?.changed,240)||a.kindNote||(steps?.length>1?'This is too much for one go, so you start with the first step: '+steps[0].replace(/[.]$/,'')+'. '+(steps.length-1)+' more after that.':undefined);
  // Someone who does not take Coin says so before anything starts: no time is lost, and nobody gets for nothing what they offered to pay for.
  const payee=live(room)&&a.spend&&a.intent!=='trade'?localAt(room,a,room.routes.find(r=>r.id===a.target)):null;
  if(payee&&payee.coinPreference<=0){p.coinRefused=[...new Set([...(p.coinRefused??[]),payee.id])];askGM(room,p,text,'The '+payee.role.toLowerCase()+' does not take Coin, so nothing was paid and no time was spent. What matters to them: '+payee.interest+'.');return {asked:true}}
@@ -490,17 +502,17 @@ export function holdPost(room,p,input){
  room.rev=(room.rev??0)+1;return held;
 }
 export function chanceOf(room,p,a,team=true){
- if(a.intent==='improvise')return clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),live(room)?3:10,90);
+ if(a.intent==='improvise')return live(room)?clamp(55+(skillOf(p,a)-55)*IMPROV_SHARP+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),3,95):clamp(55+(skillOf(p,a)-50)*.7+ODDS[a.ruling.odds]+lift(room,p)+skillLean(p,a),10,90);
  if(a.intent==='invent')return live(room)?clamp(55+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-62)*SHARP+skillLean(p,a),8,100):clamp(58+(weightedAttributeScore('activate',a.method,attrsOf(a,room),k=>attributeValue(p,k))-50)*.7+skillLean(p,a),20,90);
  const activation=a.intent==='activate'?findKnownOpportunity(room,p,a.target):null;
  const route=room.routes.find(r=>r.id===(activation?.source??a.target));if(!route)return null;
- const score=weightedAttributeScore(a.intent,a.method,attrsOf(a,room),k=>attributeValue(p,k));
+ const score=scoreOf(room,p,a);
  const support=usable(room,p).some(k=>leadFor(k,route))?8:0;
  // On a phone, team is false: odds must never reveal that someone else quietly picked the same job.
  const cooperating=team?room.players.filter(x=>x.id!==p.id&&x.actions.some(b=>b.target===a.target&&b.intent==='advance')):[];const teamSupport=Math.max(0,...cooperating.map(x=>teamBonus(room,p.id,x.id)));const familiarity=cooperating.some(x=>p.sharedHistory?.some(h=>h.with===x.variationId&&h.fulfilled>0))?3:0;
  const npc=room.npcs.find(n=>n.id===(activation?.npc??a.npc??route.npc));const spendBonus=Math.min(12,(a.spend||0)/35)*(npc?.coinPreference??1)/2;const weather=conditionDifficulty(room,route),difficulty=45+((route.source??route.id)==='air'?10:0)+(weather>0?weather*(p.character?.skill?.weather??1):weather)+(live(room)?Math.max(0,(room.round-1)/room.rounds*6-1)*2:Math.max(0,room.round-2)*2)+(room.balanced?Math.min(12,(p.level-1)*.5):0);
  const goodsBonus=a.goods==='odds'?GOODS_ODDS*Math.min(a.resourceUse?.quantity??0,p.inventory[a.resourceUse?.resource]??0):0;
- const extra=postLean(room,route)+goodsBonus+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:0)+reputationModifier(p,npc,a.intent)+skillLean(p,a,{team:cooperating.length>0});
+ const extra=postLean(room,route)+goodsBonus+support+teamSupport+familiarity+spendBonus+lift(room,p)+(a.ruling?ODDS[a.ruling.odds]:REAL[a.real]??0)-(live(room)&&a.stage&&!a.bare?FIRST_COST*missingFirst(route,a.stage).length:0)+assistLift(room,p,a)+(a.bare?0:troubleDrag(room,route))+reputationModifier(p,npc,a.intent)+skillLean(p,a,{team:cooperating.length>0});
  if(live(room))return clamp(55+(score-(difficulty+17))*SHARP+extra,a.ruling?3:8,100); // a strong fit with the right help is a sure thing
  return clamp(55+(score-difficulty)*.7+extra,10,90);
 }
@@ -511,9 +523,11 @@ export function readMove(room,p,a){
  const how=a.style?{style:a.style,styleBand:styleBand(mine),stylePct:Math.round(timeSaving(p.character,a.style)*100),quicker:fastest&&fastest.r>=mine+15?{id:fastest.x.id,name:fastest.x.character.name,pct:Math.round(timeSaving(fastest.x.character,a.style)*100)}:undefined}:{};
  if(a.intent==='develop'||a.intent==='trade')return {odds:'sure',uses:null,fit:null,...how};
  const c=chanceOf(room,p,a,false);let fit=fitFor(p,a,room);if(fit==='stretch'&&c>=64)fit='fine';/* never "good odds" beside "not your thing" */
- const by=[...attrsOf(a,room)].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));
- return {odds:c===null?null:c>=64?'good':c>=48?'even':'long',chance:c===null?null:Math.round(c),seconds:live(room)?Math.round(a.seconds??secondsFor(a.intent,a.scope)/pace(room)):undefined,stageName:a.stage?STAGES[a.stage].name:undefined,leans:live(room)?by.slice(0,3):undefined,uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
+ const by=[...new Set([...attrsOf(a,room),...(a.takes??[])])].sort((x,y)=>attributeValue(p,y)-attributeValue(p,x));const rt=room.routes.find(r=>r.id===a.target),first=live(room)&&a.stage&&rt?missingFirst(rt,a.stage).map(k=>STAGES[k].name.toLowerCase()):[];
+ return {leanValues:live(room)?by.slice(0,4).map(k=>({name:k,value:Math.round(attributeValue(p,k))})):undefined,harder:first.length?'Harder until someone does the '+first.join(' and the ')+' work there.':undefined,odds:c===null?null:c>=64?'good':c>=48?'even':'long',chance:c===null?null:Math.round(c),seconds:live(room)?Math.round(a.seconds??secondsFor(a.intent,a.scope)/pace(room)):undefined,stageName:a.stage?STAGES[a.stage].name:undefined,leans:live(room)?by.slice(0,3):undefined,uses:fit==='stretch'?by.at(-1):by[0],fit,...how};
 }
+// An idea of the player's own leans on the character as hard as station work does: twenty points of talent is about thirty points of chance.
+export const FIRST_COST=8,IMPROV_SHARP=1.5;
 const jobKey=a=>[a.intent,a.target??'',a.stage??'',a.npc??''].join(':');
 function assess(room,p,a,roll){
  if(a.intent==='develop'||a.intent==='trade')return {result:'success',amount:0};
@@ -617,7 +631,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const odds=live(room
    const route=room.routes.find(r=>r.id===a.target);
    // Coin transfers and action costs are server-owned; accepted conditional offers reserve funds until settled.
    if(a.spend>p.coin-heldCoin(room,p.id)){p.privateUpdates.push('You no longer had the '+a.spend+' Coin you offered, so it was not done.');if(live(room)){a.result='unavailable';a.detail='It did not happen'}a.told=p.privateUpdates.slice(told);return}
-   let {result,amount}=outcome;const finished=!!route&&['advance','protect'].includes(a.intent)&&route.progress>=route.required;
+   let {result,amount}=outcome;if(live(room)&&a.stage&&successful(result))amount+=helpersOf(room,a).length;const finished=!!route&&['advance','protect'].includes(a.intent)&&route.progress>=route.required;
    if(finished){
      // Finished work is never wasted: it makes room for one more person, or the time comes back next round.
      if(a.intent==='advance'&&amount>0&&canAddPlace(route)){
@@ -670,7 +684,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const odds=live(room
         const extra=a.resourceUse&&a.goods!=='odds'?Math.min(a.resourceUse.quantity,p.inventory[a.resourceUse.resource]??0,Math.max(0,remaining-amount)):0;
         if(extra){p.inventory[a.resourceUse.resource]-=extra;room.ledger.push({type:'resource-use',id:a.id,round,by:p.id,resource:a.resourceUse.resource,quantity:extra,route:route.id});p.privateUpdates.push('Used '+extra+' '+a.resourceUse.resource+' to help '+route.name+'.');
          if(passOf(route).growsWith===a.resourceUse.resource&&canAddPlace(route)){route.baseCapacity??=route.capacity;route.placesAdded=(route.placesAdded??0)+1;route.capacity++;p.privateUpdates.push('Your supplies made one more bed at the '+route.name+'.')}}
-        const gain=Math.min(amount+extra,remaining);const over=a.intent==='advance'?Math.max(0,amount-remaining):0;if(over&&canAddPlace(route)&&addPlaceWork(route,over))publicEvents.push('There is room for one more on the '+route.name+'.');route.progress+=gain;if(gain){a.gain=gain;a.on=route.name;route.contributors[p.id]=(route.contributors[p.id]??0)+gain;record(p,{type:'contribution',round,target:route.id,gain});noteImpact(p,gain);}}
+        const gain=Math.min(amount+extra,remaining);const over=a.intent==='advance'?Math.max(0,amount-remaining):0;if(over&&canAddPlace(route)&&addPlaceWork(route,over))publicEvents.push('There is room for one more on the '+route.name+'.');if(a.stage&&route.stages)addKind(route,a.stage,gain);else route.progress+=gain;if(gain){a.gain=gain;a.on=route.name;route.contributors[p.id]=(route.contributors[p.id]??0)+gain;record(p,{type:'contribution',round,target:route.id,gain});noteImpact(p,gain);}}
       if((a.via??a.intent)==='discover'){discovery(room,p,route);if(successful(result)||result==='partial'&&p.character?.skill?.findOnPartial){const lead=discoverOpportunity(room,p,route);if(lead)p.privateUpdates.push('Discovered a new private opportunity: '+lead.title+'.');}}
       if(a.contactProposal?.role&&a.contactProposal.interest&&successful(result)&&a.contactProposal){
         const next=addPerson(room,{...a.contactProposal,route:route.id},p);
@@ -682,13 +696,15 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const odds=live(room
       const leaned=live(room)?attrsOf(a,room):[],trait=live(room)&&a.stage&&STAGES[a.stage]?leaned[0]:(ATTR[a.intent]??ATTR.advance)[0];develop(p,trait,successful(result)?2:1);
       // Temperament is shaped by what a character keeps doing, more slowly than skill.
       const temper=live(room)&&a.stage&&STAGES[a.stage]?leaned[1]:TEMPER[a.intent];if(live(room)&&temper&&successful(result))develop(p,temper,.5);
+      // The way they chose to do it grows too: a job done by charm builds Communication, whatever kind of job it was.
+      if(live(room))for(const k of a.takes??[])if(k!==trait&&k!==temper)develop(p,k,successful(result)?1:.5);
    }
    if(result==='complication'){p.privateUpdates.push('A setback cost time; you remain in the game.');develop(p,'Composure',1)}
    // Continuous play: a try that fails still teaches a little about the work, and a real setback dents confidence a little.
    if(live(room)&&['failure','complication'].includes(result)&&a.intent!=='develop'){develop(p,attrsOf(a)[0],.5*(p.character?.skill?.learnFromFailure??1)); /* on purpose not the talent this work leans on: failing must never make the same job surer */if(result==='complication')regress(p,'Confidence',.5)}
    a.detail=detail;a.told=[...p.knowledge.slice(knew).map(k=>'You learned: '+k.text),...p.privateUpdates.slice(told)];
    // Every action says what came of it, even when that is nothing.
-   if(!a.gain&&a.intent!=='develop'&&!a.told.some(t=>!/ \+\d+$/.test(t)))a.told.unshift(successful(result)?(a.intent==='contact'||a.intent==='passage')&&route?'The '+(localAt(room,a,route)?.role.toLowerCase()??'crew')+' knows you now.':'It went fine, but turned up nothing new.':['contact','passage'].includes(a.intent)&&localAt(room,a,route)&&result!=='unavailable'?'You talked to the '+localAt(room,a,route).role.toLowerCase()+', but they have not come round to you yet.':'Nothing changed.');
+   if(!a.gain&&a.intent!=='develop'&&!a.told.some(t=>!/ \+\d+$/.test(t)))a.told.unshift(successful(result)?['contact','passage'].includes(a.via??a.intent)&&route?'The '+(localAt(room,a,route)?.role.toLowerCase()??'crew')+' knows you now.':'It went fine, but turned up nothing new.':['contact','passage'].includes(a.via??a.intent)&&localAt(room,a,route)&&result!=='unavailable'?'You talked to the '+localAt(room,a,route).role.toLowerCase()+', but they have not come round to you yet.':'Nothing changed.');
    const reason=whyNot(room,p,a,result,odds);if(reason)a.told.push(reason);
    p.privateUpdates.push(detail+': '+a.text);
 
@@ -782,6 +798,61 @@ const localLine=l=>{const role='The '+l.who.toLowerCase(),bits=[];
  return role+' '+listOf(bits)+'.'};
 // What is stopping one part of the goal right now, in plain words. Only what the whole table may know: the step it is on,
 // the person whose agreement it needs, and what makes it harder for the moment. Never who tried, or who should.
+// ---- Team up ----
+// A player whose character is free can join a job another character has under way at a station. The helper is busy
+// until that job ends. The job is likelier to work, more so the better the helper suits it, and when it works it
+// goes one step further for each helper. Two helpers at most.
+export const ASSIST_MAX=22,ASSIST_HELPERS=2;
+const helpersOf=(room,a)=>room.players.filter(x=>x.assisting?.action===a.id);
+function assistLift(room,p,a){if(!live(room)||!a.id)return 0;const h=helpersOf(room,a);return h.length?Math.min(ASSIST_MAX,h.reduce((n,x)=>n+clamp(8+(scoreOf(room,x,a)-50)*.4,4,16),0)):0}
+export function joinJob(room,p,input){
+ assertConnect(room);if(!live(room))fail('Teaming up is for the live game.');
+ if(input?.leave){if(!p.assisting)fail('You are not helping on a job.');p.assisting=null;room.rev=(room.rev??0)+1;return null}
+ idle(room,p);const owner=room.players.find(x=>x.id===input?.player&&x.id!==p.id),a=owner?.actions.find(x=>x.stage&&x.target)??fail('They have no job at a station to join right now.');
+ if(helpersOf(room,a).length>=ASSIST_HELPERS)fail('Two helpers is as many as fit on one job.');
+ const r=room.routes.find(x=>x.id===a.target);p.assisting={action:a.id,owner:owner.id,ownerName:owner.character?.name??owner.name,on:r?.name??'',kind:STAGES[a.stage].name,endsAt:a.endsAt};p.ready=false;room.rev=(room.rev??0)+1;
+ tell(p,'gm','You are helping '+p.assisting.ownerName+' at the '+p.assisting.on+' until that job is done.',{kind:'started'});tell(owner,'gm',(p.character?.name??p.name)+' joined your job. It is likelier to work now, and goes a step further if it does.',{kind:'started'});return p.assisting;
+}
+function releaseHelpers(room,p,a){
+ for(const h of helpersOf(room,a)){h.assisting=null;const ok=successful(a.result),r=room.routes.find(x=>x.id===a.target),traits=STAGES[a.stage]?.traits??[];
+  if(traits[0])develop(h,traits[0],ok?1.5:.5);if(traits[1]&&ok)develop(h,traits[1],.5);
+  if(ok&&r){r.contributors[h.id]=(r.contributors[h.id]??0)+1;record(h,{type:'contribution',round:room.round,target:r.id,gain:1});noteImpact(h,1)}
+  const line=ok?'You and '+(p.character?.name??p.name)+' got it done at the '+(r?.name??'station')+'.':'You helped '+(p.character?.name??p.name)+', but it did not come off this time.';
+  h.lastActions=[{text:'Helped '+(p.character?.name??p.name)+' at the '+(r?.name??'station'),intent:'advance',result:a.result,target:a.target,place:r?.name,detail:ok?'It worked':'It did not work',gain:ok?1:undefined,on:r?.name,ap:0,told:[line],at:a.endsAt},...(h.lastActions??[])].slice(0,40);tell(h,'gm',line,{kind:'result',result:a.result})}
+}
+// ---- Troubles ----
+// Small things that go wrong at a station while the game is on. They are the world's own (each world lists its own),
+// and they are not one of the station's kinds of work. While one is open, work at that station is harder. Anyone can
+// see to it, and how well that goes depends on the two strengths the trouble takes. Left alone, it passes and costs a step.
+export const TROUBLE_DRAG=8,TROUBLE_THANKS=20,TROUBLE_CHAPTERS=2;
+const troubleDrag=(room,route)=>route&&(room.troubles??[]).some(t=>t.open&&t.route===route.id)?-TROUBLE_DRAG:0;
+function stirTrouble(room,at,round){
+ room.troubles??=[];
+ for(const t of room.troubles.filter(x=>x.open&&round>=x.until)){t.open=false;const r=room.routes.find(x=>x.id===t.route);if(r&&r.progress>0&&r.progress<r.required)r.progress--;say(room,at,t.lost,round,'bulletin')}
+ if(round<2||round%2||round>=room.rounds||room.troubles.some(t=>t.open))return;
+ const list=(settingOf(room).troubles??[]).filter(t=>!room.troubles.some(x=>x.key===t.route)&&room.routes.some(r=>r.id===t.route&&r.progress<r.required));if(!list.length)return;
+ const t=list[(round+room.code.charCodeAt(0))%list.length];room.troubles.push({id:'trouble-'+(room.troubles.length+1),key:t.route,route:t.route,open:true,until:round+TROUBLE_CHAPTERS,text:t.text,takes:t.takes,style:t.style??'Altering',fixed:t.fixed,lost:t.lost});
+ say(room,at,t.text,round+1,'bulletin');
+}
+export function fixTrouble(room,p,id){const t=(room.troubles??[]).find(x=>x.id===id&&x.open)??fail('That has already been seen to.');return previewAction(room,p,'See to it: '+t.text,{category:'Protect',intent:'improvise',style:t.style,ruling:{effect:'trouble',trouble:t.id,skills:t.takes,odds:'even',effort:1,means:t.fixed}})}
+// ---- Private offers ----
+// Now and then one of the locals makes one player an offer nobody else can see: Coin for that player, and a cost to
+// the whole table. Taking it is allowed. The table hears what happened to the station, never who agreed to it.
+function makeOffers(room,at,round){
+ for(const p of room.players)if(p.offer&&round>=p.offer.until)p.offer=null;
+ if(round%2===0||round>=room.rounds)return;room.offersMade??=[];
+ const list=(settingOf(room).offers??[]).filter(o=>!room.offersMade.includes(o.npc)&&room.routes.some(r=>r.id===o.route&&r.progress<r.required&&r.progress>=o.steps)&&room.npcs.some(n=>n.id===o.npc));if(!list.length)return;
+ const who=room.players.filter(p=>!p.left&&!p.bot&&!p.offer&&p.character).sort((a,b)=>(a.offers??0)-(b.offers??0)||a.coin-b.coin)[0];if(!who)return;
+ const o=list[(round+room.code.charCodeAt(1))%list.length],r=room.routes.find(x=>x.id===o.route),n=room.npcs.find(x=>x.id===o.npc);room.offersMade.push(o.npc);who.offers=(who.offers??0)+1;
+ who.offer={id:'offer-'+room.offersMade.length,npc:o.npc,route:o.route,routeName:r.name,coin:o.coin,steps:o.steps,until:round+1,news:o.news,text:'The '+n.role.toLowerCase()+' '+o.ask+'. It pays you '+o.coin+' Coin. The '+r.name+' loses '+o.steps+(o.steps===1?' step.':' steps.')};
+ tell(who,'gm','A private offer, for you alone. '+who.offer.text,{kind:'offer'});
+}
+export function answerOffer(room,p,take){
+ if(!live(room)||room.phase!=='connect')fail('That offer is gone.');const o=p.offer??fail('That offer is gone.');p.offer=null;room.rev=(room.rev??0)+1;record(p,{type:'offer',round:room.round,taken:!!take,coin:o.coin,route:o.route});
+ if(!take){tell(p,'gm','You turned it down.',{kind:'result'});return false}
+ const r=room.routes.find(x=>x.id===o.route),n=room.npcs.find(x=>x.id===o.npc);if(r&&r.progress<r.required)r.progress=Math.max(0,r.progress-o.steps);if(n)n.coin=Math.max(0,(n.coin??0)-o.coin);p.coin+=o.coin;
+ say(room,room.now??Date.now(),o.news+' The '+o.routeName+' lost '+o.steps+(o.steps===1?' step.':' steps.'),room.round,'bulletin');tell(p,'gm','You took it: '+o.coin+' Coin. Nobody was told it was you.',{kind:'result'});return true;
+}
 const HOLDS={size:['Nobody has found out what is wrong yet.','Only part of what is wrong is known.'],gather:['The materials are not there yet.','Some of the materials are still missing.'],design:['Nobody has worked out how to fix it yet.','The fix is only partly worked out.'],build:['The hands-on work has not started.','The hands-on work is not finished.'],board:['Someone still has to plan who leaves, when and how.','Someone still has to plan who leaves, when and how.']};
 // Hints on: who a deal might go to, and why. Only said at a table that asked for hints, since it tells who holds the most.
 function dealHints(room,p){
@@ -793,8 +864,10 @@ function dealHints(room,p){
 export function stoppingOf(room,r){
  if(r.progress>=r.required)return [];
  const st=stageOf(r),local=room.npcs.find(n=>n.id===r.npc),weather=conditionDifficulty(room,r)>0?worldCondition(room)?.text:null;
- const now=!st?howFar(r):st.key==='win'&&local?'The '+local.role.toLowerCase()+' has not agreed to help yet. What matters to them: '+local.interest.toLowerCase()+'.':(HOLDS[st.key]??[howFar(r),howFar(r)])[st.done>0?1:0];
- return [now,weather?forNow(weather):null].filter(Boolean);
+ const line=x=>x.key==='win'&&local?'The '+local.role.toLowerCase()+' has not agreed to help yet. What matters to them: '+local.interest.toLowerCase()+'.':(HOLDS[x.key]??[howFar(r),howFar(r)])[x.done>0?1:0];
+ const open=openKinds(r),lines=st?open.slice(0,3).map(line):[howFar(r)];if(open.length>3)lines.push('And '+(open.length-3)+' more '+(open.length-3===1?'thing':'things')+' after that.');
+ const trouble=(room.troubles??[]).filter(t=>t.open&&t.route===r.id).map(t=>t.text);
+ return [...trouble,...lines,weather?forNow(weather):null].filter(Boolean);
 }
 const listOf=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]??'';
 // The whole story in plain words, from verified facts only. This is what the table reads when the AI narrator is off,
@@ -882,13 +955,13 @@ export function resolveRound(room,{now=Date.now(),roll=()=>randomInt(0,10000)/10
 // its own time is up, a chapter closes when its time is up (deals are settled, conditions move, the record is written),
 // and when the storm arrives there is a protected time to choose a way out before everyone is resolved together.
 // It is safe to call as often as you like, and with the same `now` twice.
-function refill(room,to){const dt=Math.max(0,to-(room.clockAt??to));room.clockAt=to;if(dt)learnIdle(room,dt);if(dt)for(const p of room.players)p.ap=Math.min(ENERGY,p.ap+REFILL_A_MINUTE*pace(room)*dt/60000)}
+function refill(room,to){for(const p of room.players)if(p.assisting&&!room.players.some(x=>x.actions.some(a=>a.id===p.assisting.action)))p.assisting=null;const dt=Math.max(0,to-(room.clockAt??to));room.clockAt=to;if(dt)learnIdle(room,dt);if(dt)for(const p of room.players)p.ap=Math.min(ENERGY,p.ap+REFILL_A_MINUTE*pace(room)*dt/60000)}
 const forNow=text=>typeof text==='string'?text.replace(/ this round\b/g,' for now').replace(/\bnext round\b/g,'soon'):text;
 const say=(room,at,text,round=room.round,level='written')=>{room.broadcasts??=[];room.broadcasts.push({id:room.broadcasts.length+1,at,chapter:round,level,text:forNow(text)})};
 const howFar=r=>{const share=r.progress/r.required;return share>=1?'It is ready.':share>=.75?'It is nearly ready.':share>=.45?'It is about half ready.':share>=.2?'There is a long way to go.':'It has barely started.'};
 function finishAction(room,p,a,roll){
  room.rev=(room.rev??0)+1;const events=[];p.privateUpdates=[];resolveAction(room,p,a,assess(room,p,a,roll),events,room.round);
- p.actions=p.actions.filter(x=>x.id!==a.id);
+ p.actions=p.actions.filter(x=>x.id!==a.id);if(live(room)&&a.stage)releaseHelpers(room,p,a);
  // A kept work deal and a finished objective are said the moment they happen, not at the next chapter.
  {const told=p.privateUpdates.length;if(live(room)){settleDeals(room,room.round,true);for(const q of room.players)if(q!==p)updateObjectives(room,q)}updateObjectives(room,p);a.told=[...(a.told??[]),...p.privateUpdates.slice(told)]}
  p.lastActions=[{text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[],at:a.endsAt},...(p.lastActions??[])].slice(0,40);
@@ -896,7 +969,7 @@ function finishAction(room,p,a,roll){
  for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}
  // Island News: work that lands is reported as it happens, by name. Only a finished way out is announced; a step or a part is just listed. What someone learned, traded or practiced is theirs to tell.
  const on=a.gain&&room.routes.find(r=>r.id===a.target);
- if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&next.key!==a.stage;say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. Next, someone has to '+next.does+'.':howFar(on)))}}
+ if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&!stageAt(on,a.stage);say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. '+howFar(on):howFar(on)))}}
 }
 // The news broadcast: where things stand for the whole table, and what is still in the way. Verified public facts only.
 // This is what is read when the AI narrator is off, and what the narrator is asked to say better when it is on.
@@ -914,18 +987,19 @@ function closeChapter(room,at){
  const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[];const told=events.length; // the lines were already news as each job landed
  for(const n of room.owedNews??[])lookup(room,n.to).privateUpdates.push(n.text);room.owedNews=[];
  settleDeals(room,round);if(live(room))settleWaiting(room);for(const p of room.players)updateObjectives(room,p);
+ if(live(room)){stirTrouble(room,at,round);makeOffers(room,at,round)}
  // Other people on the island are trying to leave as well, and they buy places while the table is still deciding.
  if(live(room)&&!settingOf(room).noPassage&&round>=Math.ceil(room.rounds/2)&&(room.placesTaken??0)<Math.ceil(room.players.length/6)){const open=r=>r.capacity-(r.reserved?.length??0),all=room.routes.reduce((s,r)=>s+r.capacity,0),pick=room.routes.filter(r=>!r.dynamic&&open(r)>1).sort((a,b)=>open(b)-open(a))[0];
   if(pick&&all>room.players.length+1){pick.capacity--;pick.locals=(pick.locals??0)+1;room.placesTaken=(room.placesTaken??0)+1;events.push('An islander took a '+passOf(pick).name+'. The '+pick.name+' has room for '+pick.capacity+' of you now.')}}
  // The people who run a way out work on it too, once they have been won over. They never finish it for you.
- if(live(room))for(const r of room.routes){const won=r.stages?.findIndex(s=>s.key==='win')??-1,at=stageOf(r),local=room.npcs.find(n=>n.id===r.npc);if(!local||won<0||!at||at.index<=won||r.progress>=r.required-1)continue;r.progress++;r.crew=(r.crew??0)+1;events.push('The '+local.role.toLowerCase()+' and crew put in a shift on the '+r.name+'.')}
+ if(live(room))for(const r of room.routes){const at=stageOf(r),won=r.stages?.find(s=>s.key==='win'),local=room.npcs.find(n=>n.id===r.npc);if(!local||!won||won.done<won.need||!at||r.progress>=r.required-1)continue;r.progress++;r.crew=(r.crew??0)+1;events.push('The '+local.role.toLowerCase()+' and crew put in a shift on the '+r.name+'.')}
  if(live(room))for(const e of events.slice(told))say(room,at,e,round); // what the locals did is news too, only never announced
  refresh(room,round);room.updates.push({round,publicEvents:events,condition:room.world?.conditions?.[round-1]?.text??null});
  room.last={round,events:events.slice(0,8),routes:room.routes.map(r=>({id:r.id,name:r.name,from:room.before?.[r.id]??0,to:r.progress,required:r.required,fresh:!(r.id in (room.before??{}))||undefined}))};
  room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));
  if(round<room.rounds){adaptNextCondition(room,round);room.round++;room.deadline=at+room.roundMs;const text=situationOf(room,at);room.story.push(text);say(room,at,text,room.round,'broadcast');return}
  // The storm is here. Whatever was under way is cut short and its energy returned; nothing new can start.
- for(const p of room.players){for(const a of p.actions){giveBack(room,p,a);p.lastActions=[{text:a.text,intent:a.intent,result:'unavailable',detail:'The storm cut this short',ap:a.ap,told:['The storm arrived before this was done.'],at},...(p.lastActions??[])].slice(0,40)}p.actions=[];p.pending=null;p.ready=!!p.left}
+ for(const p of room.players){for(const a of p.actions){giveBack(room,p,a);p.lastActions=[{text:a.text,intent:a.intent,result:'unavailable',detail:'The storm cut this short',ap:a.ap,told:['The storm arrived before this was done.'],at},...(p.lastActions??[])].slice(0,40)}p.actions=[];p.pending=null;p.assisting=null;p.offer=null;p.ready=!!p.left}
  room.phase='commit';room.commitUntil=at+COMMIT_SECONDS*1000/pace(room);room.deadline=room.commitUntil;
  if(settingOf(room).noPassage)for(const p of room.players)p.ready=true;/* nothing to board in this world: the result is read straight away */
  const text='The storm is here. Nothing more can be built. Choose your way out.';room.story.push(text);say(room,at,text,round,'bulletin');
@@ -1017,7 +1091,7 @@ function doingOf(room,a){
 }
 export function fitsOf(room,p){
  const route=room.routes.find(r=>r.progress<r.required)??room.routes[0];if(!live(room)||!route||!p.character)return undefined;
- return ORDER.map(k=>({key:k,name:STAGES[k].name,traits:STAGES[k].traits,style:STAGES[k].style,...(c=>({chance:Math.round(c),seconds:Math.round(timeFor(room,p,'advance',1,{style:STAGES[k].style})*slowFor(c))}))(chanceOf(room,p,{intent:'advance',target:route.id,stage:k,scope:1,spend:0},false))}));
+ return ORDER.map(k=>({key:k,name:STAGES[k].name,traits:STAGES[k].traits,style:STAGES[k].style,...(c=>({chance:Math.round(c),seconds:Math.round(timeFor(room,p,'advance',1,{style:STAGES[k].style})*slowFor(c))}))(chanceOf(room,p,{intent:'advance',target:route.id,stage:k,scope:1,spend:0,bare:true},false))}));
 }
 export function moves(room,p){
  if(!p.character||!room.routes.length)return [];
@@ -1042,8 +1116,8 @@ export function moves(room,p){
 }
 export const opportunities=(room,p)=>moves(room,p).map(m=>m.text);
 export function view(room,p=null){
- const base={code:room.code,setting:{id:settingOf(room).id,name:settingOf(room).label+' • '+settingOf(room).name,words:settingOf(room).words??null,noPassage:settingOf(room).noPassage||undefined,theme:settingOf(room).theme,measures:settingOf(room).measures,floor:settingOf(room).floor},score:settingOf(room).scoreOf?.(room),posts:settingOf(room).posts?.map(x=>{const h=room.posts?.[x.id],who=room.players.find(q=>q.id===h?.holder);return {id:x.id,name:x.name,routes:x.routes,holder:who?.id??null,holderName:who?(who.character?.name??who.name):null,priority:h?.priority??null,boost:who?.fixtureId===x.suits?x.suited:x.boost}}),island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',hints:!!room.hints,clock:live(room)?{left:room.paused?Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at):undefined,now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).map(b=>({...b})):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8).map(e=>(room.rules??1)>=3?forNow(e):e),condition:(room.rules??1)>=3?forNow(u.condition??null):u.condition??null})),phase:room.phase,hostId:room.screenToken?null:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,opening:room.paused?.opening||undefined,paused:room.paused&&!room.paused.opening?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,stopping:live(room)?stoppingOf(room,r):undefined,stages:stagesView(r),stage:stageOf(r)?(({name,does,traits,key,done,need})=>({name,does,traits,key,done,need,goods:goodsAt(key)}))(stageOf(r)):undefined,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined,locals:r.locals,crew:r.crew,standing:live(room)&&p?.events?standingWith(r,p):undefined})),met:{total:room.npcs.length,known:room.npcs.filter(n=>p?knowsLocal(room,p,n):n.visible).length},npcs:room.npcs.filter(n=>p?knowsLocal(room,p,n):n.visible).map(n=>({id:n.id,name:n.name,kind:n.kind,portrait:faceOf(room,n),manner:n.manner,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsLocal(room,x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined,you:p?withLocal(room,p,n):undefined})),players:room.players.map(x=>({skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>({...r,review:live(room)?reviewOf(room,room.players.find(p=>p.id===r.playerId)):undefined}))??null,locals:room.phase==='finished'?room.locals?.map(l=>{const n=room.npcs.find(x=>x.role===l.who);return n?.name?{...l,name:n.name,portrait:faceOf(room,n)}:l}):undefined,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
+ const base={code:room.code,setting:{id:settingOf(room).id,name:settingOf(room).label+' • '+settingOf(room).name,words:settingOf(room).words??null,noPassage:settingOf(room).noPassage||undefined,theme:settingOf(room).theme,measures:settingOf(room).measures,floor:settingOf(room).floor},score:settingOf(room).scoreOf?.(room),posts:settingOf(room).posts?.map(x=>{const h=room.posts?.[x.id],who=room.players.find(q=>q.id===h?.holder);return {id:x.id,name:x.name,routes:x.routes,holder:who?.id??null,holderName:who?(who.character?.name??who.name):null,priority:h?.priority??null,boost:who?.fixtureId===x.suits?x.suited:x.boost}}),island:localStock(room,'island')?{...localStock(room,'island')}:null,rules:room.rules??1,difficulty:room.difficulty??'standard',hints:!!room.hints,clock:live(room)?{left:room.paused?Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at):undefined,now:room.now,startedAt:room.startedAt,stormAt:room.stormAt,commitUntil:room.commitUntil??null,chapter:room.round,chapters:room.rounds}:null,broadcasts:live(room)?(room.broadcasts??[]).map(b=>({...b})):undefined,publicInfo:(room.public??[]).map(k=>({...k})),chronicle:room.updates.map(u=>({round:u.round,events:u.publicEvents.slice(0,8).map(e=>(room.rules??1)>=3?forNow(e):e),condition:(room.rules??1)>=3?forNow(u.condition??null):u.condition??null})),phase:room.phase,hostId:room.screenToken?null:room.hostId,round:room.round,rounds:room.rounds,deadline:room.deadline,opening:room.paused?.opening||undefined,paused:room.paused&&!room.paused.opening?{left:room.paused.left??Math.max(0,(room.phase==='commit'?room.commitUntil:room.stormAt)-room.paused.at),by:room.paused.by}:null,duration:room.duration,balanced:room.balanced,christmas:room.christmas,fast:room.fast,story:live(room)?forNow(room.story.at(-1)):room.story.at(-1),condition:live(room)?forNow(worldCondition(room)?.text??null):worldCondition(room)?.text??null,last:room.last??null,sharedNotes:room.players.filter(x=>x.note&&x.noteShared).map(x=>({id:x.id,name:x.character?.name??x.name,text:x.note})),routes:room.routes.map(({contributors,...r})=>({...r,stopping:live(room)?stoppingOf(room,r):undefined,stages:stagesView(r),stage:stageOf(r)?(({name,does,traits,key,done,need})=>({name,does,traits,key,done,need,goods:goodsAt(key)}))(stageOf(r)):undefined,placeCost:r.progress>=r.required&&canAddPlace(r)?seatCost(r):null,planned:room.players.filter(x=>x.plan===r.id).length,reserved:undefined,spokenFor:r.reserved?.length||undefined,locals:r.locals,crew:r.crew,standing:live(room)&&p?.events?standingWith(r,p):undefined})),met:{total:room.npcs.length,known:room.npcs.filter(n=>p?knowsLocal(room,p,n):n.visible).length},npcs:room.npcs.filter(n=>p?knowsLocal(room,p,n):n.visible).map(n=>({id:n.id,name:n.name,kind:n.kind,portrait:faceOf(room,n),manner:n.manner,role:n.role,interest:n.interest,private:!n.visible||undefined,knownBy:room.players.filter(x=>knowsLocal(room,x,n)).length,wants:wantsText(n,room)??undefined,gives:givesText(room,n)??undefined,cost:n.wants?(p?tradeCost(room,p,n):n.wants.kind==='time'?n.wants.amount*(energetic(room)?UNIT:1):energetic(room)?COST.trade:1):undefined,done:n.done||undefined,stock:localStock(room,n.id)?{...localStock(room,n.id)}:undefined,you:p?withLocal(room,p,n):undefined})),troubles:live(room)?(room.troubles??[]).filter(t=>t.open).map(t=>({id:t.id,text:t.text,route:t.route,on:room.routes.find(r=>r.id===t.route)?.name,takes:t.takes})):undefined,players:room.players.map(x=>({job:live(room)&&x.actions[0]?.stage&&x.actions[0].target?{on:room.routes.find(r=>r.id===x.actions[0].target)?.name,kind:STAGES[x.actions[0].stage].name,endsAt:x.actions[0].endsAt,helpers:helpersOf(room,x.actions[0]).length}:undefined,skill:x.character?.skill?{name:x.character.skill.name,explain:x.character.skill.explain}:undefined,id:x.id,name:x.name,profile:x.character?.name??null,portrait:x.character?.portrait??null,fixtureId:x.fixtureId,level:x.level,ready:x.ready,left:x.left||undefined,reputation:publicReputation(x.reputation),publicHistory:x.events.filter(e=>e.type==='contribution').length+' verified route contributions'})),results:room.results?.map(({base,...r})=>({...r,review:live(room)?reviewOf(room,room.players.find(p=>p.id===r.playerId)):undefined}))??null,locals:room.phase==='finished'?room.locals?.map(l=>{const n=room.npcs.find(x=>x.role===l.who);return n?.name?{...l,name:n.name,portrait:faceOf(room,n)}:l}):undefined,roster:room.phase==='lobby'?roster(room).map(publicIdentity):undefined};
  if(!p)return base;
  const proposals=room.proposals.filter(a=>a.from===p.id||a.to===p.id).map(a=>{const {information,...rest}=a;return {...rest,information:a.from===p.id?information:information?'Private information offered':null,fromName:lookup(room,a.from).name,toName:lookup(room,a.to).name}});
- return {...base,me:{id:p.id,learning:p.learning??null,dealHints:room.hints&&live(room)&&room.phase==='connect'?dealHints(room,p):undefined,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,heldCoin:heldCoin(room,p.id)||undefined,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,doing:doingOf(room,p.actions[0]),startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,origin:originOf(p),record:p.record??null,workStyles:p.character?[...ORDER.map(k=>STAGES[k].style),...STYLES.filter(k=>!STYLE_WORK[k])].map(k=>({style:k,work:STYLE_WORK[k]??(k==='Setting'?'Your own plans':'Protecting work'),rating:styleRatings(p.character)[k],from:originOf(p)?.workStyles[k]??styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',summary:p.character?summaryOf(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,fits:fitsOf(room,p),moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,chat:live(room)?(p.chat??[]).slice(-40):undefined,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,pass:passOf(r).name,hand:passOf(r).hand,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,pushing:p.pushing??null,ready:p.ready,proposals,escaped:p.escaped}};
+ return {...base,me:{id:p.id,offer:p.offer?{id:p.offer.id,text:p.offer.text,coin:p.offer.coin}:null,assisting:p.assisting??null,learning:p.learning??null,dealHints:room.hints&&live(room)&&room.phase==='connect'?dealHints(room,p):undefined,character:p.character,began:p.began?{level:p.began.level,wealth:p.began.wealth}:null,grew:p.began?grewSince(p):null,variationId:p.variationId??null,retireId:p.retireId??null,sharedHistory:p.sharedHistory??[],ambition:p.ambition,coin:p.coin,heldCoin:heldCoin(room,p.id)||undefined,wealth:p.wealth,xp:p.xp,brought:p.brought??0,level:p.level,ap:Math.floor(p.ap-usedAP(p)+1e-9),energy:live(room)?ENERGY:p.ap,busy:live(room)&&p.actions[0]?{id:p.actions[0].id,text:p.actions[0].text,doing:doingOf(room,p.actions[0]),startedAt:p.actions[0].startedAt,endsAt:p.actions[0].endsAt}:null,unit:energetic(room)?UNIT:1,origin:originOf(p),record:p.record??null,workStyles:p.character?[...ORDER.map(k=>STAGES[k].style),...STYLES.filter(k=>!STYLE_WORK[k])].map(k=>({style:k,work:STYLE_WORK[k]??(k==='Setting'?'Your own plans':'Protecting work'),rating:styleRatings(p.character)[k],from:originOf(p)?.workStyles[k]??styleRatings(p.character)[k],band:styleBand(styleRatings(p.character)[k]),does:STYLE_DOES[k]})):[],styleSummary:p.character?styleSummary(p.character):'',summary:p.character?summaryOf(p.character):'',inventory:p.inventory,knowledge:p.knowledge.map(k=>({...k,informed:knowledgeCount(room,k.id),total:room.players.length})),objectives:p.objectives,fits:fitsOf(room,p),moves:moves(room,p),opportunities:opportunities(room,p),actions:p.actions,chat:live(room)?(p.chat??[]).slice(-40):undefined,pending:p.pending?.round===room.round?p.pending:null,privateUpdates:p.privateUpdates,note:p.note??null,noteShared:!!p.noteShared,lastActions:(p.lastActions??[]).map(({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})=>({text,intent,target,place,fit,uses,odds,result,detail,gain,on,told,ap})),standing:room.phase==='lobby'?null:standing(room,p),seats:room.routes.filter(r=>holdsSeat(r,p)).map(r=>({route:r.id,name:r.name,pass:passOf(r).name,hand:passOf(r).hand,why:r.reserved.find(x=>x.player===p.id).why})),plan:p.plan,pushing:p.pushing??null,ready:p.ready,proposals,escaped:p.escaped}};
 }

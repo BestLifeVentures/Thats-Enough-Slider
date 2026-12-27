@@ -92,6 +92,17 @@ export const CHRISTMAS={
  posts:[{id:'shop',name:'Runs the toy shop',routes:['shop','bench'],suits:'seasonal-elf',boost:6,suited:9},{id:'delivery',name:'Runs the delivery',routes:['letters','sleigh'],suits:'seasonal-santa',boost:6,suited:9}],
  routes:ROUTES,npcs:NPCS,alternatives:[],conditions:CONDITIONS,visible:['foreman','stable'],stockFloor:{supplier:{equipment:2,supplies:2}},
  leads:['The letters clerk works faster when someone brings supplies for the sorting tables.','The shop foreman takes equipment as real help on the benches.','The toy tester will stay late for someone who brings equipment for the rig.','Supplies help the stable master get the reindeer ready.'],
+ // This world's own private offers and small troubles. Each offer pays one player and costs the whole table.
+ offers:[
+  {npc:'foreman',route:'shop',coin:70,steps:2,ask:'wants a rush order built first, for the shop crew\'s own families',news:'The toy shop crew spent a while on a private order.'},
+  {npc:'stable',route:'sleigh',coin:60,steps:2,ask:'wants the reindeer taken out on a private run for a friend before tonight',news:'The reindeer came back tired from a private run.'},
+  {npc:'clerk',route:'letters',coin:50,steps:1,ask:'wants one town\'s letters moved to the front, ahead of the sorting',news:'Part of the sorting at the Letters office had to be done over after a private favor.'},
+  {npc:'tester',route:'bench',coin:60,steps:2,ask:'wants the test rig lent out for a private project',news:'The test rig was away on a private job for a while.'}],
+ troubles:[
+  {route:'letters',text:'A sack of letters split open in the snow outside the Letters office.',takes:['Execution','Patience'],style:'Delivering',fixed:'The spilled letters are back inside.',lost:'Some of the spilled letters were lost, and the sorting slipped back.'},
+  {route:'shop',text:'The glue pots in the Toy shop froze solid.',takes:['Resourcefulness','Adaptability'],style:'Altering',fixed:'The glue is warm and running again.',lost:'The frozen glue cost the Toy shop a batch of toys.'},
+  {route:'bench',text:'The test rig is giving two different answers for the same toy.',takes:['Reasoning','Composure'],style:'Analyzing',fixed:'The test rig reads true again.',lost:'Toys tested on the faulty rig had to be tested again.'},
+  {route:'sleigh',text:'Two young reindeer will not go near the harness.',takes:['Communication','Trust'],style:'Promoting',fixed:'The young reindeer are calm and in harness.',lost:'The harnessing ran long, and the sleigh slipped back.'}],
  passes:{},ways:{}, // nothing to board, and no new stations to invent
  hints:{letters:'letters?|wish|list|mail',shop:'toy shop|shop|toys?|workshop',bench:'test|check|rig|quality',sleigh:'sleigh|reindeer|route|runners?|harness|stable'},
  words:WORDS,outcome,scoreOf,floor:FLOOR,

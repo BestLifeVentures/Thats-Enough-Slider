@@ -35,6 +35,17 @@ const ISLAND_CONDITIONS=[
 ];
 const CONTENT={
  routes:ISLAND_ROUTES.map(r=>({...r,assist:['ferry','rescue'].includes(r.id)?'equipment':'supplies'})),npcs:ISLAND_NPCS,alternatives:ISLAND_ALTERNATIVES,conditions:ISLAND_CONDITIONS,
+ // This world's own private offers and small troubles. Each offer pays one player and costs the whole table.
+ offers:[
+  {npc:'captain',route:'ferry',coin:80,steps:2,ask:'wants help loading private cargo first, in the space the repairs needed',news:'Private cargo went aboard the ferry ahead of the repairs.'},
+  {npc:'radio',route:'rescue',coin:60,steps:2,ask:'wants the radio kept on a private channel for an hour',news:'The rescue radio was tied up for an hour on a private call.'},
+  {npc:'pilot',route:'air',coin:80,steps:2,ask:'wants runway fuel sold on to a private flight',news:'Some of the runway fuel went to a private flight.'},
+  {npc:'director',route:'shelter',coin:60,steps:1,ask:'wants the best beds held back for paying guests',news:'Beds at the refuge were held back for paying guests.'}],
+ troubles:[
+  {route:'ferry',text:'A mooring line snapped and the ferry is swinging against the dock.',takes:['Execution','Composure'],style:'Constructing',fixed:'The ferry is tied off again.',lost:'The ferry took a knock against the dock.'},
+  {route:'rescue',text:'The radio mast is leaning after the last gust.',takes:['Resourcefulness','Confidence'],style:'Altering',fixed:'The radio mast is braced and straight.',lost:'The leaning mast cost the rescue radio some range.'},
+  {route:'air',text:'Storm litter is blowing back across the runway.',takes:['Execution','Patience'],style:'Sustaining',fixed:'The runway is clear again.',lost:'Part of the runway had to be cleared a second time.'},
+  {route:'shelter',text:'A rumor is going round that the refuge is full, and people are turning back.',takes:['Communication','Trust'],style:'Promoting',fixed:'People know the refuge still has room.',lost:'Helpers stayed away from the refuge because of the rumor.'}],
  visible:['captain','director'], // who everyone knows about from the start
  stockFloor:{mechanic:{equipment:2},director:{supplies:2}}, // someone always has a little to trade
  leads:['The ferry crew accepts equipment as practical help repairing the vessel.','The radio operator can help coordinate a rescue pickup if communications are restored.','Supplies can assist preparations for air transfer.','Supplies can assist preparations for the high-ground refuge.'],

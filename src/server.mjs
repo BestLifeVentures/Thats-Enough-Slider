@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,resolveRound,view,fail,applyHelp } from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,joinJob,fixTrouble,answerOffer,resolveRound,view,fail,applyHelp } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct,judgeHelp } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -93,6 +93,9 @@ const server=createServer(async(req,res)=>{
       case 'claim':claimInfo(room,p,b);break;
       case 'plan':setPlan(room,p,b.route);break;
       case 'learn':setLearning(room,p,b.attribute);break;
+       case 'team':joinJob(room,p,b);break;
+       case 'fix':fixTrouble(room,p,String(b.id));break;
+       case 'offer':answerOffer(room,p,b.take===true);break;
       case 'ready':if(room.phase!=='connect')fail('The round is not open.');p.ready=!!b.ready;break;
       case 'resolve':host(room,p);if(!room.fast&&!room.players.every(x=>x.ready)&&Date.now()<room.deadline)fail('Wait until everyone is ready or time expires.');await advance(room);break;
       default:return respond(res,404,{error:'Not found.'});

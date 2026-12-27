@@ -1,7 +1,7 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,joinJob,fixTrouble,answerOffer,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct,judgeHelp } from './ai.mjs';
@@ -340,6 +340,9 @@ export class GameCoordinator{
        case 'commit':commitAction(r,p,b.id);break;
        case 'plan':setPlan(r,p,b.route);break;
        case 'learn':setLearning(r,p,b.attribute);break;
+       case 'team':joinJob(r,p,b);break;
+       case 'fix':fixTrouble(r,p,String(b.id));break;
+       case 'offer':answerOffer(r,p,b.take===true);break;
        case 'sharenote':if(r.phase!=='connect'||!p.note)reject(409,'There is no message to share.');p.noteShared=true;break;
        case 'begin':host(r,p);beginRoom(r);playBotsLive(r);break;
        case 'commitplan':commitPlan(r,p,b.route);tick(r);if(r.phase==='finished'){finishLives(r,vaults);await this.tell(r,vaults);return shown()}break;

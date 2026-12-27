@@ -294,3 +294,15 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .ws-now{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:#ffffff0f}.ws-now .up{color:var(--green)}.ws-now .down{color:var(--danger)}.ws-now .btn{justify-self:start;margin-top:4px}
 
 .learn .row{align-items:center;gap:12px}.learn .row>div{flex:1;min-width:0}.learn small{display:block;color:var(--muted)}.learn select{width:auto;max-width:46%}
+
+/* What the game master read in the player's own way of doing a job, and what it leans on. */
+.gm-read{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.1)}
+.gm-read strong{font-size:.8rem;opacity:.75}
+.gm-read small{opacity:.8}
+.card.offer{border:1.5px dashed currentColor}
+.card.trouble .pill{white-space:nowrap}
+.card.team .row{align-items:center;gap:10px}
+.info-card .page-one p{margin:4px 0 6px}
+.deal-tabs{display:flex;gap:8px}
+.deal-tabs .btn{flex:1}
+.card.team .row small{display:block}

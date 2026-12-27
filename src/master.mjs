@@ -65,9 +65,10 @@ export function applyTurn(room,raw){
 // An unusual idea, ruled on by the game master: what it could change, how hard it is, and which skills it leans on.
 const SKILLS=[...CAPABILITIES,...PERSONALITY];
 export function cleanRuling(room,p,raw){
- const effect=raw?.effect,means=words(raw?.means,160);if(!['work','lead','goods','coin','morale','help'].includes(effect))return null;
+ const effect=raw?.effect,means=words(raw?.means,160);if(!['work','lead','goods','coin','morale','help','trouble'].includes(effect))return null;
+ const trouble=effect==='trouble'?(room.troubles??[]).find(t=>t.open&&t.id===raw.trouble)??(room.troubles??[]).find(t=>t.open):null;if(effect==='trouble'&&!trouble)return null;
  const route=room.routes.find(r=>r.id===raw.route)?.id??(effect==='lead'?room.routes.find(r=>r.progress<r.required)?.id:null);if(effect==='work'&&!route)return null;
  const who=room.players.find(x=>x.id===raw.who&&x.id!==p.id)?.id??null;if(effect==='help'&&!who)return null;
- const skills=(Array.isArray(raw.skills)?raw.skills:[]).filter(k=>SKILLS.includes(k)).slice(0,2);if(!skills.length)skills.push('Creativity');
- return {effect,route,who,goods:raw.goods==='equipment'?'equipment':'supplies',skills,odds:['likely','even','unlikely','longshot','remote'].includes(raw.odds)?raw.odds:'even',effort:clamp(raw.effort,1,3),means,plan:(Array.isArray(raw.plan)?raw.plan:[]).map(x=>words(x,70)).filter(Boolean).slice(0,6)};
+ const skills=trouble?[...trouble.takes]:(Array.isArray(raw.skills)?raw.skills:[]).filter(k=>SKILLS.includes(k)).slice(0,2);if(!skills.length)skills.push('Creativity');
+ return {effect,trouble:trouble?.id,route,who,goods:raw.goods==='equipment'?'equipment':'supplies',skills,odds:['likely','even','unlikely','longshot','remote'].includes(raw.odds)?raw.odds:'even',effort:clamp(raw.effort,1,3),means,plan:(Array.isArray(raw.plan)?raw.plan:[]).map(x=>words(x,70)).filter(Boolean).slice(0,6)};
 }
