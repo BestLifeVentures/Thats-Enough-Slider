@@ -175,7 +175,7 @@ test('the ending tells everyone\'s part, the same for all to read',()=>{
  assert.equal(r.phase,'finished');const seen=view(r,c).results,mine=view(r).results;assert.deepEqual(seen.map(x=>x.did),mine.map(x=>x.did));
  const did=n=>seen.find(x=>x.profile===n.character.name).did;
  assert.equal(did(b).work['Harbor ferry'],1);assert.equal(did(b).kept,1);assert.equal(did(b).way,'Harbor ferry');assert.equal(did(a).shared,1);assert.equal(did(c).practiced,1);assert.deepEqual(did(c).work,{});
- assert.ok(!JSON.stringify(seen).includes('"coin"'));
+ const rev=seen.find(x=>x.profile===c.character.name).review;assert.deepEqual(rev.coin,[c.startingCoin,c.coin]);assert.ok(rev.well.length||rev.lacked.length);assert.ok(rev.summary.includes(c.character.name)); // once it is over, how everyone came out is open to all
  const story=view(r).story.split('\n');assert.match(story[0],/2 of 3 people reached safety/);assert.ok(story.length>=5);
  for(const p of r.players)assert.ok(story.some(l=>l.startsWith(p.character.name+' ')),p.character.name);
  assert.match(story.join(' '),new RegExp(b.character.name+' put the most into the Harbor ferry and kept every promise, and left by the Harbor ferry'));
@@ -462,4 +462,8 @@ test('What is not done always says why, and what is changed says so first',()=>{
  previewAction(r,p,'I build a sailboat',idea);assert.match(p.pending.changed,/first step: Find timber. 2 more/);
  previewAction(r,p,'I build a sailboat',{...idea,changed:'You look for timber first; a boat takes days.'});assert.equal(p.pending.changed,'You look for timber first; a boat takes days.');
  const a=commitAction(r,p,p.pending.id);tick(r,a.endsAt,never);assert.match(p.lastActions[0].told.join(' '),/Why: .*\d+% chance/);assert.match(p.chat.at(-1).text,/Why: /);
+});
+test('Practicing one trait all game shapes a character a little, and never remakes it',()=>{
+ const r=game(3),p=r.players[0],from=p.character.personality.Patience;let t=T0;for(let i=0;i<9;i++){const a=say(r,p,'Practice Patience');t=a.endsAt;tick(r,t,works)}
+ const up=p.character.personality.Patience-from;assert.ok(up>=2&&up<=6,'+'+up);
 });

@@ -46,7 +46,7 @@ test('3. a starting lead helps its own way out and no other',()=>{
 });
 
 test('4. small growth is kept, however high the trait already is',()=>{
- const r=game(),p=r.players[0];p.privateUpdates=[];
+ const r=game(),p=r.players[0];p.privateUpdates=[];p.began=null; // the slowdown within one game has its own test
  p.character.personality.Trust=70;for(let i=0;i<3;i++)develop(p,'Trust',1);assert.equal(p.character.personality.Trust,71);
  p.character.personality.Composure=90;for(let i=0;i<5;i++)develop(p,'Composure',1);assert.equal(p.character.personality.Composure,91);
  p.character.capabilities.Reasoning=50;develop(p,'Reasoning',3);assert.equal(p.character.capabilities.Reasoning,52,'a first step is what it always was');
