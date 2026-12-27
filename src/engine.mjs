@@ -155,14 +155,22 @@ function terms(room,p,input){
 export function propose(room,p,input){assertTalk(room);const t=terms(room,p,input);if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for work. Coin, goods, what you know and a place can still change hands.');
  const previous=input.replace?room.proposals.find(x=>x.id===input.replace&&x.from===p.id&&x.status==='pending'):null;if(input.replace&&!previous)fail('Only a pending proposal can be edited.');
  if(previous)previous.status='superseded';
- const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false};room.proposals.push(deal);return deal;
+ const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false,...(previous?.group?{group:previous.group,first:previous.first}:{})};room.proposals.push(deal);return deal;
 }
+// One offer to several people is a separate deal with each of them. Everyone may take it, or only the first to accept.
+// A place aboard is one place, so it always goes to the first. Nobody is sent anything unless all of it can be sent.
+export function proposeAll(room,p,input){
+ const to=Array.isArray(input.tos)?[...new Set(input.tos.map(String))].slice(0,20):[];if(to.length<2)return [propose(room,p,to.length?{...input,to:to[0]}:input)];
+ if(input.replace)fail('Change one deal at a time.');assertTalk(room);for(const x of to)terms(room,p,{...input,to:x});
+ const group=id(),first=input.first===true||!!input.seat;return to.map(x=>Object.assign(propose(room,p,{...input,to:x}),{group,first}));
+}
+const closeOthers=(room,a)=>{if(a.group&&a.first)for(const b of room.proposals)if(b.group===a.group&&b.id!==a.id&&b.status==='pending')b.status='taken'};
 // A counter is the same deal with the numbers changed, sent back for the one who proposed it to answer.
 // Nobody types it out again: who gives and who is asked stays as it was.
 export function counter(room,p,dealId,input){assertTalk(room);
  const old=room.proposals.find(x=>x.id===dealId&&x.status==='pending');if(!old||(old.awaiting??old.to)!==p.id)fail('This proposal is no longer available.');
  const from=lookup(room,old.from),t=terms(room,from,{...input,to:old.to});if(room.phase==='commit'&&t.effort)fail('The storm is here: there is no time left for that work.');
- old.status='countered';const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false,counterOf:old.id,counteredBy:p.id,awaiting:p.id===old.to?old.from:old.to};room.proposals.push(deal);return deal;
+ old.status='countered';const deal={...t,id:id(),status:'pending',createdAt:Date.now(),settled:false,counterOf:old.id,...(old.group?{group:old.group,first:old.first}:{}),counteredBy:p.id,awaiting:p.id===old.to?old.from:old.to};room.proposals.push(deal);return deal;
 }
 // Standing of 3 is someone the people running a way out know and have seen keep their word.
 export const TRUSTED=3;
@@ -192,7 +200,7 @@ export function claimInfo(room,p,input){
 function transferInfo(room,from,to,k){give(room,from,to,k,'deal')}
 export function accept(room,p,dealId){
  assertTalk(room);const a=room.proposals.find(x=>x.id===dealId);if(!a||(a.awaiting??a.to)!==p.id||a.status!=='pending')fail('This proposal is no longer available.');
- if(a.when&&!a.triggered&&!whenMet(room,a)){a.status='waiting';a.acceptedAt=Date.now();return a}
+ if(a.when&&!a.triggered&&!whenMet(room,a)){a.status='waiting';a.acceptedAt=Date.now();closeOthers(room,a);return a}
  p=lookup(room,a.to); // whoever answers, the one asked is the one the deal was made out to
  if(room.phase==='commit'&&a.effort)fail('The storm is here: there is no time left for that work.');
  const from=lookup(room,a.from);
@@ -205,7 +213,7 @@ export function accept(room,p,dealId){
  if(a.seat&&holdsSeat(seatRoute,p))fail('You already hold a place there.');
  const promised=room.proposals.filter(b=>b.status==='accepted'&&b.to===p.id&&b.round===room.round).reduce((s,b)=>s+b.effort,0);
  if(promised+a.effort>promisedLimit(room,p))fail('The recipient has already committed their available effort.');
- a.status='accepted';a.acceptedAt=Date.now();
+ a.status='accepted';a.acceptedAt=Date.now();closeOthers(room,a);
  // Continuous play: a promise of work made late in a chapter is due by the end of the next one, so there is time to keep it.
  if(live(room)&&a.effort&&room.round<room.rounds&&room.deadline-(room.now??Date.now())<room.roundMs*.5)a.round=room.round+1;
  if(a.kind!=='conditional'){from.coin+=a.requestCoin-a.coin;p.coin+=a.coin-a.requestCoin;a.settled=true;if(a.publicReputation){notePayment(from,a.coin);notePayment(p,a.requestCoin)}}

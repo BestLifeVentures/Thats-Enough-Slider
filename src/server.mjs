@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -72,7 +72,7 @@ const server=createServer(async(req,res)=>{
       case 'start':host(room,p);if(room.phase!=='lobby'||room.players.length<2||room.players.some(x=>!x.character))fail('At least two players must select profiles.');prepareLives(room,vaults);startRoom(room,Date.now(),{opening:true});hydrateHistories(room,vaults);playBots(room);startScene(room);void tell(room);break;
       case 'draft':{if(room.phase!=='connect'||typeof b.text!=='string'||b.text.length>1000)fail('Enter your proposed terms.');const draft=await interpretDeal(room,p,b.text);return respond(res,200,{draft});}
       case 'bot':host(room,p);if(room.phase!=='lobby')fail('The game has started.');attach(addBot(room),accountFor(vaults,null));break;
-      case 'propose':answerBot(room,propose(room,p,b));break;
+      case 'propose':for(const d of proposeAll(room,p,b))if(d.status==='pending')answerBot(room,d);break;
       case 'accept':accept(room,p,b.id);break;
       case 'counter':counter(room,p,b.id,b);break;
       case 'push':pushAboard(room,p);break;

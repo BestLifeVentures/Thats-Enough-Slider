@@ -402,3 +402,11 @@ test('refreshing ideas deals new ones that really work, never repeats until all 
  }
  assert.ok(hands>=4);assert.equal(view(r,r.players[1]).me.moves.length>0,true);
 });
+test('one offer can go to several people: each may take it, or only the first, and a bad one is sent to nobody',async()=>{
+ const {proposeAll}=await import('../src/engine.mjs'),r=game(4),[a,b,c,d]=r.players,coin=x=>x.coin;a.coin=500;
+ const each=proposeAll(r,a,{tos:[b.id,c.id,b.id],coin:20}),was=[coin(b),coin(c)];assert.equal(each.length,2);accept(r,b,each[0].id);accept(r,c,each[1].id);assert.deepEqual([coin(b),coin(c)],[was[0]+20,was[1]+20]);assert.equal(a.coin,460);
+ const first=proposeAll(r,a,{tos:[b.id,c.id,d.id],coin:30,first:true});accept(r,c,first[1].id);assert.deepEqual(first.map(x=>x.status),['taken','accepted','taken']);assert.throws(()=>accept(r,b,first[0].id),/no longer available/);assert.equal(a.coin,430);
+ const again=proposeAll(r,a,{tos:[b.id,d.id],coin:30,first:true}),back=counter(r,b,again[0].id,{coin:40});accept(r,a,back.id);assert.equal(again[1].status,'taken');
+ const n=r.proposals.length;assert.throws(()=>proposeAll(r,a,{tos:[b.id,a.id],coin:5}),/another player/);assert.equal(r.proposals.length,n);
+ assert.equal(proposeAll(r,a,{to:b.id,coin:5}).length,1);
+});

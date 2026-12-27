@@ -535,9 +535,9 @@ function character(){
 }
 // A deal in plain words, for the person sending it, the person getting it and the list.
 const both=id=>{const p=state.players.find(x=>x.id===id);return p?p.name+(p.profile&&p.profile!==p.name?' ('+p.profile+')':''):'Someone'};
-const DEAL={waiting:'Agreed, waiting','fell through':'Fell through',countered:'Countered',pending:'Waiting',accepted:'Agreed',declined:'Declined',withdrawn:'Taken back',expired:'Ran out of time',superseded:'Changed',conflicted:'Replaced'};
+const DEAL={taken:'Someone else took it',waiting:'Agreed, waiting','fell through':'Fell through',countered:'Countered',pending:'Waiting',accepted:'Agreed',declined:'Declined',withdrawn:'Taken back',expired:'Ran out of time',superseded:'Changed',conflicted:'Replaced'};
 function dealLines(d){
- const n=id=>id===me().id?'You':(state.players.find(x=>x.id===id)?.name.split(' ')[0]??'They'),v=(id,one,you)=>n(id)+' '+(id===me().id?you:one),out=[],way=state.routes.find(r=>r.id===d.undertaking)?.name;
+ const n=id=>id===me().id?'You':id==='each'?'Each of them':(state.players.find(x=>x.id===id)?.name.split(' ')[0]??'They'),v=(id,one,you)=>n(id)+' '+(id===me().id?you:one),out=[],way=state.routes.find(r=>r.id===d.undertaking)?.name;
  if(d.seat)out.push(['ticket',v(d.from,'gives','give')+' '+(d.from&&d.from!==me().id?'their':'your')+' place on the '+(state.routes.find(r=>r.id===d.seat)?.name||'way out')]);
  if(+d.effort)out.push(['bolt',v(d.to,'spends','spend')+' '+(v2()?(+d.effort===1?'one job':d.effort+' jobs'):d.effort+' energy')+' on '+(way||'a way out')]);
  if(+d.coin)out.push(['coin',v(d.from,'pays','pay')+' '+fmt(+d.coin)+' Coin'+(d.kind==='conditional'?(d.payOn==='tried'?', once they have tried':', only if the work succeeds'):+d.effort?', up front':'')]);
@@ -555,7 +555,7 @@ function paintDeal(){
  const d=state?.phase==='connect'&&me()?.character&&!introDue()&&!state.paused&&!mic&&!document.querySelector('.modal.recap')?me().proposals.find(x=>x.to===me().id&&x.status==='pending'&&!laterDeals.has(x.id)):null;
  if(!d){n?.remove();return}if(n?.dataset.id===d.id)return;n?.remove();
  n=document.createElement('div');n.id='deal-in';n.dataset.id=d.id;document.body.append(n);
- n.innerHTML='<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="New deal"><div class="eyebrow">New deal</div><h2>'+esc(both(d.from))+' wants a deal</h2>'+dealLines(d)+(d.note?'<p class="muted">“'+esc(d.note)+'”</p>':'')+'<div class="preview-actions"><button type="button" class="btn" data-do="accept">Accept</button><div class="row links"><button type="button" class="link" data-do="later">Decide later</button><button type="button" class="link" data-do="decline">Decline</button></div></div></div>';
+ n.innerHTML='<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="New deal"><div class="eyebrow">New deal</div><h2>'+esc(both(d.from))+' wants a deal</h2>'+dealLines(d)+(d.first?'<p><strong>Only the first to accept gets it.</strong></p>':'')+(d.note?'<p class="muted">“'+esc(d.note)+'”</p>':'')+'<div class="preview-actions"><button type="button" class="btn" data-do="accept">Accept</button><div class="row links"><button type="button" class="link" data-do="later">Decide later</button><button type="button" class="link" data-do="decline">Decline</button></div></div></div>';
  n.addEventListener('click',async e=>{const b=e.target.closest('[data-do]');if(!b||busy)return;const op=b.dataset.do;if(op==='later'){laterDeals.add(d.id);paintDeal();return notify(v3()?'It is waiting under Deals.':'It is waiting under Deals until the round ends.')}
   stashDeal();if(await mutate(op,{id:d.id}))notify(op==='accept'?'Deal made with '+both(d.from)+'.':'Declined.');else laterDeals.add(d.id);paintDeal()});
 }
@@ -569,7 +569,7 @@ const hasTerms=d=>d.extra?.trim()||+d.coin||+d.requestCoin||+d.effort||+d.quanti
 async function checkDeal(){
  stashDeal();if(!hasTerms(dealForm)&&dealForm.note?.trim())await draftDeal();
  const d=dealForm;if(!d)return;const miss=m=>{folds.add('terms');render();notify(m)};
- if(!d.to)return miss('Who is it for? Choose them in the list.');
+ if(!d.to)return miss('Who is it for? Tap at least one person.');if(d.seat&&many(d))d.first=true;
  if(!hasTerms(d))return miss('Fill in what you give, what you get, or both.');
  if(+d.effort&&!d.undertaking)return miss('Which way out should they work on?');
  // How it is paid follows from what is in it, so nobody has to pick a deal type.
@@ -577,13 +577,33 @@ async function checkDeal(){
  d.payOn=['tried','done'].includes(d.payOn)?d.payOn:'now';d.kind=!+d.effort?'immediate':+d.coin&&d.payOn!=='now'?'conditional':'commitment';
  if(!+d.effort)d.undertaking='';if(!d.counter)d.from=me().id;d.check=true;document.activeElement?.blur?.();render();
 }
-const dealCheck=()=>!dealForm?.check?'':'<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Send this deal"><h2>Send this to '+esc(both(dealForm.to===me().id?dealForm.from:dealForm.to))+'?</h2>'+dealLines(dealForm)+(dealForm.extra?'<p>'+esc(dealForm.extra)+'</p>':'')+'<p class="muted">'+(v3()?'They can accept any time before the storm is over.':'They have until the round ends to accept.')+'</p><div class="preview-actions">'+button('Send it','senddeal','')+'<button type="button" class="link" data-act="changedeal">Change it</button></div></div>';
+// One offer to several people: each gets their own deal, and either everyone can take it or only the first.
+const many=d=>!d.counter&&!d.replace&&(d.tos||[]).length>1;
+const namesOf=ids=>{const l=ids.map(both);return l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l.at(-1)};
+function manyNote(d){
+ if(!many(d))return '';if(d.first||d.seat)return '<p><strong>Only the first to accept gets it.</strong></p>';
+ const n=d.tos.length,p=me(),gives=[[+d.coin,p.coin,'Coin'],[d.resource?+d.quantity:0,p.inventory?.[d.resource]??0,d.resource]].filter(x=>x[0]);
+ return '<p><strong>Each of them can accept.</strong>'+gives.map(([each,have,what])=>' If all '+n+' do, you give '+fmt(each*n)+' '+what+(each*n>have?'. You have '+fmt(have)+', so not everyone will be able to':'')+'.').join('')+'</p>';
+}
+// An answer from the game can turn into a deal: with a local it mentions, or with other players. What it said stays on this phone.
+const answerDeals=m=>{
+ if(m.who!=='gm'||m.kind==='started'||!inPlay()||state.players.length<2)return '';
+ const said=' '+m.text.toLowerCase()+' ',local=me().busy?[]:state.npcs.filter(n=>n.wants&&!n.done&&(said.includes(n.role.toLowerCase())||n.name&&said.includes(' '+n.name.toLowerCase()+' '))).slice(0,2);
+ return '<div class="row links">'+local.map(n=>'<button type="button" class="link" data-act="deal-npc" data-id="'+esc(n.id)+'">Deal with the '+esc(n.role.toLowerCase())+'</button>').join('')+'<button type="button" class="link" data-act="dealfrom" data-id="'+m.at+'">'+(local.length?'Deal with a player':'Make a deal')+'</button></div>';
+};
+async function dealFrom(at){
+ const m=(me().chat||[]).find(x=>String(x.at)===at&&x.who==='gm');if(!m||busy)return;tab='agreements';dealForm={about:m.text,note:''};render();scrollTo(0,0);if(state.phase!=='connect')return;
+ const form=dealForm;busy=true;notify('Filling in what it can…');
+ try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:('Answer the player got: '+m.text).slice(0,1000),expectedRound:v3()?undefined:state?.round});if(dealForm!==form)return;const to=draft.to||namedIn(m.text);dealForm={...form,...draft,to,tos:to?[to]:[],note:'',about:m.text};render()}
+ catch{}finally{busy=false}
+}
+const dealCheck=()=>!dealForm?.check?'':'<div class="modal-shade"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="Send this deal"><h2>Send this to '+esc(many(dealForm)?namesOf(dealForm.tos):both(dealForm.to===me().id?dealForm.from:dealForm.to))+'?</h2>'+dealLines(many(dealForm)?{...dealForm,to:'each'}:dealForm)+manyNote(dealForm)+(dealForm.extra?'<p>'+esc(dealForm.extra)+'</p>':'')+'<p class="muted">'+(v3()?'They can accept any time before the storm is over.':'They have until the round ends to accept.')+'</p><div class="preview-actions">'+button('Send it','senddeal','')+'<button type="button" class="link" data-act="changedeal">Change it</button></div></div>';
 function agreements(){
  const p=me();
  const deals=p.proposals.slice().reverse();
  return html`<div class="stack"><section class="card row"><div><h2>Deals</h2><small>Agree out loud, then send it.</small></div>${button('New deal','newdeal','')}</section>${dealForm?dealEditor():''}${deals.length?deals.map(d=>{
  const incoming=d.to===p.id,answer=(d.awaiting??d.to)===p.id;return html`<section class="card stack"><div class="row"><div><small>${d.counterOf?(d.counteredBy===p.id?'Your counter to':'Countered by'):incoming?'From':'To'}</small><h3>${esc(both(incoming?d.from:d.to))}</h3></div>${pill(DEAL[d.status]||esc(d.status),d.status==='accepted'?'good':'')}</div>
- ${dealLines(d)}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
+ ${dealLines(d)}${d.publicReputation?'<small>Both parties agree to count verified outcomes toward public reputation. Deal terms remain private.</small>':''}${d.fulfillment?'<small>Result: '+esc(d.fulfillment)+'</small>':''}${d.first&&d.status==='pending'?'<small>Only the first to accept gets it.</small>':''}${d.note?'<p>'+esc(d.note)+'</p>':''}
  ${d.status==='pending'&&inPlay()?'<div class="grid'+(answer?' three':'')+'">'+(answer?button('Decline','decline','ghost','data-id="'+d.id+'"')+button('Counter','counterdeal','secondary','data-id="'+d.id+'"')+button('Accept','accept','','data-id="'+d.id+'"'):button('Withdraw','decline','ghost','data-id="'+d.id+'"')+(d.counterOf?'':button('Edit','editdeal','secondary','data-id="'+d.id+'"')))+'</div>':''}</section>`
  }).join(''):'<div class="card empty">No agreements yet. Start with a conversation.</div>'}</div>`;
 }
@@ -591,7 +611,8 @@ function dealEditor(){
  const d=dealForm;const p=me(); const people=state.players.filter(x=>x.id!==p.id);
  return html`<form id="deal" class="card stack"><div class="row"><h3>${d.counter?'Counter: change the numbers':d.replace?'Change the deal':'New deal'}</h3>${button('Close','closedeal','ghost')}</div>
  <label>Say the deal, with their name<textarea id="deal-text" placeholder="I'll pay Otter 150 Coin for work on the ferry.">${esc(d.note||'')}</textarea></label><div class="grid duo">${button(ic('mic')+'Talk','speakdeal','ghost')}${button('Fill it in','draftdeal','ghost')}</div>
- ${d.counter?'<input type="hidden" name="to" value="'+esc(d.to)+'"><p class="muted">With '+esc(both(d.to===p.id?d.from:d.to))+'. Change what you like and send it back.</p>':label('Who is it for?',opt('to',[[ '', 'Choose player'],...people.map(x=>[x.id,both(x.id)])],d.to||''))}
+ ${d.counter?'<input type="hidden" name="to" value="'+esc(d.to)+'"><p class="muted">With '+esc(both(d.to===p.id?d.from:d.to))+'. Change what you like and send it back.</p>':d.replace?label('Who is it for?',opt('to',people.map(x=>[x.id,both(x.id)]),d.to||'')):(()=>{const on=d.tos||(d.to?[d.to]:[]);return '<fieldset class="who-for"><legend>Who is it for? Tap one or more.</legend>'+people.map(x=>'<label><input type="checkbox" name="tos" value="'+esc(x.id)+'"'+(on.includes(x.id)?' checked':'')+'><span>'+esc(both(x.id))+'</span></label>').join('')+(people.length>1?button('Everyone','dealall','ghost small'):'')+'<label data-first'+(on.length>1?'':' hidden')+'><input type="checkbox" name="first"'+(d.first?' checked':'')+'><span>Only the first to accept gets it</span></label></fieldset>'})()}
+ ${d.about?'<p class="muted">From the answer you got: “'+esc(d.about)+'” Only you see this.</p>':''}
  ${(()=>{const gU=+d.coin?'coin':+d.quantity&&d.resource?d.resource:d.information?'info:'+d.information:d.seat?'seat:'+d.seat:d.gUnit||'coin',gA=+d.coin||+d.quantity||d.gAmt||'',aU=+d.requestCoin?'coin':+d.requestQuantity&&d.requestResource?d.requestResource:+d.effort&&d.undertaking?'work:'+d.undertaking:d.aUnit||'coin',aA=+d.requestCoin||+d.requestQuantity||+d.effort||d.aAmt||'';
  const mine=[['coin','Coin'],['supplies','Supplies'],['equipment','Equipment'],...p.knowledge.map(k=>['info:'+k.id,'I tell them: '+k.title]),...(me().seats||[]).filter(x=>x.hand!==false).map(x=>['seat:'+x.route,'My '+(x.pass||'place on the '+x.name)])],theirs=[['coin','Coin'],['supplies','Supplies'],['equipment','Equipment'],...state.routes.map(r=>['work:'+r.id,'Jobs on the '+r.name])];
  const row=(t,n,u,a,list,hint)=>'<div class="side"><strong>'+t+'</strong><div class="deal-row"><input name="'+n+'Amt" type="number" inputmode="numeric" min="0" placeholder="0" value="'+esc(a)+'" aria-label="How much">'+opt(n+'Unit',list,u)+'</div><small>'+hint+'</small></div>';
@@ -620,7 +641,7 @@ let seenChat=Number(sessionStorage.getItem('world-chat')||0),toldNote=0;
 const unreadChat=()=>Math.max(0,(me()?.chat||[]).filter(m=>m.who==='gm').length-seenChat);
 function liveActions(){
  const p=me(),name=esc(p.character.name),chat=(p.chat||[]).slice(-16).reverse();seenChat=(p.chat||[]).filter(m=>m.who==='gm').length;sessionStorage.setItem('world-chat',seenChat);
- const bubble=m=>'<div class="msg '+m.who+(m.kind?' '+m.kind:'')+(m.result?' r-'+m.result:'')+'">'+(m.kind==='note'?'<small>Only you noticed this</small>':'')+'<p>'+esc(m.text)+'</p></div>';
+ const bubble=m=>'<div class="msg '+m.who+(m.kind?' '+m.kind:'')+(m.result?' r-'+m.result:'')+'">'+(m.kind==='note'?'<small>Only you noticed this</small>':'')+'<p>'+esc(m.text)+'</p>'+answerDeals(m)+'</div>';
  const idea=m=>p.busy?'<div class="quick">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+when(m)+'</div>':'<button type="button" class="quick" data-act="suggest" data-text="'+esc(m.text)+'">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+when(m)+'</button>';
  const secs=n=>n>=90?Math.round(n/60)+' min':n+'s',when=m=>'<span class="cost">'+(m.odds==='sure'?pct(100)+' · ':m.chance!=null?pct(m.chance)+' · ':'')+(m.seconds?secs(m.seconds):'')+'</span>';
  return html`<div class="stack">
@@ -855,15 +876,19 @@ globalThis.addEventListener?.('pagehide',()=>endMic(false));
 // Fills the deal from what was said or typed: who it is for, then the terms. Nothing is sent until they tap Send.
 async function draftDeal(){
  stashDeal();if(busy||!dealForm?.note)return;busy=true;notify('Filling in the terms…');
- try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,gAmt:'',aAmt:'',gUnit:'',aUnit:'',...draft,to:draft.to||dealForm.to||'',note:dealForm.note};render();if(!dealForm.to)notify('Who is it for? Choose them in the list.')}catch(e){notify(e.message)}finally{busy=false}
+ try{const {draft}=await request('/api/rooms/'+session.code+'/draft','POST',{text:dealForm.note,expectedRound:state?.round});dealForm={...dealForm,gAmt:'',aAmt:'',gUnit:'',aUnit:'',...draft,...(who=>({to:who[0]||'',tos:who}))([...new Set([...(dealForm.tos||[]),...namesIn(dealForm.note),draft.to||''].filter(Boolean))]),note:dealForm.note};render();if(!dealForm.to)notify('Who is it for? Tap at least one person.')}catch(e){notify(e.message)}finally{busy=false}
 }
-function namedIn(text){
+const namedIn=text=>{const hits=namesIn(text);return hits.length===1?hits[0]:''};
+function namesIn(text){
+ if(/\b(?:everyone|everybody|all of (?:you|them))\b/i.test(text))return state.players.filter(p=>p.id!==me().id).map(p=>p.id);
  const said=' '+text.toLowerCase().replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ')+' ',hits=state.players.filter(p=>p.id!==me().id&&[p.name,p.name.split(' ')[0],p.profile].some(n=>n&&n.length>1&&said.includes(' '+n.toLowerCase()+' ')));
- return hits.length===1?hits[0].id:'';
+ return hits.map(p=>p.id);
 }
+const firstShown=()=>{const x=document.querySelector('#deal [data-first]');if(x)x.hidden=document.querySelectorAll('#deal [name=tos]:checked').length<2};
 function stashDeal(){const form=document.querySelector('#deal');if(!form)return;const f=Object.fromEntries(new FormData(form)),gA=Math.max(0,Math.floor(+f.gAmt||0)),aA=Math.max(0,Math.floor(+f.aAmt||0)),gU=f.gUnit||'coin',aU=f.aUnit||'coin',goods=u=>['supplies','equipment'].includes(u);
  // One thing each way: how much, and of what. The rows are turned into the terms the game checks.
- dealForm={...dealForm,to:f.to,gAmt:f.gAmt,gUnit:gU,aAmt:f.aAmt,aUnit:aU,payOn:f.payOn,when:f.when||'',extra:f.extra||'',coin:gU==='coin'?gA:0,resource:goods(gU)&&gA?gU:'',quantity:goods(gU)?gA:0,information:gU.startsWith('info:')?gU.slice(5):'',seat:gU.startsWith('seat:')?gU.slice(5):'',requestCoin:aU==='coin'?aA:0,requestResource:goods(aU)&&aA?aU:'',requestQuantity:goods(aU)?aA:0,effort:aU.startsWith('work:')?Math.min(3,aA||1):0,undertaking:aU.startsWith('work:')?aU.slice(5):'',note:document.querySelector('#deal-text')?.value||''};}
+ const tos=form.querySelector('[name=tos]')?new FormData(form).getAll('tos'):null;
+ dealForm={...dealForm,to:tos?tos[0]||'':f.to,tos:tos??undefined,first:!!f.first,gAmt:f.gAmt,gUnit:gU,aAmt:f.aAmt,aUnit:aU,payOn:f.payOn,when:f.when||'',extra:f.extra||'',coin:gU==='coin'?gA:0,resource:goods(gU)&&gA?gU:'',quantity:goods(gU)?gA:0,information:gU.startsWith('info:')?gU.slice(5):'',seat:gU.startsWith('seat:')?gU.slice(5):'',requestCoin:aU==='coin'?aA:0,requestResource:goods(aU)&&aA?aU:'',requestQuantity:goods(aU)?aA:0,effort:aU.startsWith('work:')?Math.min(3,aA||1):0,undertaking:aU.startsWith('work:')?aU.slice(5):'',note:document.querySelector('#deal-text')?.value||''};}
 el.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,body=Object.fromEntries(new FormData(f));
  if(f.id==='create'&&hostWhere==='screen')return startOnScreen({...body,world:hostWorld,duration:Number(body.duration),balanced:!!body.balanced,fast:!!body.fast,christmas:!!body.christmas,difficulty:body.difficulty});
@@ -880,7 +905,8 @@ el.addEventListener('submit',async e=>{
  if(f.id==='deal')return void checkDeal();
 });
 el.addEventListener('input',e=>{
- if(e.target.id==='deal-text'){const who=namedIn(e.target.value),pick=document.querySelector('#deal [name=to]');if(who&&pick)pick.value=who}
+ if(e.target.id==='deal-text'){const who=namesIn(e.target.value),pick=document.querySelector('#deal select[name=to]');if(pick&&who.length===1)pick.value=who[0];else for(const x of document.querySelectorAll('#deal [name=tos]'))if(who.includes(x.value))x.checked=true;firstShown()}
+ if(e.target.name==='tos')firstShown();
 });
 el.addEventListener('toggle',e=>{const id=e.target.dataset?.fold;if(id)e.target.open?folds.add(id):folds.delete(id)},true);
 el.addEventListener('click',async e=>{
@@ -888,7 +914,7 @@ el.addEventListener('click',async e=>{
  if(busy)return;
  if(a==='tab'){stashDeal();askProblem='';tab=k;render();scrollTo(0,0);return}
  if(a==='changedeal'){dealForm.check=false;render();return}
- if(a==='senddeal'){const {check,from,gAmt,gUnit,aAmt,aUnit,extra,...send}=dealForm,to=both(send.to);send.note=[send.note,extra].filter(Boolean).join(' · ');if(send.counter){const {counter:cid,id:_i,status:_s,...terms}=send,other=both(send.to===me().id?dealForm.from:send.to);dealForm=null;if(await mutate('counter',{...terms,id:cid}))notify('Counter sent to '+other+'.');else{dealForm=send;render()}return}dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
+ if(a==='senddeal'){const {check,from,gAmt,gUnit,aAmt,aUnit,extra,about,...send}=dealForm,to=many(send)?namesOf(send.tos):both(send.to);if(!many(send))delete send.tos;send.note=[send.note,extra].filter(Boolean).join(' · ');if(send.counter){const {counter:cid,id:_i,status:_s,...terms}=send,other=both(send.to===me().id?dealForm.from:send.to);dealForm=null;if(await mutate('counter',{...terms,id:cid}))notify('Counter sent to '+other+'.');else{dealForm=send;render()}return}dealForm=null;if(await mutate('propose',send))notify('Sent to '+to+'. Waiting for their answer.');else{dealForm=send;render()}return}
  if(a==='screen')return screenDo(b.dataset.op,k?{id:k}:{});
  if(a==='where'){hostWhere=k;for(const x of document.querySelectorAll('[data-act=where]'))x.setAttribute('aria-pressed',x.dataset.id===k);document.querySelector('[data-hostname]').hidden=k==='screen';document.querySelector('[data-go]').textContent=k==='screen'?'Show the QR code':'Create game';return}
  if(a==='characters'){document.querySelector('[data-cards]')?.scrollIntoView({behavior:'smooth'});return}
@@ -930,6 +956,8 @@ el.addEventListener('click',async e=>{
  if(a==='cancel')return mutate('cancel',{id:k});
  if(a==='accept'||a==='decline')return mutate(a,{id:k});
  if(a==='newdeal'){dealForm={};render();return}
+ if(a==='dealall'){stashDeal();const all=state.players.filter(x=>x.id!==me().id).map(x=>x.id);dealForm.tos=dealForm.tos?.length===all.length?[]:all;dealForm.to=dealForm.tos[0]||'';render();return}
+ if(a==='dealfrom')return void dealFrom(k);
  if(a==='closedeal'){dealForm=null;render();return}
  if(a==='counterdeal'){const d=me().proposals.find(x=>x.id===k);dealForm={...d,counter:d.id,note:'',extra:d.note||''};tab='agreements';render();return}
  if(a==='editdeal'){const d=me().proposals.find(x=>x.id===k);dealForm={...d,replace:d.id};render();return}
