@@ -446,8 +446,8 @@ export function holdPost(room,p,input){
  if(!live(room)||room.phase!=='connect')fail('Posts are taken while the work is on.');const post=postOf(room,String(input?.id))??fail('There is no such post here.');
  room.posts??={};const held=room.posts[post.id]??={holder:null,priority:null},name=p.character?.name??p.name,at=room.now??Date.now();
  if(input.action==='take'){if(held.holder&&held.holder!==p.id)fail('Someone holds that post. Ask them to step down.');held.holder=p.id;held.priority??=post.routes[0];say(room,at,name+' now '+post.name.toLowerCase()+'.',room.round,'bulletin')}
- else if(input.action==='leave'){if(held.holder!==p.id)fail('That post is not yours.');held.holder=null;say(room,at,name+' stepped down. Nobody '+post.name.toLowerCase()+'.',room.round,'bulletin')}
- else if(input.action==='priority'){if(held.holder!==p.id)fail('Only the one who holds the post sets what comes first.');if(!post.routes.includes(input.route))fail('That is not one of this post\'s stations.');held.priority=input.route;say(room,at,name+' put the '+room.routes.find(r=>r.id===input.route).name+' first.',room.round,'bulletin')}
+ else if(input.action==='leave'){if(held.holder!==p.id)fail('That post is not yours.');held.holder=null;say(room,at,name+' stepped down. Nobody '+post.name.toLowerCase()+'.')}
+ else if(input.action==='priority'){if(held.holder!==p.id)fail('Only the one who holds the post sets what comes first.');if(!post.routes.includes(input.route))fail('That is not one of this post\'s stations.');held.priority=input.route;say(room,at,name+' put the '+room.routes.find(r=>r.id===input.route).name+' first.')}
  else fail('Take the post, step down, or say what comes first.');
  room.rev=(room.rev??0)+1;return held;
 }
@@ -761,9 +761,9 @@ function finishAction(room,p,a,roll){
  p.lastActions=[{text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[],at:a.endsAt},...(p.lastActions??[])].slice(0,40);
  tell(p,'gm',[(a.detail??'')+'.',...(a.gain?['The '+a.on+' moved '+a.gain+(a.gain===1?' step.':' steps.')]:[]),...(a.told??[]).filter(t=>!/ [+−]\d+$/.test(t)).map(t=>/[.!?]$/.test(t)?t:t+'.')].join(' '),{kind:'result',result:a.result});
  for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}
- // Island News: work that lands is reported as it happens, by name. What someone learned, traded or practiced is theirs to tell.
+ // Island News: work that lands is reported as it happens, by name. Only a finished way out is announced; a step or a part is just listed. What someone learned, traded or practiced is theirs to tell.
  const on=a.gain&&room.routes.find(r=>r.id===a.target);
- if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&next.key!==a.stage;say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. Next, someone has to '+next.does+'.':howFar(on)),room.round,moved?'bulletin':'written')}}
+ if(on){const ready=on.progress>=on.required,was=on.progress-a.gain<on.required;if(ready&&was)say(room,a.endsAt,(p.character?.name??p.name)+' finishes the '+on.name+'. It is ready, with room for '+on.capacity+'.',room.round,'bulletin');else{const next=stageOf(on),moved=a.stage&&next&&next.key!==a.stage;say(room,a.endsAt,(p.character?.name??p.name)+' '+(a.stage?STAGES[a.stage].verb:'puts work into')+' the '+on.name+'. '+(moved?'That part is done. Next, someone has to '+next.does+'.':howFar(on)))}}
 }
 // The news broadcast: where things stand for the whole table, and what is still in the way. Verified public facts only.
 // This is what is read when the AI narrator is off, and what the narrator is asked to say better when it is on.
@@ -778,7 +778,7 @@ export function situationOf(room,at=room.now??Date.now()){
 }
 function closeChapter(room,at){
  room.rev=(room.rev??0)+1;
- const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[]; // the lines were already news as each job landed
+ const round=room.round,lines=chapterLines(room,round),events=[...lines,...room.chapterEvents];room.chapterEvents=[];const told=events.length; // the lines were already news as each job landed
  for(const n of room.owedNews??[])lookup(room,n.to).privateUpdates.push(n.text);room.owedNews=[];
  settleDeals(room,round);if(live(room))settleWaiting(room);for(const p of room.players)updateObjectives(room,p);
  // Other people on the island are trying to leave as well, and they buy places while the table is still deciding.
@@ -786,6 +786,7 @@ function closeChapter(room,at){
   if(pick&&all>room.players.length+1){pick.capacity--;pick.locals=(pick.locals??0)+1;room.placesTaken=(room.placesTaken??0)+1;events.push('An islander took a '+passOf(pick).name+'. The '+pick.name+' has room for '+pick.capacity+' of you now.')}}
  // The people who run a way out work on it too, once they have been won over. They never finish it for you.
  if(live(room))for(const r of room.routes){const won=r.stages?.findIndex(s=>s.key==='win')??-1,at=stageOf(r),local=room.npcs.find(n=>n.id===r.npc);if(!local||won<0||!at||at.index<=won||r.progress>=r.required-1)continue;r.progress++;r.crew=(r.crew??0)+1;events.push('The '+local.role.toLowerCase()+' and crew put in a shift on the '+r.name+'.')}
+ if(live(room))for(const e of events.slice(told))say(room,at,e,round); // what the locals did is news too, only never announced
  refresh(room,round);room.updates.push({round,publicEvents:events,condition:room.world?.conditions?.[round-1]?.text??null});
  room.last={round,events:events.slice(0,8),routes:room.routes.map(r=>({id:r.id,name:r.name,from:room.before?.[r.id]??0,to:r.progress,required:r.required,fresh:!(r.id in (room.before??{}))||undefined}))};
  room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));

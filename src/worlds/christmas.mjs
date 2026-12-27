@@ -95,7 +95,8 @@ export const CHRISTMAS={
  passes:{},ways:{}, // nothing to board, and no new stations to invent
  hints:{letters:'letters?|wish|list|mail',shop:'toy shop|shop|toys?|workshop',bench:'test|check|rig|quality',sleigh:'sleigh|reindeer|route|runners?|harness|stable'},
  words:WORDS,outcome,scoreOf,floor:FLOOR,
- measures:[['delivered','Delivered'],['onTime','On time'],['correct','Correct present'],['working','Working present']],
+ // Each measure: its name once the delivery is counted, and what it really is until then: how far one station has got.
+ measures:[['delivered','Delivered','Toys built','shop'],['onTime','On time','Sleigh ready','sleigh'],['correct','Correct present','Letters sorted','letters'],['working','Working present','Toys tested','bench']],
  ai:`THE SETTING HAS CHANGED. This game is "Toys, Toys, Toys", at a working North Pole on Christmas Eve, not the island. A blizzard has shut things down and one delivery has to go out tonight. Nobody is stranded and nobody needs a seat: the whole table shares one result, measured four ways: toys delivered, on time, the correct present, a working present. Keep it believable: real people, weather, machines and logistics. No magic.
 Everywhere these instructions say island, storm, way out, safety, seat, leaving or escaping, mean instead: the North Pole, launch (tonight's deadline), station, the delivery, place. Never mention an island, a storm, a ferry, a harbor, a rescue or getting off.
 The stations are exactly the ids in the facts: letters = the Letters office (what each town asked for; the Letters clerk); shop = the Toy shop (benches, parts, building; the Shop foreman); bench = the Test bench (does every toy work; the Toy tester); sleigh = the Sleigh and route (reindeer, runners, the route, the weather window; the Stable master). There are no new stations to invent: an idea helps one of these four or the people working on them.`
