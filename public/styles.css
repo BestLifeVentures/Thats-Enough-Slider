@@ -286,3 +286,11 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .hand-to{display:grid;gap:6px;margin-top:6px}.hand-to small:not(:first-child){margin-top:6px}.hand-to .row{justify-content:flex-start;flex-wrap:wrap;gap:8px}.hand-to .btn{min-height:40px}
 
 .objective .desc small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.objective .desc small.so-far{color:var(--gold)}.objective .desc small.good{color:var(--green)}
+
+.wcard{display:grid;gap:4px;margin-top:8px;text-align:left}.wcard .vibe{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}.wrate{display:grid;grid-template-columns:86px 1fr 26px;gap:8px;align-items:center}.wrate i{display:block;height:6px;border-radius:6px;background:#ffffff1f;overflow:hidden}.wrate u{display:block;height:100%;background:var(--gold);border-radius:6px}.wrate small:last-child{text-align:right}
+
+.stuck{align-items:center;gap:12px}.stuck small{flex:1}.hand-to .btn{white-space:normal;text-align:left;height:auto;padding:8px 12px}
+
+.ws-now{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:#ffffff0f}.ws-now .up{color:var(--green)}.ws-now .down{color:var(--danger)}.ws-now .btn{justify-self:start;margin-top:4px}
+
+.learn .row{align-items:center;gap:12px}.learn .row>div{flex:1;min-width:0}.learn small{display:block;color:var(--muted)}.learn select{width:auto;max-width:46%}

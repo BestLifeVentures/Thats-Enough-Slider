@@ -2,10 +2,10 @@
 // One delivery out of the North Pole on Christmas Eve. Nobody is stranded and nobody needs a seat: the whole table
 // is judged on one delivery. Change this file and only this world changes.
 const ROUTES=[
- {id:'letters',name:'Letters office',description:'Sort the letters and work out what each town asked for.',npc:'clerk',required:4,assist:'supplies',measure:'correct',shape:{size:2.5,win:1,gather:1,design:1.5,build:1,board:1}},
- {id:'shop',name:'Toy shop',description:'Get the benches running and the toys built.',npc:'foreman',required:5,assist:'equipment',measure:'delivered',shape:{size:1,win:1,gather:2,design:1,build:2.5,board:1}},
- {id:'bench',name:'Test bench',description:'Check every toy works before it is wrapped.',npc:'tester',required:4,assist:'equipment',measure:'working',shape:{size:1.5,win:1,gather:1,design:2,build:1.5,board:1}},
- {id:'sleigh',name:'Sleigh and route',description:'Ready the sleigh and plan a route that can be flown tonight.',npc:'stable',required:5,assist:'supplies',measure:'onTime',shape:{size:1,win:1.5,gather:1,design:1.5,build:1.5,board:2}}
+ {id:'letters',name:'Letters office',description:'Sort the letters and work out what each town asked for.',npc:'clerk',required:4,assist:'supplies',measure:'correct',shape:{size:2.5,win:1.5,gather:1,design:1.5,build:1,board:1.5}},
+ {id:'shop',name:'Toy shop',description:'Get the benches running and the toys built.',npc:'foreman',required:5,assist:'equipment',measure:'delivered',shape:{size:1,win:1.5,gather:2,design:1,build:2,board:1}},
+ {id:'bench',name:'Test bench',description:'Check every toy works before it is wrapped.',npc:'tester',required:4,assist:'equipment',measure:'working',shape:{size:1,win:1,gather:1.5,design:2,build:1.5,board:1}},
+ {id:'sleigh',name:'Sleigh and route',description:'Ready the sleigh and plan a route that can be flown tonight.',npc:'stable',required:5,assist:'supplies',measure:'onTime',shape:{size:1,win:1.5,gather:1,design:1,build:1,board:2}}
 ];
 const NPCS=[
  {id:'clerk',name:'Pip',art:'pip',kind:'penguin',manner:'tidy and exact; reads every letter twice',wont:'guess what a town wants',role:'Letters clerk',interest:'Every letter read and nothing guessed',words:'clerk|letters clerk'},

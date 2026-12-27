@@ -80,9 +80,9 @@ test('Mushroom learns more from reflecting and from a failed try; a setback dent
  const r=game(['origin-mushroom','origin-toaster','origin-otter']),[m,t]=r.players;m.character.capabilities.Reasoning=t.character.capabilities.Reasoning=50;
  const a=say(r,m,'Learn Reasoning'),b=say(r,t,'Learn Reasoning');tick(r,Math.max(a.endsAt,b.endsAt),()=>30);
  assert.ok(m.character.capabilities.Reasoning-50>t.character.capabilities.Reasoning-50);
- const before=m.character.capabilities.Resourcefulness,tb=t.character.capabilities.Resourcefulness;m.growth={};t.growth={};
+ const all=x=>Object.values(x.character.capabilities).reduce((u,v)=>u+v,0)+Object.entries(x.growth??{}).filter(([k])=>k in x.character.capabilities).reduce((u,[,v])=>u+v,0)/* whole points and the part of one not yet reached */;for(const x of [m,t]){for(const k in x.character.capabilities)x.character.capabilities[k]=x.began.capabilities[k]=50}m.growth={};t.growth={};const before=all(m),tb=all(t); // a failed try teaches the talent that kind of work leans on, whichever it is
  for(let i=0;i<4;i++){m.ap=t.ap=100;const x=say(r,m,'Help repair the Harbor ferry'),y=say(r,t,'Help repair the Harbor ferry');tick(r,Math.max(x.endsAt,y.endsAt),()=>92)}
- assert.ok(m.character.capabilities.Resourcefulness-before>t.character.capabilities.Resourcefulness-tb);
+ assert.ok(all(m)-before>all(t)-tb,(all(m)-before)+' vs '+(all(t)-tb));
  const conf=t.character.personality.Confidence;for(let i=0;i<4;i++){t.ap=100;const y=say(r,t,'Help repair the Harbor ferry');tick(r,y.endsAt,()=>99)}
  assert.ok(t.character.personality.Confidence<conf&&t.character.personality.Confidence>=conf-3);
 });

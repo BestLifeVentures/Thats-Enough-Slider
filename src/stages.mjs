@@ -23,10 +23,10 @@ export const STYLE_WORK=Object.fromEntries(Object.entries(STAGES).map(([k,s])=>[
 export const ORDER=['size','win','gather','design','build','board'];
 // How the work divides. Every way out needs every kind, in different measure, so different tables suit different ones.
 const SHAPE={
- ferry:  {size:1,win:1,gather:1.5,design:1,build:2.5,board:1},
- rescue: {size:2,win:2,gather:1,design:1.5,build:1,board:1},
- air:    {size:1,win:2.5,gather:1.5,design:1,build:1,board:1.5},
- shelter:{size:1,win:1,gather:2.5,design:1,build:1.5,board:1.5},
+ ferry:  {size:1,win:1,gather:1,design:1.5,build:2,board:1.5},
+ rescue: {size:2,win:1.5,gather:1,design:1.5,build:1,board:1},
+ air:    {size:1,win:2,gather:1.5,design:1.5,build:1,board:1.5},
+ shelter:{size:1.5,win:1,gather:2,design:1,build:1.5,board:1.5},
  // Something of the table's own: nobody owns it, so nobody has to be won over, but it has to be thought through first.
  own:    {size:1,win:0,gather:1.5,design:2.5,build:2,board:1}
 };

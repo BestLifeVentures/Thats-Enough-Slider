@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {xpToLevel,GROWTH,FADE,FADE_FLOOR,applyHelp,HELP_CAP,holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {setLearning,IDLE_LEARN_A_MINUTE,xpToLevel,GROWTH,FADE,FADE_FLOOR,applyHelp,HELP_CAP,holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
 import {judgeHelp} from '../src/ai.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
@@ -517,4 +517,10 @@ test('a character levels fast at first, grows in what the work leaned on, and fa
  assert.ok(fell.length>=1,'something unused faded');for(const n of fell){assert.ok(!p.used[n],n+' was not used');assert.ok(was[n]-now[n]<=FADE);assert.ok(now[n]>=FADE_FLOOR)}
  assert.ok(sum()>before,'gained more than lost: '+before+' to '+sum());
  const rep=view(r,p).me.report??view(r,p).results?.find(x=>x.playerId===p.id)?.report;if(rep)assert.ok(rep.fell.length>=1);
+});
+test('learning while idle: one talent rises slowly between jobs, stops while the character is busy, and only a talent can be picked',()=>{
+ const r=game(3),p=r.players[0],c=p.character.capabilities;c.Reasoning=40;assert.throws(()=>setLearning(r,p,'Patience'),/talent/);
+ setLearning(r,p,'Reasoning');assert.equal(view(r,p).me.learning,'Reasoning');tick(r,T0+4*MIN,always);const idle=c.Reasoning-40;assert.ok(idle>=1&&idle<=4,'+'+idle);
+ const a=say(r,p,'Help repair the Harbor ferry'),at=c.Reasoning;tick(r,a.endsAt-1000,always);assert.equal(c.Reasoning,at,'nothing while busy');
+ setLearning(r,p,'');const off=c.Reasoning;tick(r,a.endsAt+3*MIN,always);assert.equal(c.Reasoning,off,'off means off');assert.ok(IDLE_LEARN_A_MINUTE<1);
 });

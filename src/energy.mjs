@@ -101,9 +101,9 @@ const energyIn=minutes=>ENERGY+REFILL_A_MINUTE*Math.max(0,minutes-3);
 export const lengthFactor=(minutes,weight=Number(globalThis.process?.env?.JIVE_LENGTH_WEIGHT)||LENGTH_WEIGHT)=>(energyIn(minutes)/energyIn(REFERENCE_MINUTES))**weight;
 
 // Continuous play has no energy: time is the one cost, so this is where a character's work styles and Toaster's skill
-// live. A rating of 100 does that kind of work 30% faster, a rating of 0 takes 30% longer; a defining skill that speeds
-// everything up (character.skill.time, 0.85 = 15% faster) stacks with it, and the total never passes 40% either way.
-export const TIME_SWING=.30,TIME_CAP=.40;
+// live. A rating of 100 does that kind of work 50% faster, a rating of 0 takes 50% longer; a defining skill that speeds
+// everything up (character.skill.time, 0.85 = 15% faster) stacks with it, and the total never passes 55% either way.
+export const TIME_SWING=.50,TIME_CAP=.55; // widened from .30/.40 (Miles 2026-12-26: work style has to matter and be seen)
 export function timeSaving(character,style){
  const rating=style?clamp(Number(character?.workStyles?.[style])||50,0,100):50;
  return clamp(TIME_SWING*(rating-50)/50+clamp(1-(Number(character?.skill?.time)||1),-.2,.2),-TIME_CAP,TIME_CAP);
@@ -111,4 +111,4 @@ export function timeSaving(character,style){
 
 // Continuous play: actions are longer (time is the one cost), so a table gets fewer of them. The work a way out needs
 // is sized down to match. Measured at .68: silent tables rarely all get out in 30 minutes, tables that share the work usually do.
-export const LIVE_WORK=.85;
+export const LIVE_WORK=.93;
