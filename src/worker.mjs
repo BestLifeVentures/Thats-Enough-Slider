@@ -1,10 +1,10 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct,judgeHelp } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
 const live=r=>(r?.rules??1)>=3;
@@ -154,7 +154,9 @@ export class GameCoordinator{
        // The narrator's telling replaces the plain broadcast in Island News, in place: one broadcast per moment, never two.
        if(live(c)&&c.phase!=='finished'){const b=(c.broadcasts??[]).findLast?.(x=>x.level==='broadcast');if(b)b.text=story}
        storyDone(c);await this.persist(c);this.warm(c);
-     })).catch(e=>{console.warn('Hosted narration fallback:',e.message);return this.locked(async()=>{const c=await current();if(c){storyDone(c);await this.persist(c);this.warm(c)}}).catch(()=>{})});
+     })).then(()=>snapshot.phase==='finished'&&live(snapshot)?judgeHelp(snapshot,this.env).then(awards=>awards&&this.locked(async()=>{
+       let c;try{c=await this.loadRoom(snapshot.code)}catch{return}if(c.phase==='finished'&&applyHelp(c,awards))await this.persist(c);
+     })).catch(e=>console.warn('Helpfulness kept as recorded:',e.message)):null).catch(e=>{console.warn('Hosted narration fallback:',e.message);return this.locked(async()=>{const c=await current();if(c){storyDone(c);await this.persist(c);this.warm(c)}}).catch(()=>{})});
      this.ctx.waitUntil?.(task);
    }
    return r;

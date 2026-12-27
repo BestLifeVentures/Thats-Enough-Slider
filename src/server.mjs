@@ -4,8 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
-import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail,applyHelp } from './engine.mjs';
+import { interpret,interpretDeal,narrate,aiEnabled,direct,judgeHelp } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
 import { imageEnabled } from './image.mjs';
@@ -46,6 +46,7 @@ async function tell(room){
    const marker=room.story.length,round=room.round;
    try{const raw=await direct(room);if(raw&&room.round===round&&room.story.length===marker){applyTurn(room,raw);save()}}catch(e){console.warn('Game master skipped:',e.message)}
    try{const story=await narrate(room);if(room.story.length===marker){if(story!==room.story[marker-1])(room.narrations??=[]).push(story);room.story[marker-1]=story;save()}}catch(e){console.warn('Narration fallback:',e.message)}
+   if(room.phase==='finished'&&(room.rules??1)>=3&&!room.helpAsked){room.helpAsked=true;try{const awards=await judgeHelp(room);if(awards&&applyHelp(room,awards))save()}catch(e){console.warn('Helpfulness kept as recorded:',e.message)}}
 }
 // Continuous games move by the clock: nothing to close by hand. Practice players start something whenever they are free.
 function expire(room){

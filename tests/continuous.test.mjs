@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {applyHelp,HELP_CAP,holdPost,pushAboard,passOf,counter,createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,commitAction,cancelAction,localInterpret,tick,commitPlan,pauseRoom,resumeRoom,propose,accept,shareInfo,setPlan,offLimits,normalizeAction,beginRoom,beginIfDue,OPENING_SECONDS,epilogue,deedsOf,askGM,isQuestion,localAnswer,situationOf} from '../src/engine.mjs';
+import {judgeHelp} from '../src/ai.mjs';
 import {reserveScene} from '../src/scene.mjs';
 import {readFileSync} from 'node:fs';
 import {STAGES,ORDER,goodsAt} from '../src/stages.mjs';
@@ -198,11 +199,29 @@ test('the ending says how each score came about, why the XP is what it is, and w
  assert.ok(view(r,a).me.moves.some(m=>/^Meet the /.test(m.label||''))); // a quick move introduces a local not yet met
  tick(r,r.stormAt,works);for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,works);
  const res=view(r,c).results,none=res.every(x=>!x.escaped);assert.ok(none);
- for(const x of res){const h=x.how,got=h.goals.filter(g=>g.done).reduce((n,g)=>n+g.points,0);assert.equal(x.score,Number(((Math.max(0,got+h.out+h.trust))*(1+h.helping/100)).toFixed(2)));assert.equal(h.xp.kept,100);assert.ok(Math.abs(x.xp-(5+x.score))<=4,'nobody got out, and everyone still keeps what they earned')}
+ for(const x of res){const h=x.how,got=h.goals.filter(g=>g.done).reduce((n,g)=>n+g.points,0);assert.equal(x.score,Number(((Math.max(0,got+h.out+h.trust))*(1+h.helping/100)+h.help.points).toFixed(2)));assert.ok(h.help.points>=0&&h.help.points<=HELP_CAP&&h.help.by==='record');assert.equal(h.xp.kept,100);assert.ok(Math.abs(x.xp-(5+x.score))<=4,'nobody got out, and everyone still keeps what they earned')}
  const locals=view(r).locals,captain=locals.find(l=>l.who==='Ferry captain'),pilot=locals.find(l=>l.who==='Pilot');
  assert.deepEqual(captain.wonOverBy,[a.character.name]);assert.equal(captain.approached,true);assert.equal(pilot.approached,false);
  assert.match(view(r).story,new RegExp('The ferry captain came round to '+a.character.name));assert.match(view(r).story,/Nobody went to the .*pilot/);
  assert.equal(view(r,a).locals.length,locals.length);
+});
+test('helping the table is worth points on top of everything else; the AI may judge it, and the game holds the range',async()=>{
+ const r=game(3),[a,b,c]=r.players;const w=say(r,b,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
+ tick(r,r.stormAt,works);for(const p of r.players)commitPlan(r,p,'ferry');tick(r,r.stormAt+1,works);
+ const of=id=>r.results.find(x=>x.playerId===id),worker=of(b.id),idle=of(c.id);
+ assert.ok(worker.help.points>idle.help.points,'the one who worked for the table is the more helpful by the record');assert.equal(idle.help.points,0);
+ const before=worker.score,was=worker.help.points,xp=b.xp;
+ assert.equal(applyHelp(r,[{id:b.id,points:999,why:'Carried the ferry repair for everyone.'},{id:c.id,points:-50,why:'x'},{id:'nobody',points:7},{id:a.id,points:'lots'}]),true);
+ assert.equal(of(b.id).help.points,HELP_CAP);assert.equal(of(b.id).help.by,'ai');assert.equal(of(b.id).score,Number((before-was+HELP_CAP).toFixed(2)));assert.equal(of(b.id).how.help.why,'Carried the ferry repair for everyone.');
+ assert.equal(of(c.id).help.points,0);assert.equal(of(a.id).help.by,'record','a figure that is not a number changes nothing');
+ assert.equal(r.results[0].playerId,b.id,'the list is in score order again');assert.equal(b.xp,xp,'XP was settled at the ending and is not moved afterwards');
+ assert.equal(await judgeHelp(r,{}),null,'with no AI set up the record stands');
+ // The AI's answer, with the provider stood in for: ids come back as the game's own, and a made-up id is dropped.
+ const real=globalThis.fetch;let asked;globalThis.fetch=async(u,o)=>{asked=JSON.parse(o.body);return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({awards:[{id:'p3',points:6,why:'Told the others what the captain wanted.'},{id:'p9',points:20}]})}}]})}};
+ try{const got=await judgeHelp(r,{AI_BASE_URL:'http://ai.test',AI_MODEL:'m',AI_API_KEY:'k'});
+  assert.deepEqual(got,[{id:c.id,points:6,why:'Told the others what the captain wanted.'}]);assert.equal(JSON.parse(asked.messages[1].content).people.length,3);
+  assert.equal(applyHelp(r,got),true);assert.equal(of(c.id).help.points,6)}finally{globalThis.fetch=real}
+ const open=game(3);assert.equal(applyHelp(open,[{id:open.players[0].id,points:5}]),false,'nothing is given before the game is over');
 });
 test('asking the game master is free, works while busy, and is kept; doing something still costs',()=>{
  const r=game(3),[a,b]=r.players;

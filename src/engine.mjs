@@ -775,6 +775,18 @@ export function epilogue(room){
  if(idle.length)lines.push('Nobody went to the '+listOf(idle.map(l=>l.who.toLowerCase()))+'.');
  return lines.filter(Boolean).join('\n');
 }
+// How helpful a person was to the table, in points on top of everything else. The game works a figure out from the record:
+// shared work, deals kept, things told to others, less for deals broken. When the AI is on it judges the same people on
+// the same record afterwards, and its figure replaces this one. Either way the award stays between 0 and HELP_CAP.
+export const HELP_CAP=20;
+const helpOf=d=>Math.max(0,Math.min(HELP_CAP,Math.round(Math.min(10,Object.values(d.work).reduce((a,b)=>a+b,0))+d.kept*2+d.shared*1.5+d.told*1.5-d.broke*3)));
+export function applyHelp(room,awards){
+ if(room.phase!=='finished'||!room.results||!Array.isArray(awards))return false;let any=false;
+ for(const r of room.results){const a=awards.find(a=>a&&a.id===r.playerId),n=Number(a?.points);if(!a||!Number.isFinite(n))continue;
+  const points=Math.max(0,Math.min(HELP_CAP,Math.round(n))),was=r.help?.points??0;
+  r.score=Number((r.score-was+points).toFixed(2));r.help={points,by:'ai',why:safeText(a.why,140)};if(r.how)r.how.help=r.help;any=true}
+ if(any)room.results.sort((a,b)=>b.score-a.score);return any;
+}
 // The storm arrives: who gets out, and what it was worth. Seats are drawn by the engine, never chosen by anyone.
 function finale(room,roll){
    const escaped=new Set();
@@ -788,13 +800,13 @@ function finale(room,roll){
    room.results=room.players.map(p=>{
       const bonds=standing(room,p);
       const base=Math.max(0,p.objectives.filter(o=>o.done).reduce((s,o)=>s+o.points,0)+(p.escaped?5:0)+bonds.points);
-      const useful=room.routes.filter(r=>r.progress>=r.required&&room.players.some(x=>x.escaped&&x.plan===r.id)).reduce((s,r)=>s+(r.contributors[p.id]??0),0);
-      const impact=1+Math.min(.3,useful*.05);const score=Number((base*impact).toFixed(2));
+      const useful=room.routes.filter(r=>r.progress>=r.required&&(settingOf(room).noPassage||room.players.some(x=>x.escaped&&x.plan===r.id))).reduce((s,r)=>s+(r.contributors[p.id]??0),0);
+      const impact=1+Math.min(.3,useful*.05);const help={points:live(room)?helpOf(deedsOf(room,p)):0,by:'record'};const score=Number((base*impact+help.points).toFixed(2));
       const challenge=room.balanced?1+Math.min(.25,(p.level-1)*.01):1;const xp=Math.round(5+score*teamMultiplier*challenge);
       p.xp+=xp;while(p.xp>=100+8*(p.level-1)){p.xp-=100+8*(p.level-1);p.level++}
       p.wealth=live(room)?savedAfter(p):p.wealth+(p.escaped?p.coin-p.startingCoin:-p.startingCoin);
       if(useful>=2)develop(p,'Contribution',2);if(p.escaped)develop(p,'Confidence',2);
-      return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,xp,teamMultiplier,partners:bonds.partners,did:deedsOf(room,p),how:live(room)?{goals:p.objectives.map(o=>({label:o.label,points:o.points,done:!!o.done})),out:p.escaped?5:0,trust:bonds.points,helping:Math.round((impact-1)*100),xp:{base:5,kept:Math.round(teamMultiplier*100),safe:escaped.size,of:room.players.length}}:undefined};
+      return {playerId:p.id,name:p.name,profile:p.character.name,escaped:p.escaped,score,base,impact,help,xp,teamMultiplier,partners:bonds.partners,did:deedsOf(room,p),how:live(room)?{goals:p.objectives.map(o=>({label:o.label,points:o.points,done:!!o.done})),out:p.escaped?5:0,trust:bonds.points,helping:Math.round((impact-1)*100),help,xp:{base:5,kept:Math.round(teamMultiplier*100),safe:escaped.size,of:room.players.length}}:undefined};
    }).sort((a,b)=>b.score-a.score);
    room.locals=live(room)?localsOf(room):undefined;
    room.phase='finished';room.deadline=0;room.story.push(live(room)?epilogue(room):escaped.size+' of '+room.players.length+' people reached safety. The experience is complete.');

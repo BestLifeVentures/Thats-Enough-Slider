@@ -784,7 +784,9 @@ function scoreWhy(x){const h=x.how;if(!h)return '';
  const got=h.goals.filter(g=>g.done),missed=h.goals.filter(g=>!g.done),sum=got.reduce((n,g)=>n+g.points,0)+h.out+h.trust;
  const row=(t,n,cls='')=>'<div class="row why'+cls+'"><span>'+t+'</span><strong>'+(n>0?'+':'')+n+'</strong></div>';
  return '<details class="why-box"><summary>How '+esc(x.profile)+' scored '+fmt(x.score)+'</summary>'+got.map(g=>row(esc(g.label),g.points)).join('')+(h.out?row('Got out',h.out):'')+(h.trust?row(h.trust>0?'Trusted by the others':'Let the others down',h.trust):'')
-  +(h.helping?'<div class="row why"><span>Work that got people out</span><strong>×'+(1+h.helping/100).toFixed(2)+'</strong></div>':'')+'<div class="row why total"><span>'+(h.helping?sum+' × '+(1+h.helping/100).toFixed(2):'Total')+'</span><strong>'+fmt(x.score)+'</strong></div>'
+  +(h.helping?'<div class="row why"><span>Work that got people out</span><strong>×'+(1+h.helping/100).toFixed(2)+'</strong></div>':'')
+  +(h.help?row('Helpful to the table'+(h.help.by==='ai'?'':' · by the record'),h.help.points)+(h.help.why?'<small>'+esc(h.help.why)+'</small>':''):'')
+  +'<div class="row why total"><span>'+(h.helping?sum+' × '+(1+h.helping/100).toFixed(2)+(h.help?.points?' + '+h.help.points:''):'Total')+'</span><strong>'+fmt(x.score)+'</strong></div>'
   +(missed.length?'<small>Not reached: '+missed.map(g=>esc(g.label)+' ('+g.points+')').join(' · ')+'</small>':'')
   +'<small>XP: 5 for playing, plus your score. You always keep your score. '+h.xp.safe+' of '+h.xp.of+' got out, which adds '+Math.max(0,h.xp.kept-100)+'% for everyone. More people out means more XP for all.</small></details>';
 }

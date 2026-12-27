@@ -1,4 +1,4 @@
-import { localInterpret, metLocal, CATEGORIES } from './engine.mjs';
+import { localInterpret, metLocal, CATEGORIES, deedsOf, HELP_CAP } from './engine.mjs';
 import { knowsPerson,wantsText } from './master.mjs';
 import { standing } from './bonds.mjs';
 import { settingOf } from './settings.mjs';
@@ -187,6 +187,25 @@ export async function narrate(room,env){
  const raw=await complete(room,ending?NARRATOR+EPILOGUE:NARRATOR,narratorFacts(room),env,'narrate');
  const text=typeof raw?.narration==='string'?raw.narration.trim():'';
  return text&&text.length<(ending?3200:1200)?text:deterministic;
+}
+// After the ending: how helpful was each person to the table? The AI reads the same record the game keeps and gives each
+// person points. The game holds the range and adds them; the AI never touches Coin, odds, who made it, or any other score.
+export const HELPFUL=`You judge one thing after a cooperative game has ended: how helpful each person was to the whole table.
+
+Helpful means: work that moved the shared goal forward, deals they kept, true things they told or shared that others could use, and helping someone else succeed. Unhelpful means: broken deals, doing nothing, working only for themselves while the table needed them.
+Judge what each person did, from the record given. Do not reward a strong character, luck, the final outcome, Coin held, or how much someone tried without it helping anyone. A person who did little gets few points even if the table won. A person who carried the table gets many even if the table lost. Practice players are judged the same way.
+Give each person whole points from 0 to ${HELP_CAP}. Spread them honestly: do not give everyone the same number unless they truly helped the same.
+"why" is one plain sentence of at most 14 words saying what they did that earned it, using the character's name. No advice.
+
+Return JSON only: {"awards":[{"id","points","why"}]} with one entry for every person, using the ids given.`;
+export async function judgeHelp(room,env){
+ if(!aiEnabled(env)||room.phase!=='finished'||!room.results)return null;
+ const people=room.players.map((p,i)=>({id:'p'+(i+1),character:p.character?.name??p.name,practice:p.role==='practice'||undefined,madeIt:!!p.escaped,record:deedsOf(room,p),
+  moves:p.events.filter(e=>e.type==='action').slice(-16).map(e=>[e.intent,e.target,e.result].filter(Boolean).join(' / '))}));
+ const raw=await complete(room,HELPFUL,{goal:settingOf(room).goal,ending:String(room.story.at(-1)??'').slice(0,700),people},env,'rule');
+ if(!Array.isArray(raw?.awards))return null;
+ const out=raw.awards.map(a=>({id:room.players[Number(String(a?.id??'').slice(1))-1]?.id,points:a?.points,why:a?.why})).filter(a=>a.id);
+ return out.length?out:null;
 }
 // Players are called by their own name, their first name or their character's.
 export function mentioned(people,text){
