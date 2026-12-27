@@ -654,16 +654,36 @@ function liveBar(){const p=me(),r=state.routes.find(x=>x.id===p.plan),away=tab==
 // The player talks to the island itself. Asking is free; doing shows its cost and odds first. The thread keeps everything.
 let seenChat=Number(sessionStorage.getItem('world-chat')||0),toldNote=0;
 const unreadChat=()=>Math.max(0,(me()?.chat||[]).filter(m=>m.who==='gm').length-seenChat);
+// Your own moves and questions, newest first: a short line each, tap one to open all of it. Only this player's phone ever has them.
+const WENT={success:['Worked','good'],strong:['Worked','good'],exceptional:['Worked','good'],partial:['Partly worked',''],failure:['Did not work','bad'],complication:['Setback','bad'],unavailable:['Not possible','bad']};
+function myMoves(chat){
+ const out=[];for(const m of chat){const last=out.at(-1);
+  if(m.who==='you')out.push({at:m.at,title:m.text,said:m.text,parts:[]});
+  else if(m.kind==='result'){const e=out.findLast(x=>x.started&&!x.result);if(e){e.parts=e.parts.filter(x=>x.kind!=='started');e.parts.push(m);e.result=m.result||'success'}else out.push({at:m.at,title:m.text,parts:[m],result:m.result||'success'})}
+  else if(m.kind==='note')out.push({at:m.at,title:m.text,parts:[m],note:true});
+  else if(last?.said&&!last.started&&!last.result){last.parts.push(m);if(m.kind==='started')last.started=true;else last.answer=true}
+  else out.push({at:m.at,title:m.text,parts:[m],answer:true});
+ }
+ return out.reverse();
+}
+let newestMove='',autoMove='',logBusy=0;
+function moveLog(list){
+ if(!list.length)return '';const id=e=>'move-'+e.at+(e.note?'n':''),top=id(list[0])+(list[0].result||list[0].answer||'');
+ // What just came back opens by itself, and the one before it folds away again.
+ if(top!==newestMove){if(newestMove||list[0].answer){folds.delete(autoMove);autoMove=id(list[0]);folds.add(autoMove)}newestMove=top}
+ return '<div class="my-moves"><div class="row"><strong>Your moves</strong><small>Only you see these</small></div><div class="moves-log">'+list.map(e=>{const [word,tone]=e.note?['Only you noticed','gold']:e.result?WENT[e.result]||['Done','good']:e.started?['Under way','']:['Answer',''];
+  return '<details class="past '+tone+'" data-fold="'+id(e)+'"'+(folds.has(id(e))?' open':'')+'><summary><span class="move-t">'+esc(e.title)+'</span><small>'+word+' · '+ago(e.at)+'</small></summary><div class="move-all">'+(e.said?.length>36?'<p><strong>'+esc(e.said)+'</strong></p>':'')+e.parts.map(m=>'<p>'+esc(m.text)+'</p>'+answerDeals(m)).join('')+'</div></details>'}).join('')+'</div></div>';
+}
+for(const t of ['touchstart','touchmove','wheel','scroll'])document.addEventListener?.(t,e=>{if(e.target.closest?.('.moves-log'))logBusy=Date.now()+1200},{passive:true,capture:true});
 function liveActions(){
- const p=me(),name=esc(p.character.name),chat=(p.chat||[]).slice(-16).reverse();seenChat=(p.chat||[]).filter(m=>m.who==='gm').length;sessionStorage.setItem('world-chat',seenChat);
- const bubble=m=>'<div class="msg '+m.who+(m.kind?' '+m.kind:'')+(m.result?' r-'+m.result:'')+'">'+(m.kind==='note'?'<small>Only you noticed this</small>':'')+'<p>'+esc(m.text)+'</p>'+answerDeals(m)+'</div>';
+ const p=me(),name=esc(p.character.name);seenChat=(p.chat||[]).filter(m=>m.who==='gm').length;sessionStorage.setItem('world-chat',seenChat);
  const idea=m=>p.busy?'<div class="quick">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+when(m)+'</div>':'<button type="button" class="quick" data-act="suggest" data-text="'+esc(m.text)+'">'+tile(doName(m))+'<div><strong>'+esc(m.label||m.text)+'</strong>'+reads(m)+'</div>'+when(m)+'</button>';
  const secs=n=>n>=90?Math.round(n/60)+' min':n+'s',when=m=>'<span class="cost">'+(m.odds==='sure'?pct(100)+' · ':m.chance!=null?pct(m.chance)+' · ':'')+(m.seconds?secs(m.seconds):'')+'</span>';
  return html`<div class="stack">
  ${busyCard()}
  <section class="card stack gm">${sec('talk','Your move')}<small>Say what ${name} does next. You see the chance and the time before anything starts.</small><ul class="can"><li>${ic('ring')}<span><strong>Work on a way out</strong> “I help with the ferry”</span></li><li>${ic('people')}<span><strong>Deal with a local</strong> “I ask the pilot for a seat”</span></li><li>${ic('up')}<span><strong>Train ${name}</strong> “I practice Patience” raises a capability or trait for good</span></li><li>${ic('flag')}<span><strong>Try your own idea</strong> “We build a raft from the barn”</span></li></ul>
  ${me().busy?'<p class="muted">Closed while '+esc(me().character.name)+' is busy. Talk to the table, make a deal, or plan the next move.</p>':''}<form id="action" class="stack" ${me().busy?'hidden':''}><textarea name="text" id="action-text" aria-label="What your character does next" placeholder="${name} …" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<button class="btn" ${asking?'disabled':''}>${asking?'Thinking…':'Go'}</button><small class="muted">To speak, tap the microphone on your keyboard. A quick question is free.</small></form>
- <div class="thread">${chat.length?chat.map(bubble).join(''):''}</div></section>
+ ${moveLog(myMoves(p.chat||[]))}</section>
  <section class="card stack${p.busy?' dim':''}">${sec('flag','Ideas for '+name)}<small>Best fit for ${name} first. A low chance means someone else at the table is the better pick.${p.busy?' Ready when '+name+' is free.':''}</small><div class="moves">${p.moves.map(idea).join('')}</div>${button('Refresh ideas','ideas','ghost')}
  <small>Capabilities and traits also grow slowly through use.</small>${state.ai?'':'<small>The AI is off right now, so name a way out, a local or a trait.</small>'}</section>${pendingModal()}</div>`;
 }
@@ -855,6 +875,7 @@ function paintWorld(){paintTheme();const n=document.querySelector('img.logo+smal
 function render(){draw();paintIntro();paintDeal();paintPause();paintWorld();paintWho()}
 function draw(){
  needsRender=false;
+ const log=document.querySelector('.moves-log'),logAt=log&&{top:log.scrollTop,high:log.scrollHeight,first:log.firstElementChild?.dataset.fold};
  const modalAt=document.querySelector('.preview')?.scrollTop;if(modalAt)requestAnimationFrame(()=>{const m=document.querySelector('.preview');if(m)m.scrollTop=modalAt});
  const openReputation=!!document.querySelector('details.reputation[open]');
  const oldAction=document.querySelector('#action-text');if(oldAction&&tab==='actions')actionDraft=oldAction.value;
@@ -871,6 +892,8 @@ function draw(){
  if(v3()&&me()){const notes=(me().chat||[]).filter(m=>m.kind==='note').length;if(notes>toldNote){if(toldNote||notes)setTimeout(()=>notify('Something only you noticed. Open Act to read it.'),0);toldNote=notes}}
  el.innerHTML='<div class="stack page p-'+tab+'"><div class="gamebar"><nav class="tabbar">'+tabs.map(([k,t,icon])=>'<button class="t-'+k+(tab===k?' active':'')+'" data-act="tab" data-id="'+k+'">'+ic(icon)+t+'</button>').join('')+'</nav><div class="status"><small>'+(v3()?(storming()?'Choose by':'Storm in'):'Round '+state.round+' of '+state.rounds)+'</small>'+button(ic('pause')+'Pause','pause','ghost small')+'<span class="clock" data-clock>'+clock()+'</span></div>'+purse()+'</div>'+(tab==='board'?worldBoard():tab==='character'?character():tab==='agreements'?agreements():actions())+(v3()?liveBar():'<section class="ready-bar'+(tab==='agreements'&&dealForm?' away':'')+'">'+(noWayOut()?'<button type="button" class="link pick-way" data-act="pickway">'+ic('warn')+'Pick a way out</button>':'<small>'+state.players.filter(x=>x.ready).length+' of '+state.players.length+' ready</small>')+button(me().ready?'Not yet':'Ready','ready',me().ready?'ghost':me().ap?'':'glow')+(isHost()&&(state.fast||state.players.every(x=>x.ready))?button('End round','resolve','secondary'):'')+'</section>')+'</div>'+(recapModal()||npcModal()||dealCheck()||aboutModal()||howModal()||newsModal())+publicModal();
  if(openReputation)document.querySelector('details.reputation')?.setAttribute('open','');
+ // The list of moves stays where the reader left it, even when a new one arrives above.
+ const now=logAt?.top?document.querySelector('.moves-log'):null;if(now)now.scrollTop=logAt.top+(now.firstElementChild?.dataset.fold===logAt.first?0:Math.max(0,now.scrollHeight-logAt.high));
 }
 // The microphone is on only while the listening window is open. It turns off when they stop talking, tap Done, leave the
 // page or lock the phone, when the round or the game ends, and after 40 seconds no matter what.
@@ -1032,7 +1055,7 @@ async function poll(){
  const change=!state||next.phase!==state.phase||next.round!==state.round;
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
- const editing=!!document.activeElement?.closest('form');
+ const editing=!!document.activeElement?.closest('form')||Date.now()<logBusy;
  state=next;dealNews(before);if(!state.paused){boardNews();followStory()}if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }

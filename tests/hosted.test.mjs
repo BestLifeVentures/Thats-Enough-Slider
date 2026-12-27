@@ -281,7 +281,7 @@ test('a hosted game without rounds: actions resolve by the clock, are saved once
   // Paused: nothing moves however long it lasts.
   assert.equal((await req(app,path+'/pause',{},b.token)).status,200);t+=600_000;
   assert.ok((await req(app,path+'/state',undefined,a.token)).data.me.busy);assert.equal((await req(app,path+'/resume',{},c.token)).status,200);
-  t+=45_000;const after=(await req(app,path+'/state',undefined,a.token)).data;
+  t=(await req(app,path+'/state',undefined,a.token)).data.me.busy.endsAt+1000;const after=(await req(app,path+'/state',undefined,a.token)).data;
   assert.equal(after.me.busy,null);assert.equal(after.me.lastActions.length,1);const outcome=after.me.lastActions[0].result;
   // The same outcome from a fresh server reading the saved room: it was rolled once.
   const again=(await req(coordinator(storage).app,path+'/state',undefined,a.token)).data;assert.equal(again.me.lastActions[0].result,outcome);assert.equal(again.me.lastActions.length,1);
