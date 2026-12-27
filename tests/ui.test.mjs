@@ -36,17 +36,17 @@ test('private template uses real charts and images; public dialog omits private 
  assert.match(modal,/art\/characters\/santa.webp/);assert.match(modal,/Reputation/);assert.doesNotMatch(modal,/520|gift-drive|Communication|Connection|Development opportunity/);
 });
 
-test('round illustration appears on public world only when current image is ready',()=>{
+test('the World shows its own painting, moved to the place in the news, and never a generated picture',()=>{
  const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
  r.players.forEach((p,i)=>selectProfile(r,p,'core-'+i,'Balanced'));startRoom(r);
- const {update}=harness(),state={...view(r,r.players[0]),vault:[]};
- // Until this scene's own picture has arrived there is a line saying so, never an older picture standing in for it.
- assert.match(update({...state,sceneImage:{status:'pending',round:1}}),/data-scene-pending/);assert.doesNotMatch(update({...state,sceneImage:{status:'pending',round:1}}),/art\/island/);
- assert.doesNotMatch(update({...state,sceneImage:null}),/round-scene|data-scene-pending/);
- const current={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
- assert.match(update({...state,sceneImage:current}),/round-scene|data-scene-pending/);
- assert.doesNotMatch(update({...state,sceneImage:current},'character'),/round-scene|data-scene-pending/);
+ const {update}=harness(),state={...view(r,r.players[0]),vault:[]},made={status:'ready',round:1,url:'/api/rooms/ABCDEF/scene?round=1'};
+ const pic=h=>h.match(/<figure class="round-scene">.*?<\/figure>/s)?.[0];
+ assert.match(pic(update({...state,sceneImage:made})),/\/art\/island\.webp/);assert.doesNotMatch(update({...state,sceneImage:made}),/\/scene\?round|Illustrating/);
+ const ice=pic(update({...state,setting:{...state.setting,theme:'ice'}}));assert.match(ice,/\/art\/christmas\.webp/);assert.doesNotMatch(ice,/island\.webp/);
+ assert.match(pic(update({...state,story:'The Harbor ferry is ready.'})),/<figcaption>Harbor ferry/);
+ assert.doesNotMatch(update(state,'character'),/round-scene/);
 });
+test('the live game has paid pictures switched off',()=>{assert.match(readFileSync(new URL('../wrangler.toml',import.meta.url),'utf8'),/^IMAGE_ENABLED = "0"$/m)});
 
 test('players can plan directly from the World board while shared screens remain read-only',()=>{
  const r=createRoom({hostName:'A',code:'ABCDEF'});addPlayer(r,'B');addPlayer(r,'C');
