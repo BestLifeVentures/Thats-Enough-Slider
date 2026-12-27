@@ -36,6 +36,10 @@ const ICON={
  rescue:'<rect class="f" x="3" y="9" width="18" height="11.5" rx="2.5"/><circle cx="8.3" cy="14.8" r="2.6"/><path d="M14 13h4M14 16.5h4M7 9l10-5.5"/>',
  air:'<path class="f" d="M12 2.5c1.2 0 1.8 1.4 1.8 2.8v3.9l7.2 4.6v2l-7.2-2.3v4l2.3 1.8v1.8L12 20l-4.1 1.1v-1.8l2.3-1.8v-4L3 15.8v-2l7.2-4.6V5.3c0-1.4.6-2.8 1.8-2.8z"/>',
  shelter:'<path class="f" d="M2 20 9 6.5l4 7 2.5-3.5L22 20z"/><path d="m6.7 11 2.3 1.6 2-1.7"/>',
+ letters:'<rect class="f" x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/>',
+ shop:'<rect class="f" x="4" y="11" width="16" height="9.5" rx="1.5"/><path d="M3 7.5h18V11H3zM12 7.5v13M12 7.5C10 3 6.5 3.5 7 6c.2 1 1.500 1.500 5 1.500 3.500 0 4.800-.5 5-1.500.5-2.500-3-3-5 1.500"/>',
+ bench:'<rect class="f" x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 3h6v3H9zM8.500 13.500l2.500 2.500 4.500-5"/>',
+ sleigh:'<path class="f" d="M4 7c0 5 1 8.500 4 8.500h9c2.500 0 3.500-2.500 3.500-6h-4c-.5 2-1.500 2.500-3.500 2.500H9.500C7.500 12 7 10 7 7z"/><path d="M8 15.500v4M16 15.500v4M3 19.500h15.500c2 0 3-1 3-2.500"/>',
  ring:'<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.8"/><path d="m5.7 5.7 3.6 3.6M18.3 5.7l-3.6 3.6M5.7 18.3l3.6-3.6M18.3 18.3l-3.6-3.6"/>',
  bulb:'<path class="f" d="M12 3a6.5 6.5 0 0 0-4 11.6c.8.7 1 1.4 1 2.4h6c0-1 .2-1.7 1-2.4A6.5 6.5 0 0 0 12 3z"/><path d="M10 20.5h4"/>',
  hammer:'<path class="f" d="m10 7.5 4.5-4.5 6.5 6.5-2.8 2.8-2-1-1.7 1.7z"/><path d="m12 9.8-8 8a1.9 1.9 0 0 0 2.7 2.7l8-8"/>',
@@ -222,9 +226,24 @@ function boardNews(){
 }
 function closeNews(){const on=newsNow;newsNow=null;document.querySelector('#news')?.remove();if(on)quiet()}
 function againNews(){const b=leadNews();if(v3()&&inPlay()&&b&&!newsNow&&!news.includes(b.id))news.unshift(b.id)}
-function paintNews(text){
+// Who and what a piece of news is about, found by the names in it, so news from any world and any moment gets its pictures.
+const named=(text,name,flags='')=>!!name&&new RegExp('(^|[^A-Za-z])'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])',flags).test(text);
+function inNews(raw){
+ const told=relexText(raw),has=(n,f)=>named(raw,n,f)||named(told,relexText(n||''),f);
+ return {people:state.players.filter(p=>has(p.profile)),locals:(state.npcs||[]).filter(n=>has(n.name)||has(n.role,'i')),ways:state.routes.filter(w=>has(w.name))};
+}
+function newsArt(raw,big=false){
+ // The pictures match the headline; only when it names nobody do they come from the rest.
+ const seen=inNews(sentences(raw)[0]),{people,locals,ways}=seen.people.length||seen.locals.length||seen.ways.length?seen:inNews(raw),who=people.length||locals.length||ways.length?people:big?state.players:[],most=big?6:4,cls=big?'news-face':'avatar';
+ const all=[...who.map(p=>[whoFace(p,cls),p.profile||p.name]),...locals.map(n=>[localFace(n,cls+' public')||portrait('',n.role,cls),n.name||n.role])];
+ const faces=all.slice(0,most).map(([img,name])=>'<figure>'+img+(big?'<figcaption>'+esc(name)+'</figcaption>':'')+'</figure>').join('')+(all.length>most?'<figure class="news-more">+'+(all.length-most)+'</figure>':'');
+ const places=ways.slice(0,big?2:1).map(w=>{const ready=w.progress>=w.required;return '<figure class="news-place">'+tile(wayName(w),ready?'check':'')+(big?'<figcaption>'+esc(w.name)+'</figcaption>'+bar(w)+'<small>'+(ready?'Ready'+(state.setting?.noPassage?'':' · room for '+w.capacity):Math.round(100*w.progress/w.required)+'%')+'</small>':'')+'</figure>'}).join('');
+ return faces||places?'<div class="news-art'+(big?' big" style="--n:'+Math.min(all.length,most+1)*1+';--w:'+Math.min(ways.length,2):'')+'">'+faces+places+'</div>':'';
+}
+const bar=w=>'<div class="news-bar" role="img" aria-label="'+Math.round(Math.min(100,100*w.progress/w.required))+' percent done"><i style="width:'+Math.min(100,100*w.progress/w.required)+'%"></i></div>';
+function paintNews(raw){
  let n=document.querySelector('#news');if(!n){n=document.createElement('div');n.id='news';document.body.append(n);n.addEventListener('click',()=>{if(Date.now()-soundAt<500&&newsNow)news.unshift(newsNow.id);closeNews();void nextNews()})}
- const [head,...rest]=sentences(text);n.innerHTML='<div class="modal-shade"></div><section class="news-flash" role="alert"><div class="onair"><strong>ISLAND NEWS</strong><span class="live">LIVE</span></div><h1>'+esc(head||text)+'</h1>'+(rest.length?'<p>'+esc(rest.join(' '))+'</p>':'')+'<small data-sound '+(blocked?'':'hidden')+'>Click once to hear the news.</small></section>';
+ n.innerHTML='<div class="modal-shade"></div><section class="news-flash" role="alert"><div class="onair"><strong>ISLAND NEWS</strong><span class="live">LIVE</span></div>'+newsArt(raw,true)+'<h1'+(sentences(relexText(raw))[0].length>70?' class="long"':'')+'>'+esc(sentences(relexText(raw))[0])+'</h1>'+(/Choose your way out/.test(relexText(raw))?'<p>Choose your way out.</p>':'')+'<small data-sound '+(blocked?'':'hidden')+'>Click once to hear the news.</small></section>';
 }
 // When there is no recording the computer's own voice reads it, so news is never silent.
 const sayDevice=text=>new Promise(done=>{if(!window.speechSynthesis)return done();const u=new SpeechSynthesisUtterance(text);u.rate=.95;u.onend=u.onerror=()=>{deviceVoice=false;done()};deviceVoice=true;speechSynthesis.speak(u);setTimeout(done,45000)});
@@ -232,9 +251,9 @@ async function nextNews(){
  if(!document.body||newsNow||!news.length||!inPlay()||state.paused||introDue()||voiceOn())return;
  const id=news[0],find=()=>state?.broadcasts?.find(b=>b.id===id),b=find();if(!b){news.shift();return}
  if(b.level==='broadcast'&&state.voicePending&&Date.now()-newsAt.get(id)<30000)return; // the narrator is still writing it
- const run=newsNow={id},story=b.level==='broadcast',talk=autoVoice&&!blocked,urls=!state.narrator?[]:story?state.voice?.urls||[]:['/api/rooms/'+state.code+'/voice?id=news-'+id+'&part=0'];
+ const run=newsNow={id},story=b.level==='broadcast',talk=autoVoice&&!blocked,urls=!state.narrator?[]:story?(state.voice?.urls||[]).slice(0,1):['/api/rooms/'+state.code+'/voice?id=news-'+id+'&part=0'];
  if(talk&&urls.length)await Promise.race([clip(urls[0]).catch(()=>{}),wait(10000)]);
- if(newsNow!==run)return;news.shift();const text=relexText(find()?.text||b.text);if(story)heard=state.voice?.url??heard;paintNews(text);render();
+ if(newsNow!==run)return;news.shift();const raw=find()?.text||b.text,all=relexText(raw),text=story?sentences(all)[0]:all;if(story)heard=state.voice?.url??heard;paintNews(raw);render();
  const least=wait(talk?4500:Math.max(5000,text.split(' ').length*330));let whole=true;
  if(talk)try{if(!urls.length)throw new Error('No recording');whole=await Promise.race([playClips(urls),wait(90000)])}
   catch{if(blocked){const h=document.querySelector('#news [data-sound]');if(h)h.hidden=false;await wait(6000)}else if(newsNow===run)await sayDevice(text)}
@@ -345,7 +364,7 @@ const WAY=['ferry','rescue','air','shelter'];
 const stageLine=r=>r.stage?'<div class="stage-now"><small>Needs now</small><strong>'+esc(r.stage.name)+'</strong><small>'+esc(r.stage.does[0].toUpperCase()+r.stage.does.slice(1))+'. Goes best for a character strong in '+r.stage.traits.map(esc).join(' and ')+'.</small>'+goodsHint(r.stage)+'</div>':'';
 const goodsHint=st=>{const g=st.goods||{},w=Object.keys(g).filter(k=>g[k]==='work'),o=Object.keys(g).filter(k=>g[k]==='odds'),cap=x=>x[0].toUpperCase()+x.slice(1);return w.length||o.length?'<small>'+[w.length?cap(w.join(' and '))+' takes it further':'',o.length?cap(o.join(' and '))+' improves the chance':''].filter(Boolean).join('. ')+'.</small>':'<small>Nothing you carry helps here.</small>'};
 const stagePips=r=>r.stages?'<div class="pips" role="img" aria-label="'+r.stages.filter(x=>x.done>=x.need).length+' of '+r.stages.length+' parts done">'+r.stages.map(x=>'<i class="'+(x.done>=x.need?'done':x.done>0||r.stage?.key===x.key?'now':'')+'" title="'+esc(x.name)+'"></i>').join('')+'</div>':'';
-const wayName=r=>WAY.includes(r?.id)?r.id:r?.invented?'bulb':'ring';
+const wayName=r=>[...WAY,'letters','shop','bench','sleigh'].includes(r?.id)?r.id:r?.invented?'bulb':'ring';
 const DO={advance:'hammer',discover:'search',contact:'talk',acquire:'box',protect:'shield',passage:'ticket',activate:'key',develop:'book',invent:'bulb',trade:'swap',improvise:'star'};
 const doName=a=>['advance','protect','passage'].includes(a.intent)&&WAY.includes(a.target)?a.target:DO[a.intent]||'star';
 const tile=(name,mark='')=>'<span class="tile c-'+name+'">'+ic(name)+(mark?'<b>'+ic(mark)+'</b>':'')+'</span>';
@@ -469,9 +488,9 @@ function phoneWorld(){
 }
 // The shared screen is a news channel playing in the background: one headline, the clock, how many can leave, the latest line.
 function newsroom(seats){
- const all=(state.broadcasts||[]).filter(b=>!news.includes(b.id)),lead=all.findLast?.(b=>b.level==='broadcast'||b.level==='bulletin')||all.at(-1),latest=all.at(-1),text=String(lead?.text||state.story||''),cut=text.search(/[.!?](\s|$)/),head=cut>0&&cut<110?text.slice(0,cut+1):text.slice(0,90),rest=cut>0&&cut<110?text.slice(cut+1).trim():'';
+ const all=(state.broadcasts||[]).filter(b=>!news.includes(b.id)),lead=all.findLast?.(b=>b.level==='broadcast'||b.level==='bulletin')||all.at(-1),latest=all.at(-1),text=String(lead?.text||state.story||''),[head,...more]=sentences(text),rest=more.length;
  const n=state.players.length;
- return '<section class="hero newsroom"><div class="row"><div class="onair"><strong>ISLAND NEWS</strong>'+(state.paused||state.opening?'':'<span class="live">LIVE</span>')+'</div>'+button(voiceLabel(),'narrate',autoVoice?'ghost small':'small')+'</div><h1>'+esc(head)+'</h1>'+(rest?'<p class="story">'+esc(rest)+'</p>':'')
+ return '<section class="hero newsroom"><div class="row"><div class="onair"><strong>ISLAND NEWS</strong>'+(state.paused||state.opening?'':'<span class="live">LIVE</span>')+'</div>'+button(voiceLabel(),'narrate',autoVoice?'ghost small':'small')+'</div>'+newsArt(text)+'<h1'+(head.length>70?' class="long"':'')+'>'+esc(head)+'</h1>'+(rest?'<div>'+button('Read it all','news','ghost small')+'</div>':'')
   +'<div class="grid duo figures"><div><small>'+(storming()?'Choose by':state.opening?'Starts at':'Storm arrives in')+'</small><div class="stat" data-clock>'+clock()+'</div></div><div><small>Room to leave</small><div class="stat">'+Math.min(seats,n)+' of '+n+'</div></div></div>'
   +(latest&&latest!==lead?'<div class="ticker"><b>LATEST</b> '+esc(latest.text)+'</div>':'')+'</section>';
 }
@@ -740,7 +759,7 @@ let qrOpen=false,aboutOpen=null,howOpen=false,hidden={};try{hidden=JSON.parse(se
 // A card you can fold away to clear the screen, and bring back with one tap.
 const tuck=(id,label)=>'<button type="button" class="link tuck" data-act="hide" data-id="'+id+'">'+(hidden[id]?'Show '+label:'Hide')+'</button>';
 // The latest thing the island heard, always on top. The full list is under Island News.
-const newsLine=()=>{const b=(state.broadcasts||[]).at(-1);return v3()&&b?'<button type="button" class="newsline" data-act="news"><small>Island News · '+ago(b.at)+' · tap for all</small><p>'+esc(sentences(b.text)[0]||b.text)+'</p></button>':''};
+const newsLine=()=>{const b=(state.broadcasts||[]).at(-1);return v3()&&b?'<button type="button" class="newsline" data-act="news"><small>Island News · '+ago(b.at)+' · tap for all</small>'+newsArt(b.text)+'<p>'+esc(sentences(b.text)[0]||b.text)+'</p></button>':''};
 // The six kinds of work, as the manual shows them. Kept in step with src/stages.mjs by a test.
 const KINDS=[['Investigate','find out what is wrong','Discernment','Patience','Analyzing','Nothing you carry helps'],['Persuade','get the people in charge to agree','Communication','Confidence','Promoting','Supplies or equipment: better chance'],['Gather','find and bring the materials','Resourcefulness','Assertiveness','Delivering','Supplies: goes further. Equipment: better chance'],['Design','figure out how to fix it','Creativity','Adaptability','Altering','Equipment: goes further. Supplies: better chance'],['Build','do the hands-on work','Execution','Composure','Constructing','Equipment: goes further. Supplies: better chance'],['Organize','plan who leaves, when and how','Reasoning','Trust','Coordinating','Supplies: goes further. Equipment: better chance']];
 const secsOf=n=>n>=90?Math.round(n/60)+' min':n+'s';
@@ -760,7 +779,7 @@ const manual=()=>{const p=state?.me,part=(t,body)=>'<details class="fold man"'+(
 let newsOpen=false;
 const sentences=t=>String(t||'').match(/[^.!?]+[.!?]+/g)?.map(x=>x.trim())||[String(t||'')];
 // Island News as a timeline: newest first, one headline per report, the rest in smaller type.
-const newsModal=()=>newsOpen&&state?.broadcasts?.length?'<div class="modal-shade" data-act="closenews"></div><div class="modal stack preview news-pop" role="dialog" aria-modal="true" aria-label="Island News"><div class="row"><h2>'+ic('storm')+'Island News</h2>'+button('Close','closenews','ghost small')+'</div>'+pager('news',state.broadcasts.map(b=>{const [head,...rest]=sentences(b.text);return '<article class="report"><small>'+ago(b.at)+(b.level==='broadcast'?' · round-up':'')+'</small><strong>'+esc(head)+'</strong>'+(rest.length?'<p>'+esc(rest.join(' '))+'</p>':'')+'</article>'}))+'</div>':'';
+const newsModal=()=>newsOpen&&state?.broadcasts?.length?'<div class="modal-shade" data-act="closenews"></div><div class="modal stack preview news-pop" role="dialog" aria-modal="true" aria-label="Island News"><div class="row"><h2>'+ic('storm')+'Island News</h2>'+button('Close','closenews','ghost small')+'</div>'+pager('news',state.broadcasts.map(b=>{const [head,...rest]=sentences(b.text);return '<article class="report"><small>'+ago(b.at)+(b.level==='broadcast'?' · round-up':'')+'</small>'+newsArt(b.text)+'<strong>'+esc(head)+'</strong>'+(rest.length?'<p>'+esc(rest.join(' '))+'</p>':'')+'</article>'}))+'</div>':'';
 const howModal=()=>howOpen?'<div class="modal-shade" data-act="closehow"></div><div class="modal stack preview manual" role="dialog" aria-modal="true" aria-label="How to play"><h2>How to play</h2>'+manual()+'<div class="preview-actions">'+button('Got it','closehow','')+'</div></div>':'';
 function aboutModal(){
  if(!aboutOpen||!me())return '';const p=me(),k=aboutOpen,goods=k==='supplies'||k==='equipment';
@@ -886,7 +905,7 @@ function draw(){
  if(state.phase==='finished'){el.innerHTML=results();return;}
  if(state.phase==='ended'){el.innerHTML='<section class="hero stack"><h1>Game ended.</h1><p>No scores. Every character is as it was before this game.</p><div class="row">'+button('New game','newgame','')+'</div></section>';return;}
  if(state.phase==='lobby'){el.innerHTML=boardCode?joinScreen():lobby();void drawQr();return;}
- if(boardCode){el.innerHTML=worldBoard()+(screenKey?'<div class="screen-bar"><strong>'+(v3()&&state.opening?'The clock has not started':v3()&&!storming()?'Storm in <span data-clock>'+clock()+'</span>':state.players.filter(p=>p.ready).length+' of '+state.players.length+(v3()?' have chosen':' ready'))+'</strong>'+(v3()&&state.opening?screenButton('Start the clock','begin','glow'):'')+button(ic('pause')+'Pause','pause','ghost')+(v3()?'':screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled'))+'</div>':'');return;}
+ if(boardCode){el.innerHTML=worldBoard()+newsModal()+(screenKey?'<div class="screen-bar"><strong>'+(v3()&&state.opening?'The clock has not started':v3()&&!storming()?'Storm in <span data-clock>'+clock()+'</span>':state.players.filter(p=>p.ready).length+' of '+state.players.length+(v3()?' have chosen':' ready'))+'</strong>'+(v3()&&state.opening?screenButton('Start the clock','begin','glow'):'')+button(ic('pause')+'Pause','pause','ghost')+(v3()?'':screenButton('End round','resolve',state.players.every(p=>p.ready)?'glow':'ghost',state.fast||state.players.every(p=>p.ready)?'':'disabled'))+'</div>':'');return;}
  const pending=me().proposals.filter(d=>(d.awaiting??d.to)===me().id&&d.status==='pending').length;
  const tabs=[['board','World',state.setting?.theme==='ice'?'globe':'island'],['character','Character','person'],['agreements','Deals'+(pending?' ('+pending+')':''),'swap'],['actions','Act'+(v3()&&tab!=='actions'&&unreadChat()?' ('+unreadChat()+')':''),'bolt']];
  if(v3()&&me()){const notes=(me().chat||[]).filter(m=>m.kind==='note').length;if(notes>toldNote){if(toldNote||notes)setTimeout(()=>notify('Something only you noticed. Open Act to read it.'),0);toldNote=notes}}
