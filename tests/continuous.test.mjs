@@ -393,3 +393,12 @@ test('a post is held by one player, who says which station comes first, and work
  assert.match(r.broadcasts.map(x=>x.text).join(' '),/now runs the toy shop/);
  assert.equal(view(game(3),game(3).players[0]).posts,undefined); // the island has no posts
 });
+test('refreshing ideas deals new ones that really work, never repeats until all are seen, then comes back to the best fits',async()=>{
+ const {refreshIdeas}=await import('../src/engine.mjs'),r=game(3),p=r.players[0],texts=()=>view(r,p).me.moves.map(m=>m.text),first=texts(),seen=new Set(first);let hands=0;
+ while(true){
+  refreshIdeas(r,p);const now=texts();if(now.join()===first.join())break;assert.ok(now.length>0);hands++;
+  for(const m of view(r,p).me.moves){assert.ok(!seen.has(m.text),'repeated: '+m.text);seen.add(m.text);const c=structuredClone(r),q=c.players[0];q.actions=[];const a=say(c,q,m.text);assert.equal(a.intent,m.intent);assert.equal(a.seconds,m.seconds)}
+  assert.ok(hands<40);
+ }
+ assert.ok(hands>=4);assert.equal(view(r,r.players[1]).me.moves.length>0,true);
+});

@@ -195,7 +195,7 @@ async function playClips(urls){
  catch(e){if(playing===run){playing=null;voiceLoading=false}if(e.name==='NotAllowedError')blocked=true;paintVoice();if(e.name==='AbortError')return false;throw e}
 }
 const SILENT=()=>'data:audio/wav;base64,'+btoa('RIFF\xb4\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x90\x01\0\0'+'\x80'.repeat(400));
-function unlock(){if(unlocked||playing)return;unlocked=true;if(blocked)soundAt=Date.now();blocked=false;sound.onended=sound.onerror=null;sound.src=SILENT();sound.play().then(()=>followStory()).catch(e=>{if(e.name==='NotAllowedError')unlocked=false})}
+function unlock(){if(unlocked||playing)return;unlocked=true;if(blocked){soundAt=Date.now();againNews()}blocked=false;sound.onended=sound.onerror=null;sound.src=SILENT();sound.play().then(()=>followStory()).catch(e=>{if(e.name==='NotAllowedError')unlocked=false})}
 const voiceOn=()=>!!playing||deviceVoice;
 const voiceLabel=()=>boardCode?(state?.narrator===false?'No narrator right now':blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
 function paintVoice(){document.querySelectorAll('[data-act=narrate]').forEach(b=>b.textContent=voiceLabel())}
@@ -206,7 +206,48 @@ async function speak(){
  heard=v.url;try{await playClips(v.urls??[v.url])}catch{if(blocked)heard=null;else deviceRead()}
 }
 // The shared screen reads each new story by itself, after the opening has been told.
-function followStory(){if(!boardCode||!autoVoice||blocked)return;state?.intro?.forEach(u=>clip(u).catch(()=>{}));if(state?.voice?.url&&state.voice.url!==heard&&!introDue())void speak()}
+function followStory(){if(!boardCode||!autoVoice||blocked)return;state?.intro?.forEach(u=>clip(u).catch(()=>{}));if(v3()&&(state?.phase==='connect'||newsNow||news.length))return boardNews();if(state?.voice?.url&&state.voice.url!==heard&&!introDue())void speak()}
+// News on the shared screen: it pops up over everything the moment something happens, and is read out loud. One at a time, in order.
+// Small steps of work stay in the line at the bottom. Nothing pops up before its recording is here, so words and voice start together.
+let news=[],newsRoom='',newsNow=null,newsSeen=new Set();const newsAt=new Map(),wait=ms=>new Promise(ok=>setTimeout(ok,ms));
+const leadNews=()=>(state?.broadcasts||[]).filter(b=>b.level!=='written').at(-1);
+function boardNews(){
+ if(!boardCode||!state||!v3())return;
+ const all=state.broadcasts||[];
+ if(newsRoom!==state.code){newsRoom=state.code;news=[];newsNow=null;newsSeen=new Set(introDue()?[]:all.map(b=>b.id))}
+ if(!inPlay()){news=[];closeNews();return}
+ for(const b of all)if(!newsSeen.has(b.id)){newsSeen.add(b.id);if(b.level!=='written'){news.push(b.id);newsAt.set(b.id,Date.now())}}
+ if(news.length>4)news=news.slice(-4); // a busy minute: the newest matter, the rest stay in the list
+ void nextNews();
+}
+function closeNews(){const on=newsNow;newsNow=null;document.querySelector('#news')?.remove();if(on)quiet()}
+function againNews(){const b=leadNews();if(v3()&&inPlay()&&b&&!newsNow&&!news.includes(b.id))news.unshift(b.id)}
+function paintNews(text){
+ let n=document.querySelector('#news');if(!n){n=document.createElement('div');n.id='news';document.body.append(n);n.addEventListener('click',()=>{if(Date.now()-soundAt<500&&newsNow)news.unshift(newsNow.id);closeNews();void nextNews()})}
+ const [head,...rest]=sentences(text);n.innerHTML='<div class="modal-shade"></div><section class="news-flash" role="alert"><div class="onair"><strong>ISLAND NEWS</strong><span class="live">LIVE</span></div><h1>'+esc(head||text)+'</h1>'+(rest.length?'<p>'+esc(rest.join(' '))+'</p>':'')+'<small data-sound '+(blocked?'':'hidden')+'>Click once to hear the news.</small></section>';
+}
+// When there is no recording the computer's own voice reads it, so news is never silent.
+const sayDevice=text=>new Promise(done=>{if(!window.speechSynthesis)return done();const u=new SpeechSynthesisUtterance(text);u.rate=.95;u.onend=u.onerror=()=>{deviceVoice=false;done()};deviceVoice=true;speechSynthesis.speak(u);setTimeout(done,45000)});
+async function nextNews(){
+ if(!document.body||newsNow||!news.length||!inPlay()||state.paused||introDue()||voiceOn())return;
+ const id=news[0],find=()=>state?.broadcasts?.find(b=>b.id===id),b=find();if(!b){news.shift();return}
+ if(b.level==='broadcast'&&state.voicePending&&Date.now()-newsAt.get(id)<30000)return; // the narrator is still writing it
+ const run=newsNow={id},story=b.level==='broadcast',talk=autoVoice&&!blocked,urls=!state.narrator?[]:story?state.voice?.urls||[]:['/api/rooms/'+state.code+'/voice?id=news-'+id+'&part=0'];
+ if(talk&&urls.length)await Promise.race([clip(urls[0]).catch(()=>{}),wait(10000)]);
+ if(newsNow!==run)return;news.shift();const text=relexText(find()?.text||b.text);if(story)heard=state.voice?.url??heard;paintNews(text);render();
+ const least=wait(talk?4500:Math.max(5000,text.split(' ').length*330));let whole=true;
+ if(talk)try{if(!urls.length)throw new Error('No recording');whole=await Promise.race([playClips(urls),wait(90000)])}
+  catch{if(blocked){const h=document.querySelector('#news [data-sound]');if(h)h.hidden=false;await wait(6000)}else if(newsNow===run)await sayDevice(text)}
+ await least;if(newsNow!==run)return;
+ if(whole===false&&state?.paused)news.unshift(id);closeNews();render();void nextNews();
+}
+// An opening scene waits for its own recording too; if that takes too long the story goes on without it.
+const settled=new Set(),holding=new Set();
+function sceneReady(at){
+ const u=boardCode&&autoVoice&&!blocked&&state.intro?.[at];if(!u||settled.has(u))return true;
+ if(!holding.has(u)){holding.add(u);void Promise.race([clip(u).catch(()=>{}),wait(12000)]).then(()=>{settled.add(u);holding.delete(u);paintIntro()})}
+ return false;
+}
 const joinForm=()=>'<form id="join" class="card stack"><h2>'+(joinCode?'Join game '+joinCode:'Join a game')+'</h2>'+(joinCode?'<input type="hidden" name="code" value="'+joinCode+'">':label('Room code','<input name="code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="A1B2C3" required autocomplete="off" style="text-transform:uppercase">'))+label('Your name','<input name="name" placeholder="Name" required maxlength="30" autocomplete="given-name">')+'<button class="btn'+(joinCode?'':' secondary')+'">Join room</button>'+(joinCode?'':button('Show on this TV or laptop','tv','ghost'))+'</form>';
 const backCard=()=>last&&(!joinCode||last.code===joinCode)?'<section class="card stack"><h2>Back to game '+esc(last.code)+'</h2>'+button('Continue as '+esc(last.name||'yourself'),'back','')+'</section>':'';
 // Where a game runs. A TV or computer only shows it; a phone also plays.
@@ -376,6 +417,7 @@ function paintIntro(){
  if(!on){if(n)n.remove();introAt=0;return}
  if(n&&n.dataset.at===String(introAt))return;
  if(!n){n=document.createElement('div');n.id='intro';document.body.append(n);n.addEventListener('click',e=>{if(boardCode&&Date.now()-soundAt<500){n.querySelector('.sound-hint').hidden=true;return tellScene(introAt)}if(e.target.closest('[data-skip]'))introAt=99;else if(boardCode||e.target.closest('[data-next]'))introAt++;else return;nextIntro()})}
+ if(!sceneReady(introAt)){introNext=Date.now()+15000;if(!n.innerHTML)n.innerHTML='<div class="scene"><div class="view island-view"></div></div>';return}
  const all=introScenes();n.dataset.at=introAt;introNext=Date.now()+9000;
  n.innerHTML='<div class="scene" role="dialog" aria-modal="true" aria-label="The story so far">'+all[introAt]+'<div class="intro-foot"><span class="bars">'+all.map((_,i)=>'<i class="'+(i<=introAt?'on':'')+'"></i>').join('')+'</span>'+(boardCode?'':button(introAt===all.length-1?'Begin':'Next','','',' data-next'))+(introAt<all.length-1&&!boardCode?'<button type="button" class="link" data-skip>Skip</button>':'')+(boardCode?'<button type="button" class="link" data-skip>Skip the intro</button><small class="sound-hint" '+(blocked?'':'hidden')+'>Tap the screen for sound</small>':'')+'</div></div>';
  tellScene(introAt);
@@ -427,7 +469,7 @@ function phoneWorld(){
 }
 // The shared screen is a news channel playing in the background: one headline, the clock, how many can leave, the latest line.
 function newsroom(seats){
- const all=state.broadcasts||[],lead=all.findLast?.(b=>b.level==='broadcast'||b.level==='bulletin')||all.at(-1),latest=all.at(-1),text=String(lead?.text||state.story||''),cut=text.search(/[.!?](\s|$)/),head=cut>0&&cut<110?text.slice(0,cut+1):text.slice(0,90),rest=cut>0&&cut<110?text.slice(cut+1).trim():'';
+ const all=(state.broadcasts||[]).filter(b=>!news.includes(b.id)),lead=all.findLast?.(b=>b.level==='broadcast'||b.level==='bulletin')||all.at(-1),latest=all.at(-1),text=String(lead?.text||state.story||''),cut=text.search(/[.!?](\s|$)/),head=cut>0&&cut<110?text.slice(0,cut+1):text.slice(0,90),rest=cut>0&&cut<110?text.slice(cut+1).trim():'';
  const n=state.players.length;
  return '<section class="hero newsroom"><div class="row"><div class="onair"><strong>ISLAND NEWS</strong>'+(state.paused||state.opening?'':'<span class="live">LIVE</span>')+'</div>'+button(voiceLabel(),'narrate',autoVoice?'ghost small':'small')+'</div><h1>'+esc(head)+'</h1>'+(rest?'<p class="story">'+esc(rest)+'</p>':'')
   +'<div class="grid duo figures"><div><small>'+(storming()?'Choose by':state.opening?'Starts at':'Storm arrives in')+'</small><div class="stat" data-clock>'+clock()+'</div></div><div><small>Room to leave</small><div class="stat">'+Math.min(seats,n)+' of '+n+'</div></div></div>'
@@ -586,7 +628,7 @@ function liveActions(){
  <section class="card stack gm">${sec('talk','Your move')}<small>Say what ${name} does next. You see the chance and the time before anything starts.</small><ul class="can"><li>${ic('ring')}<span><strong>Work on a way out</strong> “I help with the ferry”</span></li><li>${ic('people')}<span><strong>Deal with a local</strong> “I ask the pilot for a seat”</span></li><li>${ic('up')}<span><strong>Train ${name}</strong> “I practice Patience” raises a capability or trait for good</span></li><li>${ic('flag')}<span><strong>Try your own idea</strong> “We build a raft from the barn”</span></li></ul>
  ${me().busy?'<p class="muted">Closed while '+esc(me().character.name)+' is busy. Talk to the table, make a deal, or plan the next move.</p>':''}<form id="action" class="stack" ${me().busy?'hidden':''}><textarea name="text" id="action-text" aria-label="What your character does next" placeholder="${name} …" maxlength="1000" required>${esc(actionDraft)}</textarea>${askProblem?'<p class="notice" role="alert">'+esc(askProblem)+'</p>':''}<button class="btn" ${asking?'disabled':''}>${asking?'Thinking…':'Go'}</button><small class="muted">To speak, tap the microphone on your keyboard. A quick question is free.</small></form>
  <div class="thread">${chat.length?chat.map(bubble).join(''):''}</div></section>
- <section class="card stack${p.busy?' dim':''}">${sec('flag','Ideas for '+name)}<small>Best fit for ${name} first. A low chance means someone else at the table is the better pick.${p.busy?' Ready when '+name+' is free.':''}</small><div class="moves">${p.moves.map(idea).join('')}</div>
+ <section class="card stack${p.busy?' dim':''}">${sec('flag','Ideas for '+name)}<small>Best fit for ${name} first. A low chance means someone else at the table is the better pick.${p.busy?' Ready when '+name+' is free.':''}</small><div class="moves">${p.moves.map(idea).join('')}</div>${button('Refresh ideas','ideas','ghost')}
  <small>Capabilities and traits also grow slowly through use.</small>${state.ai?'':'<small>The AI is off right now, so name a way out, a local or a trait.</small>'}</section>${pendingModal()}</div>`;
 }
 function actions(){
@@ -686,15 +728,22 @@ const whoFace=(p,cls='avatar')=>portrait(p.portrait,p.profile||p.name,cls);
 const whoRow=(p,small)=>p.profile?'<button type="button" class="person-line whos-tap" data-act="who" data-id="player:'+esc(p.id)+'" aria-label="See '+esc(p.profile)+'">'+whoFace(p)+'<span><strong>'+esc(p.name)+'</strong><br><small>'+small+'</small></span></button>':'<div class="person-line"><strong>'+esc(p.name)+'</strong></div>';
 const localRow=(n,inner)=>'<button type="button" class="person-line whos-tap" data-act="who" data-id="local:'+esc(n.id)+'" aria-label="See '+esc(n.name||n.role)+'">'+inner+'</button>';
 const castOne=(id,face,name,small)=>'<button type="button" class="whos-tap whos-one" data-act="who" data-id="'+esc(id)+'" aria-label="See '+esc(name)+'">'+face+'<strong>'+esc(name)+'</strong><small>'+esc(small)+'</small></button>';
-const cast=()=>'<section class="card stack whos"><h2>'+ic('people')+'Who is playing</h2><div class="whos-row">'+state.players.map(p=>castOne('player:'+p.id,whoFace(p,'whos-face'),p.profile||p.name,p.name+(boardCode&&p.ready?' · Ready':''))).join('')+'</div>'+(state.npcs?.length?'<div class="row"><h3>'+(boardCode?'People everyone knows':'Locals you know')+'</h3>'+(state.met?'<small>'+state.met.known+' of '+state.met.total+'</small>':'')+'</div><div class="whos-row">'+state.npcs.map(n=>castOne('local:'+n.id,localFace(n,'whos-face')||portrait('',n.role,'whos-face'),n.name||n.role,n.done?'Made a deal':n.wants?'Has a deal':n.name?n.role:'')).join('')+'</div>':'')+'</section>';
+const cast=()=>'<section class="card stack whos"><h2>'+ic('people')+'Who is playing</h2>'+(boardCode&&state.players.some(p=>p.profile)?'<div>'+button('Show each character','who','ghost small','data-id="player:'+esc(state.players.find(p=>p.profile).id)+'"')+'</div>':'')+'<div class="whos-row">'+state.players.map(p=>castOne('player:'+p.id,whoFace(p,'whos-face'),p.profile||p.name,p.name+(boardCode&&p.ready?' · Ready':''))).join('')+'</div>'+(state.npcs?.length?'<div class="row"><h3>'+(boardCode?'People everyone knows':'Locals you know')+'</h3>'+(state.met?'<small>'+state.met.known+' of '+state.met.total+'</small>':'')+'</div><div class="whos-row">'+state.npcs.map(n=>castOne('local:'+n.id,localFace(n,'whos-face')||portrait('',n.role,'whos-face'),n.name||n.role,n.done?'Made a deal':n.wants?'Has a deal':n.name?n.role:'')).join('')+'</div>':'')+'</section>';
 const whoList=()=>[...state.players.filter(p=>p.profile).map(p=>'player:'+p.id),...(state.phase==='connect'?state.npcs||[]:[]).map(n=>'local:'+n.id)];
 async function openWho(id){whoOpen=id;whoDrawn='';paintWho();if(!Object.keys(details).length)try{details=await request('/api/characters');paintWho()}catch{}}
+// The highest number on each of the three webs, and whether anyone else playing starts higher.
+const TOPS=[['capabilities','Highest capability'],['personality','Highest personality trait'],['motivations','Highest motivation']];
+function topsOf(p){
+ return TOPS.map(([k,t])=>{const c=details[p.fixtureId]?.charts?.[k];if(!c)return '';const [name,n]=Object.entries(c).sort((a,b)=>b[1]-a[1])[0],best=state.players.length>1&&state.players.every(q=>q.id===p.id||(details[q.fixtureId]?.charts?.[k]?.[name]??0)<n);
+  return '<div><small>'+t+'</small><strong>'+esc(name)+'</strong><b>'+fmt(n)+'</b>'+(best?'<small class="most">Highest in this game</small>':'')+'</div>'}).join('');
+}
 function whoPlayer(p){
  const d=details[p.fixtureId];
  // The web takes its color from the chart it shows, so the phone's own chart is put back right after.
  let web='';if(d?.charts){const own=chart;chart=whoChart;web=radar(d.charts[whoChart]);chart=own}
  const list=(t,l)=>l?.length?'<div class="line"><small>'+t+'</small><br><strong>'+esc(l.join(', '))+'</strong></div>':'';
  return '<div class="public-hero">'+whoFace(p,'public-portrait')+'<div><h2>'+esc(p.profile)+'</h2><small>'+esc(p.name)+(p.id===me()?.id?' (you)':'')+' · Level '+p.level+'</small>'+skillLine(p.skill)+'</div></div>'
+  +(d?.charts?'<div class="tops">'+topsOf(p)+'</div>':'')
   +(d?(d.summary?'<p>'+esc(d.summary)+'</p>':'')+(web?'<div class="chart-tabs">'+['capabilities','personality','motivations'].map(k=>button(k[0].toUpperCase()+k.slice(1),'whochart',k===whoChart?'':'ghost','data-id="'+k+'"')).join('')+'</div>'+web+'<small class="center">How '+esc(p.profile)+' starts at level 1.'+(p.level>1?' What '+esc(p.name)+' has learned since is theirs to tell.':'')+'</small>':'')+list('Best at',d.strengths)+list('By nature',d.nature)+list('Cares most about',d.cares)+'<p class="muted">'+esc(d.background)+'</p>':'')
   +(p.id===me()?.id&&state.phase!=='ended'?button('Change your name','rename','ghost'):'')+(state.phase==='lobby'?'':reputationPanel(p.reputation));
 }
@@ -706,14 +755,15 @@ function whoLocal(n){
   +line('Cares about',esc(n.interest))+line('Deal right now',n.done?'Already made a deal':n.wants?'Wants '+esc(n.wants)+'. Offers '+esc(n.gives)+'.':'')+line('Has left',n.stock?fmt(n.stock.equipment)+' equipment, '+fmt(n.stock.supplies)+' supplies':'')
   +(boardCode?'':line('With you so far',you.length?esc(you.join('. '))+'.':'Nothing yet'))+(boardCode?'':'<small>'+(n.knownBy<=1?'Only you know them so far.':n.knownBy>=state.players.length?'Everyone at the table knows them.':n.knownBy+' of '+state.players.length+' players know them.')+'</small>');
 }
+function stepWho(by){const l=whoList(),i=l.indexOf(whoOpen);whoOpen=l[(i+by+l.length)%l.length];paintWho();const m=document.querySelector('#who .modal');if(m)m.scrollTop=0}
 function paintWho(){
  if(!document.body)return;let n=document.querySelector('#who');const [kind,id]=String(whoOpen||'').split(':'),x=!state||!whoOpen?null:(kind==='local'?state.npcs:state.players)?.find(q=>q.id===id);
  if(!x){whoOpen=null;whoDrawn='';n?.remove();return}
- if(!n){n=document.createElement('div');n.id='who';document.body.append(n);n.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='whochart'){whoChart=b.dataset.id;paintWho()}else if(a==='whostep'){const l=whoList(),i=l.indexOf(whoOpen);whoOpen=l[(i+Number(b.dataset.id)+l.length)%l.length];paintWho();const m=n.querySelector('.modal');if(m)m.scrollTop=0}else{whoOpen=null;paintWho();if(a==='rename')openName()}})}
+ if(!n){n=document.createElement('div');n.id='who';document.body.append(n);n.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='whochart'){whoChart=b.dataset.id;paintWho()}else if(a==='whostep'){stepWho(Number(b.dataset.id))}else{whoOpen=null;paintWho();if(a==='rename')openName()}})}
  const many=whoList().length>1,body='<div class="modal-shade" data-act="closewho"></div><div class="modal stack preview" role="dialog" aria-modal="true" aria-label="'+esc(x.profile||x.name||x.role)+'">'+(kind==='local'?whoLocal(x):whoPlayer(x))+'<div class="preview-actions">'+(many?button('Previous','whostep','ghost','data-id="-1"'):'')+button('Close','closewho','')+(many?button('Next','whostep','ghost','data-id="1"'):'')+'</div></div>';
  if(body===whoDrawn)return;whoDrawn=body;const top=n.querySelector('.modal')?.scrollTop||0,open=!!n.querySelector('details.reputation[open]');n.innerHTML=body;const m=n.querySelector('.modal');if(m)m.scrollTop=top;if(open)n.querySelector('details.reputation')?.setAttribute('open','');
 }
-document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&whoOpen){whoOpen=null;paintWho()}});
+document.addEventListener?.('keydown',e=>{if(!whoOpen)return;if(e.key==='Escape'){whoOpen=null;paintWho()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft')stepWho(e.key==='ArrowRight'?1:-1)});
 // Fixing a typo in your own name. It lives outside the page, so the game moving on never wipes what is being typed.
 const myName=()=>state?.players.find(p=>p.id===me()?.id)?.name||'';
 function closeName(){document.querySelector('#rename')?.remove()}
@@ -904,11 +954,12 @@ el.addEventListener('click',async e=>{
  if(a==='closerecap'){recapAgain=false;recapSeen=recapKey();sessionStorage.setItem('world-recap',recapSeen);render();return}
  if(a==='sharenote')return mutate('sharenote');
  if(a==='tv'){location.href='/?board='+joinCode;return}
+ if(a==='ideas'){await mutate('ideas',{});return}
  if(a==='suggest'){askProblem='';const ok=await mutate('act',{quick:true,text:b.dataset.text});if(ok){void 0;scrollTo({top:0,behavior:'smooth'})}else{render();notify(askProblem)}return}
  if(a==='speakact')return speech('#action-text');
  if(a==='speakdeal')return speech('#deal-text');
  if(a==='draftdeal')return draftDeal();
- if(a==='narrate'){if(boardCode){if(blocked){blocked=false;return followStory()}autoVoice=!autoVoice;if(!autoVoice)return quiet();heard=null;paintVoice();return followStory()}if(voiceOn())return quiet();return void speak()}
+ if(a==='narrate'){if(boardCode){if(blocked){blocked=false;againNews();return followStory()}autoVoice=!autoVoice;if(!autoVoice)return quiet();heard=null;paintVoice();againNews();return followStory()}if(voiceOn())return quiet();return void speak()}
 });
 async function poll(){
  if(busy||(!session&&!boardCode))return;const now=Date.now();if(now-lastPoll<1200)return;lastPoll=now;
@@ -918,7 +969,7 @@ async function poll(){
  const newer=JSON.stringify(state)!==JSON.stringify(next);
  // Avoid stealing focus while negotiating or dictating. A new phase always replaces stale input.
  const editing=!!document.activeElement?.closest('form');
- state=next;dealNews(before);lookUp(before);if(!state.paused)followStory();if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
+ state=next;dealNews(before);lookUp(before);if(!state.paused){boardNews();followStory()}if(!me())loadArt();void claim();needsRender=needsRender||newer;if(change){endMic(false);askProblem='';dealForm=null;selectedPublic=null;actionDraft='';const box=document.querySelector('#action-text');if(box)box.value='';render()}else if(needsRender&&!editing){stashDeal();render()}else{paintDeal();paintPause()}
  }catch(e){if(state&&session&&/player session is invalid/i.test(e.message)){sessionStorage.removeItem('world-session');localStorage.removeItem('world-last');last=null;session=null;state=null;askAmbition=false;render();notify('The host removed this player. You can join again.')}else if(!state&&session&&/not found|token|sign|auth|session/i.test(e.message)){sessionStorage.removeItem('world-session');session=null;render()}else if(!state)notify(e.message)}
 }
 setInterval(()=>{if(boardCode&&document.querySelector('#intro')&&!state?.paused&&Date.now()>introNext){introAt++;nextIntro()}document.querySelectorAll('[data-clock]').forEach(x=>x.textContent=clock());document.querySelectorAll('[data-busy]').forEach(x=>x.textContent=mmss(+x.dataset.busy-Date.now()));void poll()},500);

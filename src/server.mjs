@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { createRoom,addPlayer,renamePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,fail } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,seatBots } from './bots.mjs';
@@ -82,6 +82,7 @@ const server=createServer(async(req,res)=>{
       case 'commit':commitAction(room,p,b.id);break;
       case 'begin':host(room,p);beginRoom(room);break;
       case 'rename':renamePlayer(room,p,b.name);break;
+      case 'ideas':refreshIdeas(room,p);break;
       case 'commitplan':commitPlan(room,p,b.route);break;
       case 'pause':pauseRoom(room,Date.now(),p.name);break;
       case 'resume':resumeRoom(room);break;

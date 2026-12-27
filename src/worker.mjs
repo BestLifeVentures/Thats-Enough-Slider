@@ -1,14 +1,14 @@
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
-import { createRoom,addPlayer,renamePlayer,removePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
+import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,propose,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,resolveRound,view,opportunities,localInterpret} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,aiCanCall,direct } from './ai.mjs';
 import { applyTurn } from './master.mjs';
 import { addBot,playBots,playBotsLive,answerBot,answerBotLive,seatBots } from './bots.mjs';
 const live=r=>(r?.rules??1)>=3;
-import { cleanVoice,voiceView,introView,voiceEnabled,voiceJob,voiceKeys,storyDone,storyChanging,record,wholeSound } from './voice.mjs';
+import { cleanVoice,voiceView,introView,voiceEnabled,voiceJob,voiceKeys,newsId,storyDone,storyChanging,record,wholeSound } from './voice.mjs';
 import { imageEnabled } from './image.mjs';
 import { reserveScene,sameScene,renderScene,sceneChunks,decodeImage,keysFor,sceneView } from './scene.mjs';
 
@@ -89,8 +89,21 @@ export class GameCoordinator{
    if(expired.length)await this.dropRooms(index,expired);
    await this.nextAlarm(index);return index;
  }
- boardView(r){return {...publicView(r),narrator:voiceEnabled(this.env),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)}}
- privateView(r,p,vaults){return {...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),bank:{...bankView(vaults[p.accountId]),banked:p.banked??null},ai:aiEnabled(this.env)}}
+ boardView(r){(this.screens??=new Map()).set(r.code,Date.now());return this.onAir(r,{...publicView(r),narrator:voiceEnabled(this.env),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,ai:aiEnabled(this.env)})}
+ privateView(r,p,vaults){return this.onAir(r,{...view(r,p),sceneImage:sceneView(r),voice:voiceView(r,this.env),intro:introView(r,this.env),voicePending:voiceEnabled(this.env)&&!r.voiceId,vault:owned(vaults[p.accountId]||{variations:[]}),bank:{...bankView(vaults[p.accountId]),banked:p.banked??null},ai:aiEnabled(this.env)})}
+ // While a shared screen is reading the news out loud, nobody sees a piece of news before its recording is ready: the words and
+ // the voice arrive together, on the screen and on every phone. A recording that fails or is slow never holds news for long.
+ onAir(r,seen){
+   if(!live(r)||r.phase!=='connect'||!seen.broadcasts?.length||!voiceEnabled(this.env)||Date.now()-(this.screens?.get(r.code)??0)>15000)return seen;
+   const aired=this.aired??=new Set(),airing=this.airing??=new Set(),now=Date.now(),wait=new Set();
+   const ready=(id)=>{const k=r.code+':'+id;if(aired.has(k))return true;
+     if(!airing.has(k)){airing.add(k);this.ctx.waitUntil?.(this.voice(r.code,id,0).then(v=>v.going).catch(()=>{}).then(()=>{if(aired.size>600)aired.clear();aired.add(k);airing.delete(k)}))}
+     return false};
+   for(const b of r.broadcasts)if(b.level==='bulletin'&&now-b.at<12000&&!ready(newsId(b)))wait.add(b.id);
+   const lead=r.broadcasts.findLast(b=>b.level==='broadcast'),late=!!lead&&lead.id!==1&&now-lead.at<40000&&(!r.voiceId||!ready(r.voiceId));if(late)wait.add(lead.id);
+   if(!wait.size)return seen;
+   return {...seen,broadcasts:seen.broadcasts.filter(b=>!wait.has(b.id)),...(late?{story:r.story.at(-2)??seen.story,voice:null,voicePending:true}:{})};
+ }
  // A call is reserved durably *before* leaving the lock, with the pre-reservation
  // snapshot for provider execution. A failed call still counts, bounding requests.
  reserve(r){if(!aiCanCall(r,this.env))return null;const snapshot=structuredClone(r);r.aiCalls++;return snapshot}
@@ -308,6 +321,7 @@ export class GameCoordinator{
        case 'start':host(r,p);if(r.phase!=='lobby'||r.players.length<2||r.players.some(x=>!x.character))reject(400,'At least two players must select profiles.');prepareLives(r,vaults);startRoom(r,Date.now(),{opening:true});hydrateHistories(r,vaults);if(live(r))playBotsLive(r);else playBots(r);await this.tell(r,vaults);this.warm(r,r.introId);return shown();
        case 'christmas':host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');if(!b.on&&r.players.some(x=>/^christmas/.test(x.fixtureId||'')))reject(409,'Someone is playing Santa or the Elf.');r.christmas=!!b.on;break;
        case 'rename':renamePlayer(r,p,b.name);break;
+       case 'ideas':refreshIdeas(r,p);break;
        case 'remove':host(r,p);removePlayer(r,b.id,screen);break;
        case 'bot':{host(r,p);if(r.phase!=='lobby')reject(409,'The game has started.');const bot=addBot(r);attach(bot,await this.getAccount(vaults,null));await this.persist(r,vaults);return shown()}
        case 'propose':{const d=propose(r,p,b);if(live(r))answerBotLive(r,d);else answerBot(r,d);break}

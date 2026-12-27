@@ -835,7 +835,19 @@ function liveIdeas(room,p){
  // Training is aimed at what the table is stuck on, if this character is weak at it; otherwise at their weakest capability.
  const need=jobs.at(-1)?.stage?STAGES[jobs.at(-1).stage].traits[0]:null,weakest=need??Object.entries(p.character.capabilities).sort((a,b)=>a[1]-b[1])[0][0];
  const all=[...found,...jobs.slice(0,4),...goods,...meet,idea((CAPABILITIES.includes(weakest)?'Learn ':'Practice ')+weakest,'Get better at '+weakest)].filter(Boolean);
- return [...new Map(all.map(m=>[m.text,m])).values()];
+ const first=[...new Map(all.map(m=>[m.text,m])).values()];return p.ideaTurn?freshIdeas(room,p,open,first,idea):first;
+}
+// Asking for other ideas deals a new mix: ways of working that play to this character's strongest traits, someone new to meet, something to
+// get better at, goods to look for. Nothing repeats until everything has been offered, and then the best fits come round again.
+export function refreshIdeas(room,p){if(!live(room)||room.phase!=='connect'||!p.character)fail('Ideas come while the work is on.');p.ideaTurn=((p.ideaTurn??0)+1)%1000;return p.ideaTurn}
+function freshIdeas(room,p,open,first,idea){
+ const shown=new Set(first.map(m=>m.text)),good=m=>m&&m.intent&&m.intent!=='other'&&!shown.has(m.text),deal=list=>list.filter(good),order=FLAVOR_ORDER(p);
+ const ways=deal(open.flatMap((_,i)=>order.map((t,j)=>{const r=open[(i+j)%open.length],m=idea(FLAVOR[t](r.name),FLAVOR_LABEL[t]+' the '+r.name);return m&&m.target===r.id?m:null})));
+ const meet=deal(room.npcs.filter(n=>!n.dynamic&&!p.contacts.includes(n.id)).map(n=>idea('Talk to the '+n.role.toLowerCase(),'Meet the '+n.role.toLowerCase())));
+ const grow=deal([...order].reverse().map(t=>idea((CAPABILITIES.includes(t)?'Learn ':'Practice ')+t,'Get better at '+t)));
+ const goods=deal(['supplies','equipment'].filter(k=>lyingAbout(room,k)>0).map(k=>idea('Search the island for '+k,'Search the island for '+k)));
+ const hands=[];for(let i=0;i*4<ways.length||i<Math.max(meet.length,grow.length);i++)hands.push([...ways.slice(i*4,i*4+4),meet[i],grow[i],goods[i]].filter(Boolean));
+ const turn=p.ideaTurn%(hands.length+1);return turn?hands[turn-1]:first;
 }
 // How this character does at each of the six kinds of work, on a way out that is still open: its chance and its time.
 // This is what the character card and the manual show, so a player sees how the numbers are applied to them.

@@ -300,3 +300,23 @@ test('the shared screen is told whether there is a narrator, so it never says on
   assert.equal(board.narrator,on);assert.equal(!!board.intro,on);
  }
 });
+
+test('news waits for its recording on the screen and on every phone, is recorded once, and never waits for a voice that fails',async()=>{
+ const was=process.env.JIVE_RULES;process.env.JIVE_RULES='3';let free,said=[],broken=false;const gate=new Promise(r=>free=r);
+ const AI={run:async(_,{text})=>{said.push(text);if(broken)throw new Error('down');if(/finishes/.test(text))await gate;return new Response(new Uint8Array(4000))}};
+ try{
+  const storage=new Storage(),{app}=coordinator(storage,{...env,AI}),{code,screenToken}=(await req(app,'/api/rooms',{accessCode:env.PLAYTEST_ACCESS_CODE,duration:30,screen:true})).data,path='/api/rooms/'+code;
+  const seats=[];for(const name of ['A','B'])seats.push((await req(app,path+'/join',{name})).data);
+  for(const [i,s] of seats.entries())await req(app,path+'/select',{fixtureId:s.state.roster[i].id,ambition:'Balanced'},s.token);
+  assert.equal((await req(app,path+'/start',{},screenToken)).status,200);assert.equal((await req(app,path+'/begin',{},screenToken)).status,200);
+  const board=async()=>(await req(app,path+'/board')).data,phone=async()=>(await req(app,path+'/state',undefined,seats[0].token)).data,has=(v,t)=>v.broadcasts.some(b=>b.text.includes(t));
+  const add=async text=>{const r=await storage.get('room:'+code);r.broadcasts.push({id:r.broadcasts.length+1,at:Date.now(),chapter:1,level:'bulletin',text});await storage.put('room:'+code,r);return r.broadcasts.length};
+  const id=await add('A finishes the ferry.');
+  assert.ok(!has(await board(),'finishes'));assert.ok(!has(await phone(),'finishes'));
+  free();await new Promise(r=>setTimeout(r,20));
+  assert.ok(has(await board(),'finishes'));assert.ok(has(await phone(),'finishes'));
+  assert.equal((await app.fetch(new Request('https://pilot.example'+path+'/voice?id=news-'+id+'&part=0'))).status,200);assert.equal(said.filter(t=>/finishes/.test(t)).length,1);
+  assert.equal((await app.fetch(new Request('https://pilot.example'+path+'/voice?id=news-99&part=0'))).status,404);
+  broken=true;await add('The radio works.');await board();await new Promise(r=>setTimeout(r,20));assert.ok(has(await board(),'radio works'));
+ }finally{if(was===undefined)delete process.env.JIVE_RULES;else process.env.JIVE_RULES=was}
+});

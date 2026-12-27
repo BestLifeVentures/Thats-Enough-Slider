@@ -1,6 +1,6 @@
 // The narrator's voice: Deepgram Aura 2 on Cloudflare Workers AI (binding AI, no key), about $0.03 per 1,000 characters.
 // One recording per finished story per room, however many screens ask for it. Without the binding the device voice is used.
-import { settingOf } from './settings.mjs';
+import { settingOf,relex } from './settings.mjs';
 import { randomUUID } from 'node:crypto';
 export const VOICES=['draco','athena','zeus','orion','luna'];
 const MODEL='@cf/deepgram/aura-2-en';
@@ -29,12 +29,17 @@ export function introLines(r){
  const all=own(NUMBERS[r.players.length]??r.players.length,list(r.players.map(p=>p.character?.name??p.name)));
  return r.phase==='lobby'?all.slice(0,1):all;
 }
-export const voiceKeys=code=>[voiceKey(code),...Array.from({length:MAX_PIECES},(_,i)=>voiceKey(code)+':'+i),...[0,1,2,3].map(i=>voiceKey(code)+':intro:'+i)];
+// A piece of news between chapters is one short recording. Only the last few are kept, and only news everyone may hear has one.
+const NEWS_KEPT=12;
+export const newsId=b=>'news-'+b.id;
+export const voiceKeys=code=>[voiceKey(code),...Array.from({length:MAX_PIECES},(_,i)=>voiceKey(code)+':'+i),...[0,1,2,3].map(i=>voiceKey(code)+':intro:'+i),...Array.from({length:NEWS_KEPT},(_,i)=>voiceKey(code)+':news:'+i+':0')];
 // What a voice id stands for: its lines, where they are kept and how often recording may still be tried.
 export function voiceJob(r,id){
  if(!id)return null;
- if(id===r.voiceId){const lines=pieces(r.story.at(-1));return {lines,key:voiceKey(r.code)+':',tries:'voiceTries',cap:lines.length*2+1}}
+ if(id===r.voiceId){const lines=pieces(relex(r.story.at(-1),settingOf(r)));return {lines,key:voiceKey(r.code)+':',tries:'voiceTries',cap:lines.length*2+1}}
  if(id===r.introId)return {lines:introLines(r),key:voiceKey(r.code)+':intro:',tries:'introTries',cap:9};
+ const n=/^news-(\d+)$/.exec(id)?.[1],all=n?(r.broadcasts??[]).filter(b=>b.level==='bulletin'):[],b=all.slice(-NEWS_KEPT).find(b=>b.id===Number(n));
+ if(b)return {lines:[relex(String(b.text),settingOf(r)).slice(0,400)],key:voiceKey(r.code)+':news:'+b.id%NEWS_KEPT+':',tries:'newsTries',cap:Math.min(120,all.length*2+4)};
  return null;
 }
 const urls=(r,id,n)=>Array.from({length:n},(_,i)=>'/api/rooms/'+r.code+'/voice?id='+id+'&part='+i);
