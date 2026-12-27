@@ -284,3 +284,5 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 #announce{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 70px);z-index:40;max-width:520px;margin:0 auto;display:block;width:auto;background:var(--panel);color:var(--type);font:inherit;border:1px solid var(--yellow);border-radius:16px;padding:14px;text-align:center;cursor:pointer;box-shadow:0 10px 30px #0008;animation:ann-in .35s ease-out}#announce small{color:var(--yellow);letter-spacing:.08em;text-transform:uppercase;font-size:12px}#announce h2{margin:8px 0 0;font-size:18px;line-height:1.25}#announce .news-art{justify-content:center;margin-top:8px}@keyframes ann-in{from{opacity:0;transform:translateY(-16px)}}@media(prefers-reduced-motion:reduce){#announce{animation:none}}
 
 .hand-to{display:grid;gap:6px;margin-top:6px}.hand-to small:not(:first-child){margin-top:6px}.hand-to .row{justify-content:flex-start;flex-wrap:wrap;gap:8px}.hand-to .btn{min-height:40px}
+
+.objective .desc small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.objective .desc small.so-far{color:var(--gold)}.objective .desc small.good{color:var(--green)}

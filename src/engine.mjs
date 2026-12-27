@@ -85,8 +85,8 @@ function objectiveList(p,balanced,count){
  const personalTarget=(p.ambition==='Steady'?1:p.ambition==='Ambitious'?5:3)+(balanced?Math.min(2,Math.floor((p.level-1)/4)):0);
  return rankings.map(([key],i)=>({id:key,label:descriptions[key],type:'motivation',points:weights[i],threshold:thresholds[key]??1,done:false})).concat([
  {id:'personal',label:'Have '+personalTarget+' of your actions work',threshold:personalTarget,type:'personal',points:p.ambition==='Steady'?6:p.ambition==='Ambitious'?14:10,done:false},
- {id:'process1',label:'Keep a promise to work for someone',type:'process',points:5,done:false},
- {id:'process2',label:'Practice a skill once',type:'process',points:5,done:false}
+ {id:'process1',label:'Be part of a work deal that is kept',type:'process',points:5,done:false},
+ {id:'process2',label:'Practice a capability or trait once',type:'process',points:5,done:false}
  ]);
 }
 export function startRoom(room,now=Date.now(),{opening=false}={}){
@@ -112,6 +112,7 @@ export function startRoom(room,now=Date.now(),{opening=false}={}){
  if(live(room)){room.routes.forEach(withStages);room.startedAt=now;room.now=now;room.clockAt=now;room.stormAt=room.deadline+(room.rounds-1)*room.roundMs;room.broadcasts=[];room.chapterEvents=[];room.before=Object.fromEntries(room.routes.map(r=>[r.id,r.progress]));
   // The session's time starts when the host has finished the opening, not while it is being read out.
   if(opening)room.paused={at:now,by:null,opening:true}}/* time for the opening */room.story.push('The storm tore up the harbor, killed the radio and buried the runway. Nobody can leave yet. '+(worldCondition(room)?.text??''));if(live(room))say(room,now,room.story.at(-1),1,'broadcast');
+ for(const p of room.players)updateObjectives(room,p); // each goal says how from the first minute
 }
 function lookup(room,pid){const p=room.players.find(x=>x.id===pid);if(!p)fail('Player unavailable.');return p}
 function assertConnect(room){if(live(room)){if(room.paused)fail(room.paused.opening?'The clock starts when the opening is over.':'The game is paused.');if(room.phase!=='connect')fail(room.phase==='commit'?'The storm is here. Nothing more can be started: choose your way out.':'The game is not running.');return}if(room.phase!=='connect'||Date.now()>=room.deadline)fail('The current action window has closed.')}
@@ -194,7 +195,7 @@ export function shareInfo(room,p,input){
  assertTalk(room);const to=lookup(room,String(input?.to));if(to.id===p.id)fail('Choose another player.');
  const id=safeText(input?.information,100);if(!p.knowledge.some(k=>k.id===id))fail('You do not hold that information.');
  if(to.knowledge.some(k=>k.id===id))fail('They already have that on record.');
- return give(room,p,to,id,'shared');
+ const out=give(room,p,to,id,'shared');updateObjectives(room,to);return out; // what they were told counts toward their goal at once
 }
 export function discloseInfo(room,p,id){
  assertTalk(room);if(!p.knowledge.some(k=>k.id===id))fail('You do not hold that information.');
@@ -223,7 +224,7 @@ export function accept(room,p,dealId){
  if(a.seat&&holdsSeat(seatRoute,p))fail('You already hold a place there.');
  const promised=room.proposals.filter(b=>b.status==='accepted'&&b.to===p.id&&b.round===room.round).reduce((s,b)=>s+b.effort,0);
  if(promised+a.effort>promisedLimit(room,p))fail('The recipient has already committed their available effort.');
- a.status='accepted';a.acceptedAt=Date.now();closeOthers(room,a);
+ a.status='accepted';a.acceptedAt=Date.now();a.acceptedRound=room.round;closeOthers(room,a);
  // Continuous play: a promise of work made late in a chapter is due by the end of the next one, so there is time to keep it.
  if(live(room)&&a.effort&&room.round<room.rounds&&room.deadline-(room.now??Date.now())<room.roundMs*.5)a.round=room.round+1;
  if(a.kind!=='conditional'){from.coin+=a.requestCoin-a.coin;p.coin+=a.coin-a.requestCoin;a.settled=true;if(a.publicReputation){notePayment(from,a.coin);notePayment(p,a.requestCoin)}}
@@ -233,6 +234,7 @@ export function accept(room,p,dealId){
  if(seatRoute){const held=seatRoute.reserved.find(x=>x.player===from.id);held.player=p.id;held.why='given';}
  for(const b of room.proposals)if(b.status==='pending'&&b.id!==a.id&&proposalsConflict(a,b))b.status='conflicted';
  room.ledger.push({type:'agreement',id:a.id,from:from.id,to:p.id,round:room.round,kind:a.kind});
+ updateObjectives(room,from);updateObjectives(room,p); // a deal counts toward a goal the moment it is made
  return a;
 }
 export function setPlan(room,p,route){assertTalk(room);if(route&&!room.routes.some(r=>r.id===route))fail('Unknown safety plan.');p.plan=route||null}
@@ -562,10 +564,20 @@ function updateObjectives(room,p,final=false){
  const contributions=p.events.filter(e=>e.type==='contribution').length;
  const successes=p.events.filter(e=>e.type==='action'&&successful(e.result)).length;
  const partners=new Set(room.ledger.filter(e=>e.type==='agreement'&&[e.from,e.to].includes(p.id)).map(e=>e.from===p.id?e.to:e.from));
- const reached=p.escaped&&room.routes.some(r=>r.id===p.plan&&r.contributors[p.id]>0);
- const target=k=>p.objectives.find(o=>o.id===k)?.threshold??1;
- const flags={Freedom:!!reached,Security:final&&p.coin>=target('Security'),Connection:partners.size>=target('Connection'),Discovery:p.knowledge.filter(k=>!k.claim).length-1>=target('Discovery'),Recognition:p.contacts.length>=1,Contribution:contributions>=target('Contribution'),personal:successes>=target('personal'),process1:p.events.some(e=>e.type==='fulfilled'),process2:p.events.some(e=>e.type==='development')};
- for(const o of p.objectives)o.done=!!flags[o.id];
+ // A world with no way out has nothing to leave by: the goal is a station you worked at getting ready, and it counts the moment it does.
+ const open=settingOf(room).noPassage,reached=open?room.routes.some(r=>r.progress>=r.required&&r.contributors[p.id]>0):p.escaped&&room.routes.some(r=>r.id===p.plan&&r.contributors[p.id]>0);
+ const target=k=>p.objectives.find(o=>o.id===k)?.threshold??1,secrets=Math.max(0,p.knowledge.filter(k=>!k.claim&&!k.plan).length-1);
+ const kept=p.events.some(e=>e.type==='fulfilled'||e.type==='work-kept'),owes=room.proposals.some(a=>a.status==='accepted'&&a.effort&&!a.fulfillment&&[a.from,a.to].includes(p.id));
+ const flags={Freedom:!!reached,Security:final&&p.coin>=target('Security'),Connection:partners.size>=target('Connection'),Discovery:secrets>=target('Discovery'),Recognition:p.contacts.length>=1,Contribution:contributions>=target('Contribution'),personal:successes>=target('personal'),process1:kept,process2:p.events.some(e=>e.type==='development')};
+ // How to do each one and how far along it is, so a goal never looks out of reach or unwatched.
+ const of=(n,k)=>Math.min(n,target(k))+' of '+target(k)+' so far',mine=room.routes.filter(r=>r.contributors[p.id]>0).length;
+ const how={Freedom:open?['Work at any station. It counts when that station is ready.',mine?'You have worked at '+mine+'. None is ready yet':'']:['Work on a way out, pick it, and leave on it. Counted at the end.',mine?'You have worked on '+mine:''],
+  Security:['Counted at the end.','You have '+p.coin+' Coin now'],Connection:['Send a deal on the Deals tab, or accept one. Each new player counts.',of(partners.size,'Connection')],
+  Discovery:['Investigate a place, talk to a local, or get one from another player.',of(secrets,'Discovery')],Recognition:['Ask a local for help and have it work.',''],
+  Contribution:['Any work that moves a way out forward counts.',of(contributions,'Contribution')],personal:['Any action that works counts.',of(successes,'personal')],
+  process1:['On the Deals tab, ask a player for jobs or accept a deal that asks you for jobs. It counts for both of you when the work is done.',owes?'A work deal is agreed. Waiting on the work':''],
+  process2:['On the Act tab, say "I practice" and a capability or trait.','']};
+ for(const o of p.objectives){const done=!!flags[o.id];if(done&&!o.done&&!final&&live(room))p.privateUpdates.push('Personal objective done: '+o.label+'.');o.done=done;o.how=how[o.id]?.[0]??'';o.progress=done?'':how[o.id]?.[1]??''}
 }
 // What one action comes to. A round resolves all of them together; in a continuous game each resolves when its time is up.
 // Why a try did not come off, from what the game really weighed: the person, the weather, the character, then plain luck.
@@ -669,22 +681,25 @@ function chapterLines(room,round){
    return names+(who.length>1?' put':' puts')+' work into the '+route.name+'. '+(share>=1?'It is ready.':share>=.75?'It is nearly ready.':share>=.45?'It is about half ready.':share>=.2?'There is a long way to go.':'It has barely started.');
  }).filter(Boolean);
 }
-function settleDeals(room,round){
+function settleDeals(room,round,early=false){
  // Fulfillment uses recorded intent, actual AP and resolution, not self-report.
- const usedEffort=new Map(),brokenNow=new Set();
- for(const a of room.proposals.filter(x=>x.status==='accepted'&&x.round===round&&x.effort).sort((a,b)=>a.acceptedAt-b.acceptedAt)){
+ // Continuous play: work counts from the moment the deal was agreed, and a kept deal is settled as soon as the work lands (early). Only a deal that is due can be broken.
+ const brokenNow=new Set(),on=live(room);
+ for(const a of room.proposals.filter(x=>x.status==='accepted'&&x.effort&&!x.fulfillment&&(on?x.round<=round:x.round===round)).sort((a,b)=>a.acceptedAt-b.acceptedAt)){
    const recipient=lookup(room,a.to),sender=lookup(room,a.from);
-   const actions=recipient.events.filter(e=>e.type==='action'&&e.round===round&&e.target===a.undertaking&&['advance','protect','contact','passage'].includes(e.intent));
-   const free=actions.map(e=>({e,ap:unitsOf(room,e)-(usedEffort.get(e.id)||0)})).filter(x=>x.ap>0);
+   const actions=recipient.events.filter(e=>e.type==='action'&&(on?e.round>=(a.acceptedRound??a.round)&&e.round<=round:e.round===round)&&e.target===a.undertaking&&['advance','protect','contact','passage'].includes(e.intent));
+   const free=actions.map(e=>({e,ap:unitsOf(room,e)-(e.used||0)})).filter(x=>x.ap>0);
    const attempted=free.reduce((s,x)=>s+x.ap,0)>=a.effort;
    const succeeded=free.filter(x=>successful(x.e.result)).reduce((s,x)=>s+x.ap,0)>=a.effort;
-   if(attempted){let left=a.effort;for(const x of free.sort((a,b)=>Number(successful(b.e.result))-Number(successful(a.e.result)))){const take=Math.min(left,x.ap);usedEffort.set(x.e.id,(usedEffort.get(x.e.id)||0)+take);left-=take;if(!left)break;}}
+   if(early&&!(succeeded||attempted&&(a.kind!=='conditional'||a.payOn==='tried')))continue;
+   if(attempted){let left=a.effort;for(const x of free.sort((a,b)=>Number(successful(b.e.result))-Number(successful(a.e.result)))){const take=Math.min(left,x.ap);x.e.used=(x.e.used||0)+take;left-=take;if(!left)break;}}
    a.fulfillment=attempted?(succeeded?'fulfilled':'attempted'):'broken';
    if(a.kind==='conditional'){const due=a.payOn==='tried'?attempted:succeeded;a.paid=due;if(due){sender.coin-=a.coin;recipient.coin+=a.coin;if(a.publicReputation)notePayment(sender,a.coin)}a.settled=true}
-   if(attempted){record(recipient,{type:'fulfilled',round,deal:a.id});develop(recipient,'Trust',1);noteKept(room,recipient.id,sender.id)}else{record(recipient,{type:'broken',round,deal:a.id});noteBroken(room,recipient.id,sender.id);brokenNow.add([recipient.id,sender.id].sort().join())}
+   if(attempted){record(recipient,{type:'fulfilled',round,deal:a.id});record(sender,{type:'work-kept',round,deal:a.id});develop(recipient,'Trust',1);noteKept(room,recipient.id,sender.id)}else{record(recipient,{type:'broken',round,deal:a.id});noteBroken(room,recipient.id,sender.id);brokenNow.add([recipient.id,sender.id].sort().join())}
    if(a.publicReputation)noteReliability(recipient,attempted);
    recipient.privateUpdates.push('Agreement '+a.fulfillment+'.');sender.privateUpdates.push('Agreement '+a.fulfillment+(a.kind==='conditional'&&!a.paid?' — payment released.':'')+'.');
  }
+ if(early)return;
  for(let i=0;i<room.players.length;i++)for(let j=i+1;j<room.players.length;j++){
    const a=room.players[i],b=room.players[j],on=x=>x.events.filter(e=>e.round===round&&e.type==='action'&&e.intent==='advance').map(e=>e.target);
    if(!brokenNow.has([a.id,b.id].sort().join())&&on(a).some(t=>on(b).includes(t)))noteSideBySide(room,a.id,b.id);
@@ -841,7 +856,9 @@ const say=(room,at,text,round=room.round,level='written')=>{room.broadcasts??=[]
 const howFar=r=>{const share=r.progress/r.required;return share>=1?'It is ready.':share>=.75?'It is nearly ready.':share>=.45?'It is about half ready.':share>=.2?'There is a long way to go.':'It has barely started.'};
 function finishAction(room,p,a,roll){
  room.rev=(room.rev??0)+1;const events=[];p.privateUpdates=[];resolveAction(room,p,a,assess(room,p,a,roll),events,room.round);
- p.actions=p.actions.filter(x=>x.id!==a.id);updateObjectives(room,p);
+ p.actions=p.actions.filter(x=>x.id!==a.id);
+ // A kept work deal and a finished objective are said the moment they happen, not at the next chapter.
+ {const told=p.privateUpdates.length;if(live(room)){settleDeals(room,room.round,true);for(const q of room.players)if(q!==p)updateObjectives(room,q)}updateObjectives(room,p);a.told=[...(a.told??[]),...p.privateUpdates.slice(told)]}
  p.lastActions=[{text:a.text,intent:a.intent,result:a.result??'skipped',means:a.ruling?.means,fit:a.fit,uses:a.uses,odds:a.odds,target:a.target,place:room.routes.find(r=>r.id===a.target)?.name,detail:a.detail??'It did not happen',gain:a.gain,on:a.on,ap:a.ap,told:a.told??[],at:a.endsAt},...(p.lastActions??[])].slice(0,40);
  tell(p,'gm',[(a.detail??'')+'.',...(a.gain?['The '+a.on+' moved '+a.gain+(a.gain===1?' step.':' steps.')]:[]),...(a.told??[]).filter(t=>!/ [+−]\d+$/.test(t)).map(t=>/[.!?]$/.test(t)?t:t+'.')].join(' '),{kind:'result',result:a.result});
  for(const e of events){room.chapterEvents.push(e);say(room,a.endsAt,e,room.round,/possible safety route|room for/.test(e)?'bulletin':'written')}

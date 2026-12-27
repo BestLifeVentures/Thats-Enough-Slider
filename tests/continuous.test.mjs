@@ -486,3 +486,21 @@ test('Practicing one trait all game shapes a character a little, and never remak
  const r=game(3),p=r.players[0],from=p.character.personality.Patience;let t=T0;for(let i=0;i<9;i++){const a=say(r,p,'Practice Patience');t=a.endsAt;tick(r,t,works)}
  const up=p.character.personality.Patience-from;assert.ok(up>=2&&up<=6,'+'+up);
 });
+test('personal objectives can be done and are checked: a kept work deal counts for both sides the moment the work lands, a ready station counts where there is no way out, and each one says how',()=>{
+ const r=game(),[a,b]=r.players,goal=(p,id)=>view(r,p).me.objectives.find(o=>o.id===id);
+ for(const p of r.players)for(const o of view(r,p).me.objectives)assert.ok(o.how,o.id+' says how');
+ assert.match(goal(a,'process1').label,/work deal/);assert.doesNotMatch(r.players.flatMap(p=>p.objectives.map(o=>o.label)).join(' '),/skill/i);
+ // The deal is agreed late, so it is not due until the next chapter; the work is done at once and still counts, for the asker too.
+ r.now=r.deadline-1000;const deal=accept(r,b,propose(r,a,{to:b.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);assert.equal(deal.round,2);
+ assert.match(goal(b,'process1').progress,/Waiting on the work/);assert.match(goal(a,'process1').progress,/Waiting on the work/);
+ const act=say(r,b,'Help repair the Harbor ferry');tick(r,act.endsAt,always);
+ assert.equal(deal.fulfillment,'fulfilled');assert.equal(goal(b,'process1').done,true);assert.equal(goal(a,'process1').done,true);
+ assert.ok(view(r,b).me.lastActions[0].told.some(t=>/^Personal objective done: /.test(t)),'the player is told');
+ tick(r,T0+r.roundMs*2+1,always);assert.equal(deal.fulfillment,'fulfilled');assert.equal(b.events.filter(e=>e.type==='fulfilled').length,1,'settled once');
+ // A deal nobody works on is still broken when it comes due, and not before.
+ const r2=game(),[c,d]=r2.players,idle=accept(r2,d,propose(r2,c,{to:d.id,kind:'commitment',effort:1,undertaking:'ferry'}).id);
+ const other=say(r2,d,'Help with the Mountain refuge');tick(r2,other.endsAt,always);assert.equal(idle.fulfillment,undefined);tick(r2,T0+r2.roundMs+1,always);assert.equal(idle.fulfillment,'broken');
+ // Christmas has no way out to leave by.
+ const x=game(3,{world:'christmas'}),p=x.players[0],st=x.routes[0],free=()=>view(x,p).me.objectives.find(o=>o.id==='Freedom');
+ tick(x,T0+1000,always);assert.equal(free().done,false);st.contributors[p.id]=1;st.progress=st.required;tick(x,T0+x.roundMs+1,always);assert.equal(free().done,true);
+});
