@@ -306,3 +306,7 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .deal-tabs{display:flex;gap:8px}
 .deal-tabs .btn{flex:1}
 .card.team .row small{display:block}
+.card.tells label{display:flex;flex-direction:row;gap:12px;align-items:center;margin:0}
+.card.tells input{width:22px;height:22px;flex:none;margin:0}
+.card.tells small{display:block}
+.card.team .row{flex-wrap:wrap}

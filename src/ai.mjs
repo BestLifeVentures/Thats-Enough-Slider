@@ -1,4 +1,4 @@
-import { localInterpret, metLocal, CATEGORIES, deedsOf, HELP_CAP } from './engine.mjs';
+import { localInterpret, metLocal, CATEGORIES, deedsOf, HELP_CAP, whoDid } from './engine.mjs';
 import { knowsPerson,wantsText } from './master.mjs';
 import { standing } from './bonds.mjs';
 import { settingOf } from './settings.mjs';
@@ -144,7 +144,7 @@ export function narratorFacts(room){
  const last=room.updates.at(-1);
  const name=id=>{const p=room.players.find(x=>x.id===id);return p?.character?.name??p?.name};
  const helped={};
- if(last)for(const p of room.players)for(const e of p.events)if(e.type==='contribution'&&e.round===last.round)(helped[e.target]??={})[name(p.id)]=((helped[e.target]??{})[name(p.id)]??0)+e.gain;
+ if(last)for(const p of room.players)for(const e of p.events)if(e.type==='contribution'&&e.round===last.round)(helped[e.target]??={})[room.phase==='finished'?name(p.id):whoDid(room,p)]=((helped[e.target]??{})[room.phase==='finished'?name(p.id):whoDid(room,p)]??0)+e.gain;
  return {
   moment:room.phase==='finished'?'ending':last?'between rounds':'opening',
   roundsLeft:room.phase==='finished'?0:room.rounds-room.round+1,

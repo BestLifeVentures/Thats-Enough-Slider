@@ -154,7 +154,7 @@ test('the session clock starts when the host ends the opening, not while it is b
  beginIfDue(s,T0+OPENING_SECONDS*1000-1);assert.ok(s.paused);beginIfDue(s,T0+OPENING_SECONDS*1000);assert.equal(s.paused,null);
 });
 test('Island News reports work as it lands and marks the big moments; what someone learns or practices stays theirs',()=>{
- const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];
+ const r=game(3),[a,b,c]=r.players,ferry=r.routes[0];for(const x of r.players)x.tells=true; /* names are said only by players who chose it */
  const w=say(r,a,'Help repair the Harbor ferry');tick(r,w.endsAt,works);
  const news=()=>view(r).broadcasts.slice(1).filter(b=>b.level!=='broadcast'); /* what people did, not the regular round-up */assert.match(view(r).broadcasts[0].text,/storm tore up the harbor/);assert.equal(news().length,1);assert.match(news()[0].text,new RegExp('^'+a.character.name+' sizes up the Harbor ferry\\.'));assert.equal(news()[0].level,'written'); /* a part done is listed, not announced */
  const look=say(r,b,'Search the island for supplies'),study=say(r,c,'Learn Reasoning');tick(r,Math.max(look.endsAt,study.endsAt),works);assert.equal(news().length,1); // what someone finds or practices is theirs to tell
@@ -438,7 +438,7 @@ test('talking to a local counts as meeting them however it went, and every answe
  p.contacts.push(n.id);assert.match(localAnswer(r,p,ask),/knows you and has come round/);
 });
 test('small updates are in the news but never announced; the Christmas bars say what they really measure until the count',async()=>{
- const {SETTINGS}=await import('../src/settings.mjs'),r=game(3),p=r.players[0],route=r.routes[0];
+ const {SETTINGS}=await import('../src/settings.mjs'),r=game(3),p=r.players[0],route=r.routes[0];p.tells=true;
  const a=say(r,p,'Help repair the '+route.name);tick(r,a.endsAt,works);const own=r.broadcasts.filter(b=>b.text.startsWith(p.character.name));
  assert.ok(own.length>=1);assert.ok(route.progress<route.required);assert.ok(own.every(b=>b.level==='written'));
  assert.deepEqual(SETTINGS.christmas.measures.map(m=>[m[0],m[2]]),[['delivered','Toys built'],['onTime','Sleigh ready'],['correct','Letters sorted'],['working','Toys tested']]);

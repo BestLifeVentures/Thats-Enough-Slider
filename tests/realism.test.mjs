@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK,ABILITY_MAX,ABILITY_ODDS} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK,ABILITY_MAX,ABILITY_ODDS,askHelp,setTells} from '../src/engine.mjs';
 import {stageOf,stageAt,openKinds} from '../src/stages.mjs';
 const T0=1_000_000_000_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
@@ -44,12 +44,12 @@ test('the way a player says they do a job changes its odds, its time and what gr
 test('team up: a free character joins a job under way, the job is likelier and goes a step further, and both are credited',()=>{
  const r=game(3),[p,q,z]=r.players,ferry=r.routes[0];
  const was=ferry.progress,a=say(r,p,'Help with the Harbor ferry'),alone=chanceOf(r,p,a);
- assert.throws(()=>joinJob(r,p,{player:q.id}),/busy|no job/);joinJob(r,q,{player:p.id});
- assert.ok(chanceOf(r,p,a)>alone);assert.equal(view(r,z).players.find(x=>x.id===p.id).job.helpers,1);assert.equal(view(r,q).me.assisting.ownerName,p.character.name);
+ assert.throws(()=>joinJob(r,p,{player:q.id}),/busy|no job/);assert.throws(()=>joinJob(r,q,{player:p.id}),/not asked/);assert.equal(view(r,q).me.joinable.length,0);askHelp(r,p,{to:q.id});assert.equal(view(r,q).me.joinable[0].id,p.id);assert.equal(view(r,z).me.joinable.length,0);joinJob(r,q,{player:p.id});
+ assert.ok(chanceOf(r,p,a)>alone);assert.equal(view(r,z).players.find(x=>x.id===p.id).job,undefined);assert.equal(view(r,q).me.assisting.ownerName,p.character.name);
  assert.throws(()=>say(r,q,'Help with the Coast rescue'),/helping on a job/);
  tick(r,a.endsAt,works);assert.equal(q.assisting,null);assert.equal(ferry.progress,was+2);assert.equal(ferry.contributors[q.id],1);assert.match(q.lastActions[0].told[0],/got it done/);
  // Stepping away frees the helper at once.
- const b=say(r,p,'Help with the Harbor ferry');joinJob(r,q,{player:p.id});joinJob(r,q,{leave:true});assert.equal(q.assisting,null);say(r,q,'Help with the Coast rescue');
+ const b=say(r,p,'Help with the Harbor ferry');askHelp(r,p,{all:true});joinJob(r,q,{player:p.id});joinJob(r,q,{leave:true});assert.equal(q.assisting,null);say(r,q,'Help with the Coast rescue');
 });
 test('troubles: one turns up at a station, makes work there harder, and someone can see to it or it costs a step',()=>{
  const r=game(3),[p,q]=r.players;for(const x of r.routes)x.progress=3;
@@ -83,4 +83,17 @@ test('abilities: every job that works at a station is practice there, it helps t
  p.character.abilities.island.ferry=99;assert.equal(view(r,p).me.abilities.find(x=>x.route==='ferry').odds,ABILITY_MAX*ABILITY_ODDS);
  // The same character in the Christmas world starts that world's abilities from nothing.
  const x=game(3,{world:'christmas'});x.players[0].character.abilities={island:{ferry:10}};assert.ok(view(x,x.players[0]).me.abilities.every(b=>b.level===0));
+});
+test('who did what is the player\'s own to tell: the news names nobody unless they chose it, and an open world names everyone',()=>{
+ const r=game(3),[p,q]=r.players,news=()=>r.broadcasts.map(b=>b.text).join(' ');
+ const a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);assert.match(news(),/Someone sizes up the Harbor ferry/);assert.ok(!news().includes(p.character.name+' sizes'));
+ assert.equal(view(r,q).players.find(x=>x.id===p.id).publicHistory,'');assert.equal(view(r,p).me.tells,false);
+ setTells(r,p,true);const b=say(r,p,'Help with the Harbor ferry');tick(r,b.endsAt,works);assert.ok(news().includes(p.character.name+' sizes up the Harbor ferry'));
+ const x=game(3,{world:'christmas'}),[m]=x.players,c=say(x,m,'Help with the Toy shop');assert.equal(view(x,x.players[1]).me.joinable[0].id,m.id);assert.equal(view(x,m).me.tells,undefined);
+ tick(x,c.endsAt,works);assert.ok(x.broadcasts.some(n=>n.text.startsWith(m.character.name+' ')));
+});
+test('talents and traits set the chance, work style sets the time, and neither does the other\'s part',()=>{
+ const r=game(3),[p]=r.players,text='Help with the Harbor ferry',see=()=>previewAction(r,p,text,localInterpret(text,r,p));
+ const a=see();p.character.capabilities.Discernment=5;p.character.personality.Patience=5;const weak=see();assert.ok(weak.chance<a.chance);assert.equal(weak.seconds,a.seconds);
+ p.character.workStyles={...(p.character.workStyles??{}),Analyzing:100};const quick=see();assert.ok(quick.seconds<weak.seconds);assert.equal(quick.chance,weak.chance);
 });
