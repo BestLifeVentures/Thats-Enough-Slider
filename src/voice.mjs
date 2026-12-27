@@ -1,6 +1,7 @@
 // The narrator's voice: Deepgram Aura 2 on Cloudflare Workers AI (binding AI, no key), about $0.03 per 1,000 characters.
 // One recording per finished story per room, however many screens ask for it. Without the binding the device voice is used.
 import { settingOf,relex } from './settings.mjs';
+import { spokenEnding } from './engine.mjs';
 import { randomUUID } from 'node:crypto';
 export const VOICES=['draco','athena','zeus','orion','luna'];
 const MODEL='@cf/deepgram/aura-2-en';
@@ -36,7 +37,7 @@ export const voiceKeys=code=>[voiceKey(code),...Array.from({length:MAX_PIECES},(
 // What a voice id stands for: its lines, where they are kept and how often recording may still be tried.
 export function voiceJob(r,id){
  if(!id)return null;
- if(id===r.voiceId){const lines=pieces(relex(r.story.at(-1),settingOf(r)));return {lines,key:voiceKey(r.code)+':',tries:'voiceTries',cap:lines.length*2+1}}
+ if(id===r.voiceId){const ended=r.phase==='finished'&&(r.rules??1)>=3,lines=pieces(relex(ended?r.spoken??spokenEnding(r):r.story.at(-1),settingOf(r))); /* the ending is spoken short; the whole story is on the screen */return {lines,key:voiceKey(r.code)+':',tries:'voiceTries',cap:lines.length*2+1}}
  if(id===r.introId)return {lines:introLines(r),key:voiceKey(r.code)+':intro:',tries:'introTries',cap:9};
  const n=/^news-(\d+)$/.exec(id)?.[1],all=n?(r.broadcasts??[]).filter(b=>b.level==='bulletin'):[],b=all.slice(-NEWS_KEPT).find(b=>b.id===Number(n));
  if(b)return {lines:[relex(String(b.text),settingOf(r)).slice(0,400)],key:voiceKey(r.code)+':news:'+b.id%NEWS_KEPT+':',tries:'newsTries',cap:Math.min(120,all.length*2+4)};

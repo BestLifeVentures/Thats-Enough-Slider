@@ -204,7 +204,7 @@ const voiceOn=()=>!!playing||deviceVoice;
 const voiceLabel=()=>boardCode?(state?.narrator===false?'No narrator right now':blocked?'Tap for the narrator':autoVoice?'Narrator is on':'Narrator is off'):voiceLoading?'Getting the narrator…':voiceOn()?'Stop':'Read aloud';
 function paintVoice(){document.querySelectorAll('[data-act=narrate]').forEach(b=>b.textContent=voiceLabel())}
 function quiet(){hush_();paintVoice()}
-function deviceRead(){if(!window.speechSynthesis)return notify('The voice is unavailable. Read it aloud.');const u=new SpeechSynthesisUtterance(state.story);u.rate=.95;u.onend=()=>{deviceVoice=false;paintVoice()};deviceVoice=true;speechSynthesis.speak(u);paintVoice()}
+function deviceRead(){if(!window.speechSynthesis)return notify('The voice is unavailable. Read it aloud.');const u=new SpeechSynthesisUtterance(state.spoken||state.story);u.rate=.95;u.onend=()=>{deviceVoice=false;paintVoice()};deviceVoice=true;speechSynthesis.speak(u);paintVoice()}
 async function speak(){
  const v=state?.voice;if(!v?.url)return state?.voicePending?notify('The narrator is still writing. One moment.'):deviceRead();
  heard=v.url;try{await playClips(v.urls??[v.url])}catch{if(blocked)heard=null;else deviceRead()}

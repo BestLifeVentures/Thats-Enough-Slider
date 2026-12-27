@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK,ABILITY_MAX,ABILITY_ODDS,askHelp,setTells} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK,ABILITY_MAX,ABILITY_ODDS,askHelp,setTells,spokenEnding,epilogue,commitPlan} from '../src/engine.mjs';
 import {stageOf,stageAt,openKinds} from '../src/stages.mjs';
 const T0=1_000_000_000_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
@@ -103,4 +103,12 @@ test('a world is private unless it says it is open, and when the game is over th
  const r=game(3),[p]=r.players;assert.equal(openWorld(r),false);const a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);
  assert.equal(view(r,r.players[1]).players.find(x=>x.id===p.id).publicHistory,'');
  r.phase='finished';assert.match(view(r,r.players[1]).players.find(x=>x.id===p.id).publicHistory,/1 verified/);
+});
+test('the ending is read aloud short: how it went, then one line for each person; the whole story stays for reading',async()=>{
+ const {voiceJob}=await import('../src/voice.mjs'),r=game(3),[p]=r.players,a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);
+ for(const x of r.routes)x.progress=x.required;tick(r,r.stormAt+1,never);for(const x of r.players)commitPlan(r,x,r.routes[0].id);tick(r,r.commitUntil+1,never);assert.equal(r.phase,'finished');
+ const said=spokenEnding(r).split('\n'),full=epilogue(r);assert.ok(said.length<=2+r.players.length);assert.ok(spokenEnding(r).length<full.length);
+ for(const x of r.players)assert.equal(said.filter(l=>l.startsWith(x.character.name+' ')).length,1);assert.ok(said.slice(-3).every(l=>l.split(' ').length<=12));
+ r.voiceId='v1';assert.equal(voiceJob(r,'v1').lines.join(' ').includes('Nobody went to'),false);assert.equal(view(r,p).spoken,spokenEnding(r));assert.equal(view(r,p).story,r.story.at(-1));
+ r.spoken='Short and sweet.';assert.deepEqual(voiceJob(r,'v1').lines,['Short and sweet.']);
 });

@@ -180,7 +180,7 @@ export async function direct(room,env){
 // The last telling is not a bulletin. It is the story of the whole session, and the one place the limits above are lifted.
 const EPILOGUE=`
 
-THIS IS THE ENDING, AND IT IS DIFFERENT. Tell the whole story of this session, 170 to 260 words, in four short paragraphs separated by a blank line:
+THIS IS THE ENDING, AND IT IS DIFFERENT. Return {"narration":"...","spoken":"..."}. spoken is the only part read aloud, so keep it short: one or two sentences on how it went overall, then one sentence of at most 12 words for each person in "everyone", by name, on the part they played. Under 90 words in all. Same facts and same rules as the narration. narration is what the players read: Tell the whole story of this session, 170 to 260 words, in four short paragraphs separated by a blank line:
 1. How it ended: who reached safety and how, who did not. One exact picture.
 2. How it got there: which ways out were finished, which fell short and by how much, and the turn that decided it.
 The island's own people are in "locals": say in a sentence or two who was asked and came round, what they gave, who would not be bought, and who nobody went to. You may say how a local took it, but only as far as the facts show (someone who came round was glad of the help; someone nobody asked was left with their own worry in "cares").
@@ -193,6 +193,7 @@ export async function narrate(room,env){
  const ending=room.phase==='finished'&&(room.rules??1)>=3;
  const raw=await complete(room,ending?NARRATOR+EPILOGUE:NARRATOR,narratorFacts(room),env,'narrate');
  const text=typeof raw?.narration==='string'?raw.narration.trim():'';
+ const said=ending&&typeof raw?.spoken==='string'?raw.spoken.trim():'';if(said&&said.length<700)room.spoken=said;
  return text&&text.length<(ending?3200:1200)?text:deterministic;
 }
 // After the ending: how helpful was each person to the table? The AI reads the same record the game keeps and gives each

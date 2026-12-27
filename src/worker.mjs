@@ -148,8 +148,8 @@ export class GameCoordinator{
      const turn=masterView?direct(masterView,this.env).then(raw=>this.locked(async()=>{
        const c=await current();if(!c||!raw)return null;applyTurn(c,raw);await this.persist(c);return structuredClone(c);
      })).catch(e=>{console.warn('Game master skipped:',e.message);return null}):Promise.resolve(null);
-     const task=turn.then(seen=>narrate(seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
-       const c=await current();if(!c)return;
+     let told=snapshot;const task=turn.then(seen=>narrate(told=seen?{...seen,aiCalls:snapshot.aiCalls}:snapshot,this.env)).then(story=>this.locked(async()=>{
+       const c=await current();if(!c)return;if(told.spoken&&c.phase==='finished')c.spoken=told.spoken;
        if(story!==c.story[marker-1])(c.narrations??=[]).push(story);c.story[marker-1]=story;
        // The narrator's telling replaces the plain broadcast in Island News, in place: one broadcast per moment, never two.
        if(live(c)&&c.phase!=='finished'){const b=(c.broadcasts??[]).findLast?.(x=>x.level==='broadcast');if(b)b.text=story}
