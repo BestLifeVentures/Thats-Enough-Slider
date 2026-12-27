@@ -35,6 +35,8 @@ const ISLAND_CONDITIONS=[
 ];
 const CONTENT={
  routes:ISLAND_ROUTES.map(r=>({...r,assist:['ferry','rescue'].includes(r.id)?'equipment':'supplies'})),npcs:ISLAND_NPCS,alternatives:ISLAND_ALTERNATIVES,conditions:ISLAND_CONDITIONS,
+ // This world's abilities: practice at each way out, kept by the character for the next game here.
+ abilities:{ferry:'Boat work',rescue:'Radio work',air:'Runway work',shelter:'Refuge keeping'},
  // This world's own private offers and small troubles. Each offer pays one player and costs the whole table.
  offers:[
   {npc:'captain',route:'ferry',coin:80,steps:2,ask:'wants help loading private cargo first, in the space the repairs needed',news:'Private cargo went aboard the ferry ahead of the repairs.'},

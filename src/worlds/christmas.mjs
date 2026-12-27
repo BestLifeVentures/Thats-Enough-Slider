@@ -92,6 +92,8 @@ export const CHRISTMAS={
  posts:[{id:'shop',name:'Runs the toy shop',routes:['shop','bench'],suits:'seasonal-elf',boost:6,suited:9},{id:'delivery',name:'Runs the delivery',routes:['letters','sleigh'],suits:'seasonal-santa',boost:6,suited:9}],
  routes:ROUTES,npcs:NPCS,alternatives:[],conditions:CONDITIONS,visible:['foreman','stable'],stockFloor:{supplier:{equipment:2,supplies:2}},
  leads:['The letters clerk works faster when someone brings supplies for the sorting tables.','The shop foreman takes equipment as real help on the benches.','The toy tester will stay late for someone who brings equipment for the rig.','Supplies help the stable master get the reindeer ready.'],
+ // This world's abilities: practice at each station, kept by the character for the next game here.
+ abilities:{letters:'Letter sorting',shop:'Toy making',bench:'Toy testing',sleigh:'Sleigh and reindeer'},
  // This world's own private offers and small troubles. Each offer pays one player and costs the whole table.
  offers:[
   {npc:'foreman',route:'shop',coin:70,steps:2,ask:'wants a rush order built first, for the shop crew\'s own families',news:'The toy shop crew spent a while on a private order.'},

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK} from '../src/engine.mjs';
+import {createRoom,addPlayer,selectProfile,startRoom,view,queueAction,previewAction,localInterpret,tick,chanceOf,joinJob,fixTrouble,answerOffer,commitAction,FIRST_COST,REAL,TOOK,ABILITY_MAX,ABILITY_ODDS} from '../src/engine.mjs';
 import {stageOf,stageAt,openKinds} from '../src/stages.mjs';
 const T0=1_000_000_000_000,TEN=['origin-mushroom','origin-toaster','origin-otter','origin-cactus','origin-owl','origin-fox','origin-robot','origin-octopus'];
 function game(count=3,opts={}){
@@ -73,4 +73,14 @@ test('private offers: one player alone is offered Coin at the table\'s cost, and
  const r2=game(3);for(const x of r2.routes)x.progress=4;tick(r2,T0+r2.roundMs+1,never);const p2=r2.players.find(x=>x.offer),c2=p2.coin,sum=r2.routes.reduce((n,x)=>n+x.progress,0);
  assert.equal(answerOffer(r2,p2,false),false);assert.equal(p2.coin,c2);assert.equal(r2.routes.reduce((n,x)=>n+x.progress,0),sum);
  const r3=game(3);for(const x of r3.routes)x.progress=4;tick(r3,T0+r3.roundMs+1,never);tick(r3,T0+2*r3.roundMs+1,never);assert.equal(r3.players.some(x=>x.offer),false);
+});
+test('abilities: every job that works at a station is practice there, it helps the odds at that station only, in that world only, and it stops at the cap',()=>{
+ const r=game(3),[p]=r.players,ferry=r.routes[0],other=r.routes[1],job=x=>({intent:'advance',target:x.id,stage:'size',scope:1,spend:0});
+ const before=chanceOf(r,p,job(ferry),false),a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);
+ assert.equal(p.character.abilities.island.ferry,1);assert.match(p.lastActions[0].told.join(' '),/Ability: Boat work 1 of 10/);
+ p.character.abilities.island.ferry=4;const after=chanceOf(r,p,job(ferry),false);assert.ok(after>before||before>=100);
+ const there=chanceOf(r,p,job(other),false);p.character.abilities.island.ferry=0;assert.equal(chanceOf(r,p,job(other),false),there);
+ p.character.abilities.island.ferry=99;assert.equal(view(r,p).me.abilities.find(x=>x.route==='ferry').odds,ABILITY_MAX*ABILITY_ODDS);
+ // The same character in the Christmas world starts that world's abilities from nothing.
+ const x=game(3,{world:'christmas'});x.players[0].character.abilities={island:{ferry:10}};assert.ok(view(x,x.players[0]).me.abilities.every(b=>b.level===0));
 });
