@@ -322,3 +322,6 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 
 /* Show on a TV */
 .tvcard input,[data-fold=tv] input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.12em}
+
+/* Played in a Bubble room: a fifth tab, Talk */
+.tabbar:has(.t-talk){grid-template-columns:repeat(5,1fr)}
