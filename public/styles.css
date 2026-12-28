@@ -316,3 +316,6 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 
 /* The world card inside the game */
 .wcard-in .wcard{display:grid;gap:6px}
+
+/* Character tab: Who you are, Good at here, Carrying */
+.eyebrow.part{display:block;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-top:6px}.abil-bar{display:flex;height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}.abil-bar .from{background:#8f7bd8}.abil-bar .here{background:#f5c542}

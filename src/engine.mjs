@@ -833,7 +833,16 @@ function practiceAbility(room,p,route,amount){
  if(!live(room)||!route||route.dynamic||!p.character)return;const w=settingOf(room).id,k=route.source??route.id,all=p.character.abilities??={},mine=all[w]??={},before=mine[k]??0;if(before>=ABILITY_MAX)return;
  mine[k]=Math.min(ABILITY_MAX,before+amount);if(Math.floor(mine[k])>Math.floor(before))p.privateUpdates.push('Ability: '+abilityName(room,route)+' '+Math.floor(mine[k])+' of '+ABILITY_MAX);
 }
-export const abilitiesOf=(room,p)=>live(room)&&p.character?room.routes.filter(r=>!r.dynamic).map(r=>({route:r.id,name:abilityName(room,r),level:Math.floor(abilityAt(room,p,r)),max:ABILITY_MAX,odds:abilityLift(room,p,r)})):undefined;
+// Where a character starts at a place: a reading of the talents and traits that place's work leans on, weighed by how much of each
+// kind of work the place needs. It is the same strength the chance already counts, so it adds nothing to the chance by itself:
+// a level 5 new to a world starts above a level 1, and what is learned here is added on top.
+export const ABILITY_START=5;
+export function abilityStart(room,p,route){
+ let sum=0,w=0;
+ for(const st of route?.stages??Object.keys(STAGES).map(key=>({key,need:1}))){const t=STAGES[st.key].traits,weight=(st.need??1)**2;sum+=weight*(attributeValue(p,t[0])+attributeValue(p,t[1]))/2;w+=weight}
+ return w?Math.round(Math.max(0,Math.min(1,(sum/w-30)/65))*ABILITY_START*10)/10:0; /* 30 or under starts at nothing, 95 starts at the top */
+}
+export const abilitiesOf=(room,p)=>live(room)&&p.character?room.routes.filter(r=>!r.dynamic).map(r=>{const level=Math.floor(abilityAt(room,p,r)),start=abilityStart(room,p,r);return {route:r.id,name:abilityName(room,r),level,max:ABILITY_MAX,start,total:Math.round((start+level)*10)/10,of:ABILITY_START+ABILITY_MAX,odds:abilityLift(room,p,r)}}):undefined;
 // ---- Team up ----
 // A player whose character is free can join a job another character has under way at a station. The helper is busy
 // until that job ends. The job is likelier to work, more so the better the helper suits it, and when it works it
@@ -974,7 +983,7 @@ function finale(room,roll){
       const base=Math.max(0,p.objectives.filter(o=>o.done).reduce((s,o)=>s+o.points,0)+(p.escaped?5:0)+bonds.points);
       const useful=room.routes.filter(r=>r.progress>=r.required&&(settingOf(room).noPassage||room.players.some(x=>x.escaped&&x.plan===r.id))).reduce((s,r)=>s+(r.contributors[p.id]??0),0);
       const impact=1+Math.min(.3,useful*.05);const help={points:live(room)?helpOf(deedsOf(room,p)):0,by:'record'};const score=Number((base*impact+help.points).toFixed(2));
-      const challenge=room.balanced?1+Math.min(.25,(p.level-1)*.01):1;const xp=Math.round(5+score*teamMultiplier*challenge);
+      const challenge=room.balanced?1+Math.min(.25,(p.level-1)*.01):1;const xp=Math.round((5+score*teamMultiplier*challenge)*(live(room)?settingOf(room).xpPace??1:1)); /* xpPace: a world's own figure, so a character levels at about the same pace wherever it plays */
       p.xp+=xp;while(p.xp>=xpToLevel(p.level)){p.xp-=xpToLevel(p.level);p.level++}
       p.wealth=live(room)?savedAfter(p):p.wealth+(p.escaped?p.coin-p.startingCoin:-p.startingCoin);
       if(useful>=2)develop(p,'Contribution',2);if(p.escaped)develop(p,'Confidence',2);

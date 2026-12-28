@@ -115,3 +115,10 @@ test('the ending is read aloud short: how it went, then one line for each person
  r.voiceId='v1';assert.equal(voiceJob(r,'v1').lines.join(' ').includes('Nobody went to'),false);assert.equal(view(r,p).spoken,spokenEnding(r));assert.equal(view(r,p).story,r.story.at(-1));
  r.spoken='Short and sweet.';assert.deepEqual(voiceJob(r,'v1').lines,['Short and sweet.']);
 });
+test('an ability starts from the character and what is learned in the world is added on top',async()=>{
+ const {abilityStart,abilitiesOf,ABILITY_START}=await import('../src/engine.mjs'),r=game(2),[p,q]=r.players,route=r.routes[0];
+ const a=abilityStart(r,p,route);assert.ok(a>0&&a<=ABILITY_START);
+ for(const k of ['capabilities','personality'])for(const t in q.character[k]??{})q.character[k][t]=Math.min(100,p.character[k]?.[t]!=null?p.character[k][t]+20:q.character[k][t]+20);
+ const me=abilitiesOf(r,p).find(x=>x.route===route.id);assert.equal(me.start,a);assert.equal(me.level,0);assert.equal(me.total,a);assert.equal(me.odds,0); /* new to the world: the start, and no extra chance from it */
+ const j=say(r,p,'Help with the Harbor ferry');tick(r,j.endsAt,works);const after=abilitiesOf(r,p).find(x=>x.route===route.id);assert.equal(after.level,1);assert.equal(after.total,Math.round((after.start+1)*10)/10);
+});

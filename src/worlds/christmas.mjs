@@ -110,6 +110,8 @@ export const CHRISTMAS={
  passes:{},ways:{}, // nothing to board, and no new stations to invent
  hints:{letters:'letters?|wish|list|mail',shop:'toy shop|shop|toys?|workshop',bench:'test|check|rig|quality',sleigh:'sleigh|reindeer|route|runners?|harness|stable'},
  words:WORDS,outcome,scoreOf,floor:FLOOR,
+ // A game here pays about 70% of the XP an Island game does (measured with practice players, 2026-12-28: 74 against 107 a game), so it is scaled up to match.
+ xpPace:1.4,
  // Each measure: its name once the delivery is counted, and what it really is until then: how far one station has got.
  measures:[['delivered','Delivered','Toys built','shop'],['onTime','On time','Sleigh ready','sleigh'],['correct','Correct present','Letters sorted','letters'],['working','Working present','Toys tested','bench']],
  ai:`THE SETTING HAS CHANGED. This game is "Toys, Toys, Toys", at a working North Pole on Christmas Eve, not the island. A blizzard has shut things down and one delivery has to go out tonight. Nobody is stranded and nobody needs a seat: the whole table shares one result, measured four ways: toys delivered, on time, the correct present, a working present. Keep it believable: real people, weather, machines and logistics. No magic.
