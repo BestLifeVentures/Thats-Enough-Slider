@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Jive Life on this TV</title>
+<style>
+html,body{height:100%;margin:0;background:#14131a;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{min-height:100%;display:grid;place-items:center;text-align:center;padding:4vh 4vw;box-sizing:border-box}
+h1{font-size:clamp(28px,4vw,56px);margin:0 0 2vh}
+.code{font-size:clamp(64px,13vw,200px);font-weight:800;letter-spacing:.12em;margin:1vh 0}
+p{font-size:clamp(16px,1.8vw,28px);opacity:.85;margin:.6em 0}
+.row{display:flex;gap:5vw;align-items:center;justify-content:center;flex-wrap:wrap}
+#qr{background:#fff;padding:14px;border-radius:16px;width:clamp(160px,22vw,320px)}#qr svg{display:block;width:100%;height:auto}
+small{opacity:.6;font-size:clamp(13px,1.2vw,18px)}
+</style></head><body><main><div>
+<h1>Put a game on this TV</h1>
+<div class="row"><div><div class="code" id="code" aria-live="polite">····</div><p>In the game on your phone: World, then <strong>Show on a TV</strong>, and type these letters.</p><p>Or scan the code with your phone's camera.</p></div><div id="qr" role="img" aria-label="QR code for this TV"></div></div>
+<p><small id="note">Waiting for a phone.</small></p>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);let code='',fails=0;
+async function fresh(){try{const r=await fetch('/api/tv',{method:'POST'});const d=await r.json();if(!r.ok)throw new Error(d.error||'');code=d.code;$('code').textContent=code;$('note').textContent='Waiting for a phone.';
+  const link=location.origin+'/?tv='+code;if(!window.qrcode)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+  const q=window.qrcode(0,'M');q.addData(link);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:8,margin:0,scalable:true})}catch{$('note').textContent='Could not reach the game. Trying again.'}}
+async function look(){if(!code)return fresh();try{const r=await fetch('/api/tv/'+code);if(r.status===404){code='';return fresh()}const d=await r.json();fails=0;if(d.room)location.replace('/?board='+d.room)}catch{if(++fails>5)$('note').textContent='Could not reach the game. Trying again.'}}
+fresh();setInterval(look,3000);
+</script></body></html>

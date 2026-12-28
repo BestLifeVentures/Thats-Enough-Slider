@@ -1,3 +1,4 @@
+import { tvPairs } from './tv.mjs';
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
 import { identity,readId } from './identity.mjs';
@@ -221,6 +222,12 @@ export class GameCoordinator{
    const url=new URL(req.url),path=url.pathname;
    if(req.method==='GET'&&path==='/api/health')return json(200,{ok:requiredCode(this.env),hostCodeRequired:true,ai:aiEnabled(this.env),images:imageEnabled(this.env),voice:voiceEnabled(this.env),mode:'hosted-playtest'});
    if(!requiredCode(this.env))reject(503,'Hosting is not switched on.');
+   // A TV waiting for a game: four letters a phone types. It only ever leads to the shared view the game's code already opens.
+   if(path==='/api/tv'&&req.method==='POST'){this.limit(req,'tv',30);return json(201,{code:(this.tv??=tvPairs()).create()})}
+   const tvm=/^\/api\/tv\/([A-Za-z]{4})$/.exec(path);
+   if(tvm&&req.method==='GET'){const v=(this.tv??=tvPairs()).get(tvm[1]);return v?json(200,v):json(404,{error:'That TV code has run out.'})}
+   if(tvm&&req.method==='POST'){this.limit(req,'tvset',30);const b=await readBody(req),c=String(b.room||'').toUpperCase(),index=await this.locked(()=>this.cleanup());if(!index[c])reject(404,'No game has that code.');
+     return (this.tv??=tvPairs()).set(tvm[1],c)?json(200,{ok:true}):json(404,{error:'That TV code has run out. Look at the TV for a new one.'})}
    if(req.method==='POST'&&path==='/api/rooms'){
      this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
      return this.locked(async()=>{

@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve,dirname } from 'node:path';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
+import { tvPairs } from './tv.mjs';
 import { createRoom,addPlayer,renamePlayer,refreshIdeas,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,setTells,askHelp,joinJob,fixTrouble,answerOffer,resolveRound,view,fail,applyHelp } from './engine.mjs';
 import { interpret,interpretDeal,narrate,aiEnabled,direct,judgeHelp } from './ai.mjs';
 import { applyTurn } from './master.mjs';
@@ -52,11 +53,16 @@ async function tell(room){
 function expire(room){
  if((room.rules??1)>=3){beginIfDue(room);const was=room.phase,rev=room.rev??0;tick(room);playBotsLive(room);if(room.phase==='finished'&&was!=='finished')finishLives(room,vaults);if((room.rev??0)!==rev)save();return}
  if(room.phase==='connect'&&Date.now()>=room.deadline)void advance(room)}
+const tv=tvPairs();
 const server=createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost');const path=url.pathname;
   if(req.method==='GET'&&path==='/api/characters')return respond(res,200,Object.fromEntries([...availableProfiles(true),...availableProfiles(true,true)].map(c=>[c.id,lobbyDetails(c)])));
   if(req.method==='GET'&&path==='/api/health')return respond(res,200,{ok:true,ai:aiEnabled(),images:imageEnabled(),mode:'prototype'});
+  if(path==='/api/tv'&&req.method==='POST')return respond(res,201,{code:tv.create()});
+  const tvm=/^\/api\/tv\/([A-Za-z]{4})$/.exec(path);
+  if(tvm&&req.method==='GET'){const v=tv.get(tvm[1]);return v?respond(res,200,v):respond(res,404,{error:'That TV code has run out.'})}
+  if(tvm&&req.method==='POST'){const b=await body(req);if(!rooms.has(String(b.room||'').toUpperCase()))return respond(res,404,{error:'No game has that code.'});return tv.set(tvm[1],b.room)?respond(res,200,{ok:true}):respond(res,404,{error:'That TV code has run out. Look at the TV for a new one.'})}
   if(req.method==='POST'&&path==='/api/rooms'){const b=await body(req);let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const r=createRoom({...b,code,rules:undefined});const account=accountFor(vaults,b.vaultToken);attach(r.players[0],account);rooms.set(code,r);save();return respond(res,201,{code,token:r.players[0].token,vaultToken:account.token,state:privateView(r,r.players[0])})}
   const match=/^\/api\/rooms\/([A-Fa-f0-9]{6})(?:\/(\w+))?$/.exec(path);
   if(match){const room=getRoom(match[1]);const op=match[2]||'state';expire(room);
@@ -105,7 +111,7 @@ const server=createServer(async(req,res)=>{
     save();return respond(res,200,privateView(room,p));
   }
   if(req.method!=='GET')return respond(res,404,{error:'Not found.'});
-  const files={'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
+  const files={'/tv':['tv/index.html','text/html'],'/tv/':['tv/index.html','text/html'],'/':['index.html','text/html'],'/index.html':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/styles.css':['styles.css','text/css']};
   const asset=/^\/art\/characters\/(kai|maya|ellis|joe|austin|fiona|santa|elf)\.webp$/.exec(path);const file=files[path]||(asset?['art/characters/'+asset[1]+'.webp','image/webp']:{'/art/logo.webp':['art/logo.webp','image/webp'],'/art/island.webp':['art/island.webp','image/webp'],'/art/christmas.webp':['art/christmas.webp','image/webp'],'/art/northpole.jpg':['art/northpole.jpg','image/jpeg'],...Object.fromEntries(['letters','shop','bench','sleigh'].map(n=>['/art/np-'+n+'.png',['art/np-'+n+'.png','image/png']])),...Object.fromEntries(['north','sleigh','ferry','plane'].map(n=>['/art/end-'+n+'.webp',['art/end-'+n+'.webp','image/webp']])),'/art/scribble.jpg':['art/scribble.jpg','image/jpeg'],'/art/icon-512.png':['art/icon-512.png','image/png'],'/fonts/Fredoka-500-latin.woff2':['fonts/Fredoka-500-latin.woff2','font/woff2']}[path]);if(!file){res.writeHead(404);return res.end('Not found')}
   res.writeHead(200,{'Content-Type':file[1]+(file[1].startsWith('image/')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'});res.end(readFileSync(resolve(root,'public',file[0])));
  }catch(e){respond(res,400,{error:e.message||'Request failed.'})}
