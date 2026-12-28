@@ -16,6 +16,13 @@ async function call(op,body,env){
  const r=await fetch(env.BLV_ID_URL+'/'+op,{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify(body)});
  return {status:r.status,data:await r.json().catch(()=>({error:'BLV ID is unavailable.'}))};
 }
+// The narrator's voice, charged to the O credits of the signed-in person who started the game. 40 millionths of a dollar a letter
+// (the voice costs us about 30). Never holds a game up: a failed charge is logged and the voice still plays.
+export const VOICE_MICROS=40;
+export async function chargeVoice(profile,letters,env){
+ if(!/^[0-9a-f-]{36}$/.test(profile||'')||!(letters>0))return null;
+ try{const r=await call('charge',{profile_id:profile,micros:Math.min(200000,Math.ceil(letters*VOICE_MICROS)),kind:'jive_voice'},env);if(r.status!==200)console.warn('Voice charge:',r.status);return r.status===200}catch(e){console.warn('Voice charge:',e.message);return false}
+}
 // What goes on the record, read from the game server's own answer to this player, never from what the phone says.
 export function claimFor(state,who){
  const mine=state.players?.find(x=>x.id===state.me?.id);if(!mine)return null;

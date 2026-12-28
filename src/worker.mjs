@@ -1,7 +1,7 @@
 import { tvPairs } from './tv.mjs';
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { identity,readId } from './identity.mjs';
+import { identity,readId,chargeVoice } from './identity.mjs';
 import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,setTells,askHelp,joinJob,fixTrouble,answerOffer,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
@@ -173,6 +173,7 @@ export class GameCoordinator{
    const rec=record(text,r.voice,this.env);this.voicing.set(name,rec);
    const kept=rec.then(bytes=>this.locked(async()=>{
      const c=await this.loadRoom(code).catch(()=>null);if(c&&voiceJob(c,id))await this.storage.put(key,{id,bytes});
+     if(c?.payer)this.ctx.waitUntil?.(chargeVoice(c.payer,text.length,this.env)); /* a clip is charged once, when it is made; replays come from storage */
    })).catch(e=>console.warn('Voice failed:',e.message)).finally(()=>this.voicing.delete(name));
    this.ctx.waitUntil?.(kept);return {going:rec};
  })}
