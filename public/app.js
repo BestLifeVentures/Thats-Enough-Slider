@@ -287,7 +287,7 @@ const inRoom=(()=>{try{return window.self!==window.top}catch{return true}})(),RO
 let hostWhere=inRoom||new URLSearchParams(location.search).get('where')==='phone'?'phone':typeof innerWidth!=='undefined'&&innerWidth>=900?'screen':'phone';
 // The room keeps one link for everyone: say it as soon as there is a game, and again if it changes.
 // The room says when not everyone hears you; the Talk tab carries the same mark as the room's People button.
-let heardAll=true;if(inRoom)addEventListener('message',e=>{if(e.origin===ROOM&&e.data?.type==='blv-hear'){heardAll=e.data.all!==false;if(state)render()}});
+let heardAll=true;if(inRoom&&typeof addEventListener==='function')addEventListener('message',e=>{if(e.origin===ROOM&&e.data?.type==='blv-hear'){heardAll=e.data.all!==false;if(state)render()}});
 let toldRoom='';const tellRoom=()=>{if(!inRoom||!state?.code||!session)return;const link=location.origin+'/?join='+state.code;if(link===toldRoom)return;toldRoom=link;try{window.parent.postMessage({type:'blv-game',game:'jive',link},ROOM)}catch{}};
 let screenKey='';try{const k=JSON.parse(localStorage.getItem('world-screen')||'null');if(k&&k.code===boardCode?.toUpperCase())screenKey=k.token}catch{}
 function openBoard(code,key=''){boardCode=code;screenKey=key;state=null;lastPoll=0;history.pushState(null,'','/?board='+code);render();paintBlv();scrollTo(0,0)}
