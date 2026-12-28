@@ -69,6 +69,16 @@ export function seatOrder(room,route,roll){
  if((room.rules??1)>=3)rest.sort((a,b)=>standingWith(route,b)-standingWith(route,a)); // the shuffle above settles ties
  return [...byRight,...rest];
 }
+// How it ended for one person and why, said short. Read aloud at the end, one line each.
+export function fate(room,p){
+ const r=room.routes.find(x=>x.id===p.plan),who=p.character?.name??p.name;
+ if(p.escaped)return {ok:true,text:'got out on the '+r.name};
+ if(!r)return {ok:false,text:'never chose a way out'};
+ if(r.held?.includes(who))return {ok:false,text:'was put off the '+r.name+' for pushing aboard'};
+ if(r.progress<r.required)return {ok:false,text:'was left behind when the '+r.name+' was not finished'};
+ const want=room.players.filter(x=>x.plan===r.id).length,paid=(r.reserved??[]).some(x=>x.player!==p.id)&&!(r.reserved??[]).some(x=>x.player===p.id);
+ return {ok:false,text:'was left behind: the '+r.name+' had '+r.capacity+(r.capacity===1?' place':' places')+' for '+want+' people'+(paid?', and others had paid for theirs':'')};
+}
 // Who made it. Pushing aboard without a place never works by force: the way out is held until that person is off, and leaves one short.
 function outcome(room,roll,{holdsSeat,record}){
  const made=new Set(),live=(room.rules??1)>=3;
@@ -79,4 +89,4 @@ function outcome(room,roll,{holdsSeat,record}){
      seatOrder(room,r,roll).filter(p=>!pushers.includes(p)).slice(0,Math.max(0,r.capacity-(pushers.length?1:0))).forEach(p=>made.add(p.id));}
  return made;
 }
-export const ISLAND={...CONTENT,id:'island',id:'island',label:'World: Island-001',name:'Island Storm',line:'A storm-hit island. Get everyone off before the next one.',price:0,goal:'Get everyone onto a way out that is finished and has room for them.',outcome,seatOrder,standingWith};
+export const ISLAND={...CONTENT,id:'island',id:'island',label:'World: Island-001',name:'Island Storm',line:'A storm-hit island. Get everyone off before the next one.',price:0,goal:'Get everyone onto a way out that is finished and has room for them.',outcome,seatOrder,standingWith,fate};

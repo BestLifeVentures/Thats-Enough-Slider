@@ -108,7 +108,9 @@ test('the ending is read aloud short: how it went, then one line for each person
  const {voiceJob}=await import('../src/voice.mjs'),r=game(3),[p]=r.players,a=say(r,p,'Help with the Harbor ferry');tick(r,a.endsAt,works);
  for(const x of r.routes)x.progress=x.required;tick(r,r.stormAt+1,never);for(const x of r.players)commitPlan(r,x,r.routes[0].id);tick(r,r.commitUntil+1,never);assert.equal(r.phase,'finished');
  const said=spokenEnding(r).split('\n'),full=epilogue(r);assert.ok(said.length<=2+r.players.length);assert.ok(spokenEnding(r).length<full.length);
- for(const x of r.players)assert.equal(said.filter(l=>l.startsWith(x.character.name+' ')).length,1);assert.ok(said.slice(-3).every(l=>l.split(' ').length<=12));
+ for(const x of r.players)assert.equal(said.filter(l=>l.startsWith(x.character.name+' ')).length,1);assert.ok(said.slice(-3).every(l=>l.split(' ').length<=24));
+ for(const x of r.players)assert.match(said.find(l=>l.startsWith(x.character.name+' ')),x.escaped?/got out on the/:/left behind|never chose|put off/); /* each line says how it ended for that person and why */
+ assert.match(said.find(l=>l.startsWith(p.character.name+' ')),/work on the Harbor ferry/);
  r.voiceId='v1';assert.equal(voiceJob(r,'v1').lines.join(' ').includes('Nobody went to'),false);assert.equal(view(r,p).spoken,spokenEnding(r));assert.equal(view(r,p).story,r.story.at(-1));
  r.spoken='Short and sweet.';assert.deepEqual(voiceJob(r,'v1').lines,['Short and sweet.']);
 });

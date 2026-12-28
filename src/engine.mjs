@@ -754,7 +754,9 @@ export function deedsOf(room,p){
  const deals=room.ledger.filter(e=>e.type==='agreement'&&[e.from,e.to].includes(p.id)).length;
  const shared=room.players.reduce((n,o)=>n+(o.id===p.id?0:o.knowledge.filter(k=>k.from===(p.character?.name??p.name)).length),0),told=(room.public??[]).filter(k=>k.by===(p.character?.name??p.name)&&!k.claim).length;
  const grew=p.began?grewSince(p).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0]:null;
- return {tried:acts.length,worked:acts.filter(e=>successful(e.result)).length,work,practiced:p.events.filter(e=>e.type==='development').length,deals,kept,broke,shared,told,opened:room.ledger.filter(e=>e.type==='route-opened'&&e.by===p.id).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),goals:p.objectives.filter(o=>o.done).length,goalsOf:p.objectives.length,grew:grew?grew.trait:null,way:room.routes.find(r=>r.id===p.plan)?.name??null};
+ return {tried:acts.length,worked:acts.filter(e=>successful(e.result)).length,work,practiced:p.events.filter(e=>e.type==='development').length,deals,kept,broke,shared,told,opened:room.ledger.filter(e=>e.type==='route-opened'&&e.by===p.id).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),goals:p.objectives.filter(o=>o.done).length,goalsOf:p.objectives.length,grew:grew?grew.trait:null,way:room.routes.find(r=>r.id===p.plan)?.name??null,
+  sold:p.events.filter(e=>e.type==='offer'&&e.taken).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),
+  fate:p.escaped===undefined?null:settingOf(room).fate?.(room,p)??null}; /* fate: how it ended for this person and why, in the world's own words */
 }
 // After the game: how one character came out of it. What went well and what was missing are read from what they really did.
 export function reviewOf(room,p){
@@ -911,9 +913,15 @@ const listOf=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]??'';
 // The whole story stays on the screen for the players to read.
 export function spokenEnding(room){
  const full=epilogue(room).split('\n'),n=room.players.length,name=p=>p.character?.name??p.name;
- const total=p=>Object.values(deedsOf(room,p).work).reduce((a,b)=>a+b,0),most=[...room.players].sort((a,b)=>total(b)-total(a))[0];
- const part=p=>{const d=deedsOf(room,p),w=Object.entries(d.work).sort((a,b)=>b[1]-a[1]);
-  return d.broke?'broke a promise':d.opened.length?'opened the '+d.opened[0]:p===most&&total(p)>0&&n>2?'did the most work for the table':w.length?'worked most on the '+w[0][0]:d.kept?'kept every promise':d.told||d.shared?'shared what they knew':d.practiced?'worked on their own skills':'stayed out of the work'};
+ // One line each: the thing that person did that mattered most, then how it ended for them and why.
+ const part=p=>{const d=deedsOf(room,p),w=Object.entries(d.work).filter(x=>x[0]!=='everyone').sort((a,b)=>b[1]-a[1]),top=w[0]&&room.routes.find(r=>r.name===w[0][0]);
+  const lead=top&&n>1&&Object.entries(top.contributors??{}).sort((a,b)=>b[1]-a[1])[0]?.[0]===p.id;
+  const good=d.opened.length?'opened the '+d.opened[0]:w.length?(lead?'did most of the work on the ':'worked on the ')+w[0][0]:d.kept?'kept every promise':d.told||d.shared?'shared what they knew':null;
+  const bad=d.sold.length?'took a private job that set the '+d.sold[0]+' back':d.broke?'broke a promise':null;
+  const did=good&&bad?good+', '+bad:good??bad??(d.practiced?'worked on their own skills':'stayed out of the work'),f=d.fate;
+  if(!f)return did;const turn=bad?f.ok:!!good&&!f.ok; /* "but" where the ending goes against what they did */
+  const said=w[0]&&did.endsWith('the '+w[0][0])&&f.text.endsWith('the '+w[0][0])?f.text.slice(0,-('the '+w[0][0]).length)+'it':f.text; /* never the same place twice in one line */
+  return did+(turn?', but ':good&&bad?', and ':' and ')+said};
  return [...full.filter(l=>!/tried to push aboard/.test(l)).slice(0,2),...room.players.map(p=>name(p)+' '+part(p)+'.')].filter(Boolean).join('\n');
 }
 export function epilogue(room){
