@@ -36,10 +36,11 @@ export async function identity(req,env,path,readState){
   const b=await req.json().catch(()=>({}));if(!/^[0-9a-f]{64}$/.test(b?.code||''))return {status:400,data:{error:'Try signing in again.'}};
   const r=await call('signin',{code:b.code},env);return r.status===200?{status:200,data:{id:issue(r.data.profile_id,r.data.name,env),name:r.data.name}}:r;
  }
- const claim=req.method==='POST'&&/^\/api\/rooms\/([A-Fa-f0-9]{6})\/claim$/.exec(path),games=req.method==='GET'&&path==='/api/my-games';
- if(!claim&&!games)return null;
+ const claim=req.method==='POST'&&/^\/api\/rooms\/([A-Fa-f0-9]{6})\/claim$/.exec(path),games=req.method==='GET'&&path==='/api/my-games',credits=req.method==='GET'&&path==='/api/my-credits';
+ if(!claim&&!games&&!credits)return null;
  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
  if(games)return call('games',{profile_id:who.p},env);
+ if(credits)return call('balance',{profile_id:who.p},env);
  const seat=await readState(claim[1].toUpperCase());if(!seat.ok)return {status:seat.status,data:{error:'Your player session is invalid.'}};
  const row=claimFor(await seat.json(),who);return row?call('claim',row,env):{status:400,data:{error:'No player here.'}};
 }
