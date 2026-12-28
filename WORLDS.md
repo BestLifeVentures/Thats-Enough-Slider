@@ -26,6 +26,15 @@ The game and its worlds are kept apart so a change lands in one place.
 | 12 | Its own words | `words` | Every world after the first replaces each of the first world's own words (`vocabulary` in `island.mjs`). The test fails if one is left on screen. |
 | 13 | The AI's setting | `ai` | What the place is, what is real there, and what each route id means. |
 | 14 | Who trades what | `stockFloor` | Optional. Who always has a little to trade. |
+| 15 | What each place needs | `shape` on each route | How much of each of the six kinds of work the place needs. It also decides where a character's ability starts. |
+| 16 | Abilities | `abilities` | One name per route: what a character gets better at there. |
+| 17 | Private offers | `offers` | A local pays one player to set a place back. |
+| 18 | Troubles | `troubles` | What goes wrong at a place, which talents fix it, and what is lost if nobody does. |
+| 19 | Open or private | `open` | `true` when everyone may see who is doing what. Left out, the world is private. |
+| 20 | How it ended for one person | `fate(room, p)` | Optional. One short clause read aloud at the end, with the reason. |
+| 21 | Leveling pace | `xpPace` | Optional. Scales XP so a game here pays about what an Island game pays. |
+
+How the shared rules work is in `docs/HOW_THE_GAME_WORKS.md`. Read it first.
 
 ## Known limits
 
