@@ -310,3 +310,9 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 .card.tells input{width:22px;height:22px;flex:none;margin:0}
 .card.tells small{display:block}
 .card.team .row{flex-wrap:wrap}
+
+/* Hand off a job */
+.handsheet .chips{display:flex;flex-wrap:wrap;gap:8px}.handsheet .chip.on{background:var(--accent,#f5c542);color:#111}.hand-pay{gap:8px}.hand-pay select,.hand-pay input{flex:1;min-width:0}
+
+/* The world card inside the game */
+.wcard-in .wcard{display:grid;gap:6px}
