@@ -327,6 +327,11 @@ export class GameCoordinator{
      if(req.method!=='POST')reject(404,'Not found.');
      roundCheck(r,b);
      if(r.paused&&!['pause','resume','end','leave','begin','rename'].includes(op))reject(409,r.paused.opening?'The clock starts when the opening is over.':'The game is paused.');
+     // The starter's O credits pay for this game. When they run out the game pauses for everyone until there are more.
+     // Looked at when something is typed, at most once a minute; a balance that cannot be read never stops a game.
+     if(op==='act'&&r.payer&&live(r)&&!r.paused&&Date.now()-(r.creditAt??0)>60000){r.creditAt=Date.now();const left=await creditsOf(r.payer,this.env);
+       if(left!==null&&left<=0){pauseRoom(r,Date.now(),null);if(r.paused)r.paused.credits=true;await this.persist(r,vaults);return shown()}}
+     if(op==='resume'&&r.paused?.credits){const left=await creditsOf(r.payer,this.env);if(left!==null&&left<=0)reject(402,'Still out of O credits. The one who started the game adds some in O, then anyone taps Resume.')}
      switch(op){
        // Anyone at the table can stop the clock and start it again. A pause nobody comes back to ends the game after a week.
        case 'pause':if(live(r)){if(r.paused?.opening)break;pauseRoom(r,Date.now(),screen?null:p.name);break}if(r.phase!=='connect')reject(409,'There is no round to pause.');if(!r.paused){r.paused={left:Math.max(15000,r.deadline-Date.now()),by:screen?null:p.name};r.deadline=Date.now()+7*DAY}break;

@@ -86,6 +86,7 @@ Practice players only, seed 7, 2026-12-27 and 28. Do not re-measure on every bui
 
 - A game started on a phone by someone signed in charges its AI text and narrator voice to that person's O credits. Started signed out, nobody is charged.
 - Who may start a game: someone with the host code, or someone signed in on their own phone with O credits left. A game started on a TV still needs the host code.
+- When the starter's O credits reach zero the game pauses for everyone, with nothing lost, until there are more. It is checked when someone types, at most once a minute.
 - Call minutes are Bubble's own minutes, charged by the room to each person.
 
 ## Playing apart
