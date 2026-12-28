@@ -325,3 +325,5 @@ body[data-theme=ice] .island-view{background:url(/art/christmas.webp) 50% 30%/co
 
 /* Played in a Bubble room: a fifth tab, Talk */
 .tabbar:has(.t-talk){grid-template-columns:repeat(5,1fr)}
+
+.t-talk{position:relative}.t-talk .bang{position:absolute;top:4px;right:6px;width:16px;height:16px;border-radius:50%;background:#e0a526;color:#17141f;font-size:12px;font-weight:800;display:grid;place-items:center}
