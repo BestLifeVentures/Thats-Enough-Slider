@@ -669,7 +669,7 @@ function resolveAction(room,p,a,outcome,publicEvents,round){const odds=live(room
      else if(!npc)p.privateUpdates.push('You keep your '+a.spend+' Coin: it did not work.');
      else if(npc.coinPreference<=0){p.coinRefused=[...new Set([...(p.coinRefused??[]),npc.id])];p.privateUpdates.push('You keep your '+a.spend+' Coin: the '+role+' does not take Coin. Something else may matter more to them.')}
      else p.privateUpdates.push('You keep your '+a.spend+' Coin: the '+role+' is only paid when the job works.');}a.result=result;
-   record(p,{type:'action',round,id:a.id,target:a.target,npc:a.npc??(room.npcs.find(n=>namesLocal(n,a.text))?.id||(a.spend||a.stage==='win'||['contact','passage'].includes(a.via)?localAt(room,a,route)?.id:undefined)),intent:a.intent,result,ap:a.ap,units:a.scope??1});
+   record(p,{type:'action',round,id:a.id,target:a.target,npc:a.npc??(room.npcs.find(n=>namesLocal(n,a.text))?.id||(a.spend||a.stage==='win'||['contact','passage'].includes(a.via)?localAt(room,a,route)?.id:undefined)),intent:a.intent,result,ap:a.ap,units:a.scope??1,said:safeText(a.text,160),led:a.ruling?.means??undefined,gain:amount||undefined}); /* said/led/gain: the ending tells what a person tried in their own words and what came of it */
    // Doing a kind of work well makes it a little cheaper next time. Slower the better you already are.
    if(energetic(room)&&a.style&&successful(result))practiceStyle(p,a.style);
    let detail=OUTCOME[result]??result;
@@ -755,6 +755,7 @@ export function deedsOf(room,p){
  const shared=room.players.reduce((n,o)=>n+(o.id===p.id?0:o.knowledge.filter(k=>k.from===(p.character?.name??p.name)).length),0),told=(room.public??[]).filter(k=>k.by===(p.character?.name??p.name)&&!k.claim).length;
  const grew=p.began?grewSince(p).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0]:null;
  return {tried:acts.length,worked:acts.filter(e=>successful(e.result)).length,work,practiced:p.events.filter(e=>e.type==='development').length,deals,kept,broke,shared,told,opened:room.ledger.filter(e=>e.type==='route-opened'&&e.by===p.id).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),goals:p.objectives.filter(o=>o.done).length,goalsOf:p.objectives.length,grew:grew?grew.trait:null,way:room.routes.find(r=>r.id===p.plan)?.name??null,
+  moves:acts.filter(e=>e.said).map(e=>({e,w:(successful(e.result)?2:0)+(['improvise','invent'].includes(e.intent)?2:0)+(e.gain??0)})).sort((x,y)=>y.w-x.w).slice(0,4).map(({e})=>({said:e.said,on:room.routes.find(r=>r.id===e.target)?.name,worked:successful(e.result),led:e.led,moved:e.gain})),
   sold:p.events.filter(e=>e.type==='offer'&&e.taken).map(e=>room.routes.find(r=>r.id===e.route)?.name).filter(Boolean),
   fate:p.escaped===undefined?null:settingOf(room).fate?.(room,p)??null}; /* fate: how it ended for this person and why, in the world's own words */
 }

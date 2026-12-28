@@ -111,6 +111,7 @@ test('the ending is read aloud short: how it went, then one line for each person
  for(const x of r.players)assert.equal(said.filter(l=>l.startsWith(x.character.name+' ')).length,1);assert.ok(said.slice(-3).every(l=>l.split(' ').length<=24));
  for(const x of r.players)assert.match(said.find(l=>l.startsWith(x.character.name+' ')),x.escaped?/got out on/:/left behind|never chose|put off/); /* each line says how it ended for that person and why */
  assert.match(said.find(l=>l.startsWith(p.character.name+' ')),/work on the Harbor ferry/);
+ const {deedsOf}=await import('../src/engine.mjs');assert.equal(deedsOf(r,p).moves[0].said,'Help with the Harbor ferry');assert.equal(deedsOf(r,p).moves[0].worked,true); /* the narrator is told what a person tried, in their own words */
  r.voiceId='v1';assert.equal(voiceJob(r,'v1').lines.join(' ').includes('Nobody went to'),false);assert.equal(view(r,p).spoken,spokenEnding(r));assert.equal(view(r,p).story,r.story.at(-1));
  r.spoken='Short and sweet.';assert.deepEqual(voiceJob(r,'v1').lines,['Short and sweet.']);
 });
