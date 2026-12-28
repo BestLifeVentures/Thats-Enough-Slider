@@ -1,7 +1,7 @@
 import { tvPairs } from './tv.mjs';
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { identity,readId,chargeVoice } from './identity.mjs';
+import { identity,readId,chargeVoice,creditsOf } from './identity.mjs';
 import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,setTells,askHelp,joinJob,fixTrouble,answerOffer,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
@@ -230,7 +230,11 @@ export class GameCoordinator{
    if(tvm&&req.method==='POST'){this.limit(req,'tvset',30);const b=await readBody(req),c=String(b.room||'').toUpperCase(),index=await this.locked(()=>this.cleanup());if(!index[c])reject(404,'No game has that code.');
      return (this.tv??=tvPairs()).set(tvm[1],c)?json(200,{ok:true}):json(404,{error:'That TV code has run out. Look at the TV for a new one.'})}
    if(req.method==='POST'&&path==='/api/rooms'){
-     this.limit(req,'create',15);const b=await readBody(req);gate(this.env,b.accessCode);
+     this.limit(req,'create',15);const b=await readBody(req);
+     // Who may start a game: someone with the host code, or someone signed in on their own phone with O credits left (the game spends them).
+     const signed=b.screen===true||b.accessCode?null:readId(req.headers.get('x-blv-id'),this.env);
+     if(signed?.p){if(!requiredCode(this.env))reject(503,'Hosting is not switched on.');const left=await creditsOf(signed.p,this.env);if(left===null)reject(502,'Could not read your O credits. Try again, or use a host code.');if(left<=0)reject(402,'You are out of O credits. Add some in O, then start the game.')}
+     else gate(this.env,b.accessCode);
      return this.locked(async()=>{
        const index=await this.cleanup();
        const max=Math.min(50,Math.max(1,Number(this.env.MAX_PLAYTEST_ROOMS)||20));

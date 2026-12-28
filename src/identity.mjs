@@ -18,6 +18,8 @@ async function call(op,body,env){
 }
 // The narrator's voice, charged to the O credits of the signed-in person who started the game. 40 millionths of a dollar a letter
 // (the voice costs us about 30). Never holds a game up: a failed charge is logged and the voice still plays.
+// What a signed-in person has left, in millionths of a dollar. null when it cannot be read: the caller then asks for the host code.
+export async function creditsOf(profile,env){try{const r=await call('balance',{profile_id:profile},env);return r.status===200?Number(r.data.micros)||0:null}catch{return null}}
 export const VOICE_MICROS=40;
 export async function chargeVoice(profile,letters,env){
  if(!/^[0-9a-f-]{36}$/.test(profile||'')||!(letters>0))return null;

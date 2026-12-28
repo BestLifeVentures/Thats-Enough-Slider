@@ -55,3 +55,5 @@ Optional scene art uses the owner-configured OpenAI-compatible image adapter: se
 - `docs/CHARACTER_REVIEW.md` — character approval checkpoint
 - `docs/DEPLOYMENT.md` — planned Cloudflare + Supabase architecture and gaps
 - `supabase/migrations/0001_draft.sql` — unexecuted schema proposal
+
+How the game works today: `docs/HOW_THE_GAME_WORKS.md`. What a world file holds: `WORLDS.md`.

@@ -33,6 +33,7 @@ The game and its worlds are kept apart so a change lands in one place.
 | 19 | Open or private | `open` | `true` when everyone may see who is doing what. Left out, the world is private. |
 | 20 | How it ended for one person | `fate(room, p)` | Optional. One short clause read aloud at the end, with the reason. |
 | 21 | Leveling pace | `xpPace` | Optional. Scales XP so a game here pays about what an Island game pays. |
+| 22 | Its own tab names | `tabs` | Optional. `{board, character, agreements, actions}`: the words on the phone's top row. Left out, they read World · Character · Deals · Act. |
 
 How the shared rules work is in `docs/HOW_THE_GAME_WORKS.md`. Read it first.
 

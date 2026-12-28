@@ -85,7 +85,7 @@ Practice players only, seed 7, 2026-12-27 and 28. Do not re-measure on every bui
 ## Money for playing
 
 - A game started on a phone by someone signed in charges its AI text and narrator voice to that person's O credits. Started signed out, nobody is charged.
-- Starting a game still needs the host code.
+- Who may start a game: someone with the host code, or someone signed in on their own phone with O credits left. A game started on a TV still needs the host code.
 - Call minutes are Bubble's own minutes, charged by the room to each person.
 
 ## Playing apart
@@ -104,4 +104,4 @@ Practice players only, seed 7, 2026-12-27 and 28. Do not re-measure on every bui
 | Under Cover | designed | Venue · Cover · Deals · Act |
 | The Draft | designed | League · Team · Trades · Manager |
 
-Per-world tab names are agreed and not built: today every world shows the first row.
+A world names its own tabs with `tabs` in its file. The four designed worlds are listed on the start screen as coming soon; none is built.
