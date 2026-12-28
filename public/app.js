@@ -77,7 +77,7 @@ const ICON={
 const ic=n=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICON[n]||ICON.star)+'</svg>';
 function notify(message){toast.textContent=message;toast.hidden=false;setTimeout(()=>toast.hidden=true,4200)}
 async function request(path,method='GET',payload,token=session?.token){
- const res=await fetch(path,{method,signal:globalThis.AbortSignal?.timeout?.(method==='GET'?12000:60000),headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify(payload):undefined});
+ const res=await fetch(path,{method,signal:globalThis.AbortSignal?.timeout?.(method==='GET'?12000:60000),headers:{...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{}),...(path==='/api/rooms'&&typeof blv!=='undefined'&&blv?{'X-BLV-Id':blv.id}:{})},body:payload?JSON.stringify(payload):undefined});
  const data=await res.json();if(!res.ok)throw new Error(data.error||'Request failed.');return data;
 }
 async function mutate(op,payload={}){if(busy)return false;busy=true;try{state=await request('/api/rooms/'+session.code+'/'+op,'POST',{...payload,expectedRound:v3()?undefined:state?.round});render();return true;}catch(e){askProblem=op==='act'?e.message:'';if(op!=='act')notify(e.message);return false;}finally{busy=false}}

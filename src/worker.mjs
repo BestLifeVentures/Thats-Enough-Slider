@@ -239,6 +239,8 @@ export class GameCoordinator{
        if(open()>=max)reject(503,'Too many games are open. Try again later.');
        let code;do{code=randomBytes(3).toString('hex').toUpperCase()}while(index[code]);
        const r=createRoom({code,hostName:b.hostName,duration:b.duration,balanced:b.balanced,christmas:b.christmas,world:b.world,fast:b.fast,screen:b.screen===true,difficulty:b.difficulty,hints:b.hints===true});
+       // Started by someone signed in: what the game's AI uses is charged to that person's O credits. Started signed out: as before.
+       const starter=readId(req.headers.get('x-blv-id'),this.env);if(starter?.p)r.payer=starter.p;
        r.voice=cleanVoice(b.voice);r.introId=randomUUID();r.introTries=0;if(r.screenToken){await this.persist(r);return json(201,{code,screenToken:r.screenToken})}
        const vaults={},a=await this.getAccount(vaults,b.vaultToken);attach(r.players[0],a);
        await this.persist(r,vaults);

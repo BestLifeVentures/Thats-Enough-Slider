@@ -17,6 +17,7 @@ export async function complete(room,system,user,env,kind='classify'){
  const claude=anthropicProvider(env),story=kind!=='classify',model=story?c.narrator:c.model,tokens=kind==='master'?6000:story?3500:600;
  const url=c.base.replace(/\/$/,'')+(claude?'/messages':'/chat/completions');
  const headers=claude?{'content-type':'application/json','x-api-key':c.key,'anthropic-version':'2023-06-01'}:{'content-type':'application/json',authorization:'Bearer '+c.key};
+ if(claude&&/^[0-9a-f-]{36}$/.test(room?.payer||''))headers['x-blv-payer']=room.payer; /* whose O credits this call spends; only our own door reads it */
  const userText=JSON.stringify(user);
  const body=claude?{model,max_tokens:tokens,...(kind==='master'?{output_config:{effort:'medium'}}:{}),system,messages:[{role:'user',content:userText}]}:{model,messages:[{role:'system',content:system},{role:'user',content:userText}],temperature:0.2,max_tokens:tokens};
  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(kind==='master'?110000:kind==='rule'?30000:story?75000:12000)});
