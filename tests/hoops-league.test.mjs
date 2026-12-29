@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf } from '../src/hoops/league.mjs';
+import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
+import { CAP, overall } from '../src/hoops/game.mjs';
+
+test('the founding draft: one board, every franchise ends with 8 athletes, a region, a coach and 3 rules under the cap', () => {
+  const league = autoDraft(foundLeague(3));
+  assert.equal(league.phase, 'season');
+  for (const t of league.teams) {
+    assert.deepEqual(needs(t), { athlete: 0, region: 0, coach: 0, rule: 0 }, t.name);
+    assert.ok(spent(t) <= CAP, `${t.name} spent ${spent(t)}`); assert.equal(t.home.length, 2); assert.ok(t.away);
+    for (const c of [...t.athletes, t.region, t.coach, ...t.rules]) assert.ok(c.seasons >= 1 && c.seasons <= 3);
+  }
+});
+test('your pick: only on your turn, only what fits, and the order turns around', () => {
+  const league = foundLeague(4, { you: 0 }), first = onClock(league), other = league.teams.find((t) => t !== first);
+  const card = league.board.find((c) => c.kind === 'athlete');
+  assert.throws(() => take(league, other.id, card.id), /not your pick/);
+  const p = priceOf(league, card); take(league, first.id, card.id, 3);
+  assert.equal(first.athletes[0].seasons, 3); assert.equal(spent(first), p); assert.notEqual(onClock(league), first);
+  const region = league.board.find((c) => c.kind === 'region'); first.region = { ...region, paid: 4 };
+  assert.match(cannotTake(league, first, region), /No room/);
+});
+test('three seasons play through: games, playoffs, the summer, a new draft', () => {
+  const league = autoDraft(foundLeague(5));
+  for (let s = 1; s <= 3; s++) {
+    for (let i = 0; i < 3; i++) playStretch(league, i);
+    assert.equal(league.games.length, 132);
+    const you = standings(league)[0], a = you.athletes[0], before = [a.scoring, a.iq];
+    if (you.shift > 0) { spendShift(league, you.id, a.id, 'scoring', 'iq'); assert.deepEqual([a.scoring, a.iq], [before[0] - 1, before[1] + 1]); }
+    const changes = endSeason(league, playoffs(league));
+    assert.ok(changes.length > 80); assert.ok(changes.every((c) => c.why));
+    assert.equal(league.season, s + 1); assert.ok(league.board.filter((c) => c.rookie).length >= 20);
+    autoDraft(league);
+    for (const t of league.teams) { assert.equal(t.athletes.length, 8, `${t.name} season ${s + 1}`); assert.ok(t.region && t.coach && t.rules.length === 3); assert.ok(spent(t) <= CAP); assert.ok(t.athletes.every((x) => x.age < 35 && overall(x) > 40)); }
+  }
+});

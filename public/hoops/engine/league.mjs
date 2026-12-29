@@ -1,0 +1,133 @@
+// Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
+import { ATTRS, RULES, REGIONS, CAP, makeAthlete, overall, price, rng } from './game.mjs';
+import { standings, playoffs, lottery } from './season.mjs';
+
+export const ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
+const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox'];
+const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
+const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe'];
+const WORD = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
+
+/** A new athlete for the board. Rookies are 19 to 21 with room to grow; the rest already have a past. */
+export function newAthlete(r, id, { rookie = false } = {}) {
+  const a = makeAthlete(r, { id, name: FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)] });
+  a.age = rookie ? 19 + Math.floor(r() * 3) : 22 + Math.floor(r() * 11);
+  a.rookie = rookie;
+  if (rookie) for (const k of ATTRS) a[k] = Math.max(45, a[k] - 8);
+  a.potential = Math.min(96, overall(a) + (a.age < 25 ? 3 + Math.floor(r() * 12) : 0));
+  a.kind = 'athlete'; a.shifted = 0; return a;
+}
+/** A head coach: one line, the one attribute that counts more for their five. */
+const newCoach = (r, i) => { const lifts = ATTRS[i % 6], boost = 2 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, name: COACH[i % COACH.length], lifts, boost, line: `${WORD[lifts]} counts ${boost} more for their five.`, price: boost + 1 }; };
+
+/** A league and its founding board: every kind of card on one board. */
+export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' } = {}) {
+  const r = rng(seed), board = [];
+  for (let i = 0; i < size * ROSTER + 24; i++) board.push(newAthlete(r, 'a' + i, { rookie: r() < 0.2 }));
+  REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
+  for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
+  for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: 1 });
+  const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
+  const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0 }, phase: 'draft', log: [] };
+}
+
+export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
+export const spent = (t) => [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean).reduce((s, c) => s + (c.paid ?? 0), 0);
+export const needs = (t) => ({ athlete: ROSTER - t.athletes.length, region: t.region ? 0 : 1, coach: t.coach ? 0 : 1, rule: RULE_CARDS - t.rules.length });
+const needCount = (t) => Object.values(needs(t)).reduce((a, b) => a + b, 0);
+const floorCost = { athlete: 2, region: 4, coach: 3, rule: 1 };
+/** Whose pick it is. The order turns around each round. A franchise with nothing left to fill is passed over. */
+export function onClock(league) {
+  const n = league.teams.length, by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
+  for (let guard = 0; guard < n * 2; guard++) {
+    const round = Math.floor(league.draft.pick / n), i = league.draft.pick % n;
+    const t = by[league.draft.order[round % 2 ? n - 1 - i : i]];
+    if (needCount(t) > 0) return t;
+    league.draft.pick++;
+  }
+  return null;
+}
+/** Why a card cannot be taken, or null when it can. */
+export function cannotTake(league, team, card) {
+  const need = needs(team);
+  if (!need[card.kind]) return `No room for another ${card.kind}.`;
+  let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k];
+  if (spent(team) + priceOf(league, card) + reserve > CAP) return 'That would leave too little under the cap to fill the rest.';
+  return null;
+}
+/** Take one card for one to three seasons. */
+export function take(league, teamId, cardId, seasons = 2) {
+  const team = league.teams.find((t) => t.id === teamId), card = league.board.find((c) => c.id === cardId);
+  if (!team || !card) throw new Error('No such card.');
+  if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
+  const why = cannotTake(league, team, card); if (why) throw new Error(why);
+  card.paid = priceOf(league, card); card.seasons = Math.min(3, Math.max(1, seasons)); card.rookie = false;
+  league.board.splice(league.board.indexOf(card), 1);
+  if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
+  else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
+  league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);
+  if (league.phase === 'draft') { league.draft.pick++; if (!onClock(league)) league.phase = 'season'; }
+  return card;
+}
+/** The computer's pick: the card that helps most that it can still afford. Also used when a timer runs out. */
+export function autoPick(league, teamId) {
+  const team = league.teams.find((t) => t.id === teamId), need = needs(team);
+  const kind = need.region ? 'region' : need.athlete > 3 ? 'athlete' : need.coach ? 'coach' : need.athlete ? 'athlete' : 'rule';
+  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.boost : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
+  const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
+  const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
+  if (!best) { league.draft.pick++; if (!onClock(league)) league.phase = 'season'; return null; }
+  return take(league, teamId, best.id, kind === 'athlete' && best.age < 25 ? 3 : 2);
+}
+export function autoDraft(league, until = () => false) { for (let t; league.phase === 'draft' && (t = onClock(league)) && !until(t);) autoPick(league, t.id); return league; }
+
+/** Move one point between two attributes of one athlete. Costs one Shift point; five at most on an athlete a season. */
+export function spendShift(league, teamId, athleteId, from, to) {
+  const team = league.teams.find((t) => t.id === teamId), a = team?.athletes.find((x) => x.id === athleteId);
+  if (!a || from === to || !ATTRS.includes(from) || !ATTRS.includes(to)) throw new Error('Pick an athlete and two different attributes.');
+  if (team.shift < 1) throw new Error('No Shift points left.');
+  if ((a.shifted || 0) >= SHIFT_MOST) throw new Error(`${a.name} has been moved ${SHIFT_MOST} times this season.`);
+  if (a[from] <= 40 || a[to] >= 99) throw new Error('That number cannot move further.');
+  a[from]--; a[to]++; a.shifted = (a.shifted || 0) + 1; team.shift--; return a;
+}
+
+/** One athlete's change over a summer, with the reason in plain words. */
+export function develop(r, a, trains) {
+  const before = overall(a), notes = [];
+  if (a.age < 25) { for (const k of ATTRS) if (overall(a) < a.potential) a[k] = Math.min(99, a[k] + Math.floor(r() * 4) + (k === trains ? 2 : 0)); if (overall(a) > before) notes.push('still growing'); }
+  else if (a.age >= 30) { a.athleticism = Math.max(40, a.athleticism - 1 - Math.floor(r() * 3)); if (a.age >= 32) a.scoring = Math.max(40, a.scoring - 1 - Math.floor(r() * 3)); notes.push('slowing with age'); }
+  a.age++; a.shifted = 0;
+  return { id: a.id, name: a.name, from: before, to: overall(a), why: notes[0] || 'in their prime' };
+}
+
+/**
+ * The summer after the playoffs: everyone ages and changes, contracts run down, the oldest retire, a rookie class arrives,
+ * and the draft order is set by the lottery. keep(team, card) says whether a franchise re-signs an expiring card (at its price tag).
+ */
+export function endSeason(league, result, { keep } = {}) {
+  const r = rng(league.seed * 97 + league.season), changes = [];
+  for (const t of league.teams) {
+    for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
+    const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
+    for (const c of cards) {
+      c.seasons--;
+      if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
+      const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
+      const tag = c.kind === 'athlete' ? price(c) : c.price;
+      const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= CAP);
+      if (stay) { c.paid = tag; c.seasons = 2; continue; }
+      if (c.kind === 'athlete') t.athletes.splice(t.athletes.indexOf(c), 1); else if (c.kind === 'region') t.region = null; else if (c.kind === 'coach') t.coach = null; else t.rules.splice(t.rules.indexOf(c), 1);
+      delete c.paid; if (!retiring) { c.unsigned = 0; league.board.push(c); }
+      league.log.push(retiring ? `${c.name} retired.` : `${t.name} let ${c.name} go.`);
+    }
+  }
+  league.board = league.board.filter((c) => c.kind !== 'athlete' || (develop(r, c), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
+  for (let i = 0; i < ROOKIES_A_SEASON; i++) league.board.push(newAthlete(r, 'a' + league.next++, { rookie: true }));
+  const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
+  for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
+  Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0 }, phase: 'draft', champion: result.champion.id });
+  if (!onClock(league)) league.phase = 'season';
+  return changes;
+}
+export { standings, playoffs };
