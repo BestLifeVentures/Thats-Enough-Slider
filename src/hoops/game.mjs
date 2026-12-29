@@ -51,9 +51,7 @@ const avg = (t, k) => t.reduce((s, a) => s + a[k], 0) / t.length;
 /** What a point of each attribute is worth under these house rules. Used to pick a five without seeing the opponent. */
 export function weights(rules = {}) {
   const w = { scoring: 1, playmaking: 1, defense: 1, rebounding: 1, athleticism: 1, iq: 1 };
-  if (rules.noBlocks) w.athleticism = 0;
-  if (rules.secondTries3) w.rebounding = 1.4;
-  if (rules.stealPoint) w.defense = 1.3;
+  for (const id of Object.keys(rules)) if (rules[id]) for (const [k, v] of Object.entries(RULES[id]?.weigh || {})) w[k] *= v;
   return w;
 }
 /** The computer's five: the best of the eight for this floor and these rules. It never sees the other side. */
@@ -74,7 +72,7 @@ const pickBy = (r, t, k, skip) => {
   const w = t.map((a) => (a === skip ? 0 : Math.max(1, a[k] - 40))); let x = r() * w.reduce((s, v) => s + v, 0);
   for (let i = 0; i < t.length; i++) { x -= w[i]; if (x <= 0) return t[i]; } return t[t.length - 1];
 };
-const night = (r, t) => t.map((a) => { const n = { ...a }; for (const k of ATTRS) { const s = k === 'scoring' ? P.nightScoring : P.nightOther; n[k] = a[k] + (r() * 2 - 1) * s; } return n; });
+const night = (r, t, rules) => t.map((a) => { const n = { ...a }; for (const k of ATTRS) { const s = rules.steadyNights ? 0 : k === 'scoring' ? P.nightScoring * (rules.wildNights ? 2 : 1) : P.nightOther; n[k] = a[k] + (r() * 2 - 1) * s; } return n; });
 
 /**
  * One game. home and away are fives; setting = { floor, crowd, rules } belongs to the home side
@@ -83,42 +81,48 @@ const night = (r, t) => t.map((a) => { const n = { ...a }; for (const k of ATTRS
  */
 export function playGame(home, away, setting = {}, seed = 1, { log = false } = {}) {
   const r = rng(seed), rules = setting.rules || {};
-  const H = night(r, totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0 }));
-  const A = night(r, totals(away, { floor: setting.floor }));
+  const H = night(r, totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0 }), rules);
+  const A = night(r, totals(away, { floor: setting.floor }), rules);
+  const turns = rules.longGame ? 60 : rules.shortGame ? 40 : TURNS, tryMax = rules.fourTries ? 4 : rules.oneTry ? 1 : P.tries;
+  const pm = rules.noPasses ? 0.5 : rules.passingDouble ? 1.5 : 1, hot = [null, null];
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 };
   const score = [0, 0], plays = [];
   const say = (side, text) => { if (log) plays.push({ side, text, score: [...score] }); };
   const turn = (O, D, side) => {
-    for (let tries = 0; tries < P.tries; tries++) {
-      if (r() < clamp(P.lost + (avg(D, 'defense') - AVERAGE) * P.lostDefense - (avg(O, 'iq') - AVERAGE) * P.lostIq)) {
+    for (let tries = 0; tries < tryMax; tries++) {
+      if (r() < clamp(P.lost * (rules.looseHands ? 2 : 1) * (rules.safeHands ? 0.5 : 1) + (avg(D, 'defense') - AVERAGE) * P.lostDefense - (avg(O, 'iq') - AVERAGE) * P.lostIq * (rules.smartGame ? 2 : 1))) {
         const who = pickBy(r, O, 'playmaking'), by = pickBy(r, D, 'defense');
         stat[who.id].to++; stat[by.id].stl++;
         if (rules.stealPoint) { score[1 - side] += 1; stat[by.id].pts += 1; }
         return say(side, `${who.name} loses it. Steal, ${by.name}.`);
       }
-      const shooter = pickBy(r, O, 'scoring');
-      const passed = r() < clamp(P.pass + (avg(O, 'playmaking') - AVERAGE) * P.passPlaymaking);
+      const star = O.reduce((b, a) => (a.scoring > b.scoring ? a : b));
+      const shooter = rules.hotHand && hot[side] ? hot[side] : rules.starBall && r() < 0.5 ? star : rules.shareBall ? O[Math.floor(r() * O.length)] : pickBy(r, O, 'scoring');
+      hot[side] = null;
+      const passed = pm > 0 && r() < clamp(P.pass + (avg(O, 'playmaking') - AVERAGE) * P.passPlaymaking * pm);
       const passer = passed ? pickBy(r, O, 'playmaking', shooter) : null;
       let missed = true;
-      if (!rules.noBlocks && r() < clamp(P.block + (avg(D, 'athleticism') - shooter.athleticism) * P.blockAthleticism)) {
+      if (!rules.noBlocks && r() < clamp((P.block + (avg(D, 'athleticism') - shooter.athleticism) * P.blockAthleticism) * (rules.blocksDouble ? 1.5 : 1))) {
         const by = pickBy(r, D, 'athleticism'); stat[by.id].blk++; say(side, `${by.name} blocks ${shooter.name}.`);
+        if (rules.blockPoint) { score[1 - side] += 1; stat[by.id].pts += 1; }
+        if (rules.blockedToDefense) { stat[by.id].reb++; return; }
       } else {
         const three = r() < P.three;
         const p = P.make + (shooter.scoring - AVERAGE) * P.makeScoring - (avg(D, 'defense') - AVERAGE) * P.makeDefense
-          + (avg(O, 'playmaking') - AVERAGE) * P.makePlaymaking - (three ? P.threeHarder : 0);
+          + (avg(O, 'playmaking') - AVERAGE) * P.makePlaymaking * pm - (three ? P.threeHarder : 0) + (rules.openGame ? 0.06 : 0) - (rules.tightGame ? 0.06 : 0);
         if (r() < clamp(p)) {
-          const pts = tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2;
-          score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;
-          return say(side, `${passer ? passer.name + ' passes to ' + shooter.name : shooter.name}. ${pts === 3 ? 'Three' : 'Two'}.`);
+          const pts = (tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2) + (passer && rules.passedPlus1 ? 1 : 0);
+          hot[side] = shooter; score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;
+          return say(side, `${passer ? passer.name + ' passes to ' + shooter.name : shooter.name}. ${pts} points.`);
         }
       }
-      if (missed && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding)) {
+      if (missed && tries < tryMax - 1 && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding * (rules.looseCoin ? 0.5 : 1))) {
         const by = pickBy(r, O, 'rebounding'); stat[by.id].reb++; say(side, `${by.name} takes the loose ball. Second try.`); continue;
       }
       const by = pickBy(r, D, 'rebounding'); stat[by.id].reb++; return;
     }
   };
-  for (let i = 0; i < TURNS; i++) { turn(H, A, 0); turn(A, H, 1); }
+  for (let i = 0; i < turns; i++) { turn(H, A, 0); turn(A, H, 1); }
   while (score[0] === score[1]) { turn(H, A, 0); turn(A, H, 1); }   // level at the end: keep playing
   return { score, won: score[0] > score[1] ? 'home' : 'away', stat, plays };
 }
@@ -135,3 +139,48 @@ export function impact(home, away, setting, athleteId, seed = 1, games = 500) {
   const mine = (h, a) => { const c = winChance(h, a, setting, seed, games); return side === 'home' ? c : 1 - c; };
   return mine(home, away) - (side === 'home' ? mine(swap(home), away) : mine(home, swap(away)));
 }
+
+/** The 24 house rules, four for each attribute. Every one is about something a manager can see on a card. */
+const rule = (favors, name, line, weigh) => ({ favors, name, line, weigh });
+export const RULES = {
+  starBall: rule('scoring', 'Star ball', 'The best scorer takes half the tries.', { scoring: 1.2 }),
+  hotHand: rule('scoring', 'Hot hand', 'Whoever scores takes the next try.', { scoring: 1.1 }),
+  wildNights: rule('scoring', 'Wild nights', 'Scoring swings twice as far.'),
+  steadyNights: rule('scoring', 'Steady nights', 'Nobody has a good or bad night.'),
+  passedPlus1: rule('playmaking', 'Good pass', 'A passed-to score is worth 1 more.', { playmaking: 1.4 }),
+  shareBall: rule('playmaking', 'Share the ball', 'All five shoot equally.', { scoring: 0.9 }),
+  passingDouble: rule('playmaking', 'Passing counts more', 'Playmaking counts one and a half times.', { playmaking: 1.5 }),
+  noPasses: rule('playmaking', 'Passing counts less', 'Playmaking counts half.', { playmaking: 0.5 }),
+  stealPoint: rule('defense', 'Steals are worth a point', 'A steal scores 1.', { defense: 1.3 }),
+  looseHands: rule('defense', 'Loose hands', 'Twice as many lost balls.', { defense: 1.2, iq: 1.3 }),
+  tightGame: rule('defense', 'Tight game', 'Every try is harder.'),
+  openGame: rule('defense', 'Open game', 'Every try is easier.'),
+  secondTries3: rule('rebounding', 'Second tries score 3', 'A score after a loose ball is worth 3.', { rebounding: 1.4 }),
+  fourTries: rule('rebounding', 'Four tries a turn', 'One more try after a miss.', { rebounding: 1.2 }),
+  oneTry: rule('rebounding', 'One try a turn', 'No second tries.', { rebounding: 0.2 }),
+  looseCoin: rule('rebounding', 'Scrappy', 'Rebounding counts half.', { rebounding: 0.5 }),
+  noBlocks: rule('athleticism', 'No blocks', 'Nothing is blocked.', { athleticism: 0 }),
+  blockPoint: rule('athleticism', 'Blocks are worth a point', 'A block scores 1.', { athleticism: 1.4 }),
+  blockedToDefense: rule('athleticism', 'Blocked means lost', 'A blocked ball goes to the blocking side.', { athleticism: 1.2 }),
+  blocksDouble: rule('athleticism', 'More blocks', 'Half as many blocks again.', { athleticism: 1.5 }),
+  safeHands: rule('iq', 'Safe hands', 'Half as many lost balls.', { iq: 0.6, defense: 0.8 }),
+  smartGame: rule('iq', 'Smart game', 'IQ counts twice.', { iq: 2 }),
+  longGame: rule('iq', 'Long game', '60 turns each.'),
+  shortGame: rule('iq', 'Short game', '40 turns each.'),
+};
+
+/** The twelve regions: the floor (for both fives), the crowd (home only) and what the training room grows. */
+const region = (name, plus, minus, crowd, trains) => ({ name, floor: { [plus]: 4, [minus]: -3 }, crowd, trains, price: { quiet: 4, loud: 6, fierce: 8 }[crowd] });
+export const REGIONS = [
+  region('Pacific Northwest', 'playmaking', 'athleticism', 'loud', 'iq'), region('Golden Coast', 'scoring', 'defense', 'quiet', 'scoring'),
+  region('Desert Southwest', 'athleticism', 'rebounding', 'quiet', 'athleticism'), region('Rocky Mountain', 'athleticism', 'scoring', 'fierce', 'rebounding'),
+  region('Great Plains', 'rebounding', 'playmaking', 'loud', 'defense'), region('Lone Star', 'scoring', 'iq', 'fierce', 'athleticism'),
+  region('Gulf Coast', 'playmaking', 'defense', 'loud', 'playmaking'), region('Deep South', 'defense', 'playmaking', 'fierce', 'rebounding'),
+  region('Great Lakes', 'defense', 'scoring', 'loud', 'defense'), region('Mid-Atlantic', 'iq', 'athleticism', 'loud', 'playmaking'),
+  region('New England', 'iq', 'rebounding', 'fierce', 'iq'), region('Appalachia', 'rebounding', 'iq', 'quiet', 'scoring'),
+];
+export const CAP = 120;
+/** An athlete's price tag: half a point for each point of Overall above 50. No tiers. */
+export const price = (a) => Math.max(1, (overall(a) - 50) * 0.5);
+/** Shift points from one game: 1 for every 5 points of the winning margin, 4 at most. Losing takes none away. */
+export const shiftPoints = (mine, theirs) => (mine > theirs ? Math.min(4, Math.floor((mine - theirs) / 5)) : 0);

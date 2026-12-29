@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRS, multiplier, makeAthlete, averageAthlete, totals, pickFive, playGame, winChance, impact, rng, overall } from '../src/hoops/game.mjs';
+import { RULES, REGIONS, CAP, price, shiftPoints, ATTRS, multiplier, makeAthlete, averageAthlete, totals, pickFive, playGame, winChance, impact, rng, overall } from '../src/hoops/game.mjs';
 
 const plain = (id, numbers = {}) => { const a = averageAthlete(); a.id = id; a.name = id; a.gives = {}; Object.assign(a, numbers); return a; };
 const five = (n, numbers) => Array.from({ length: 5 }, (_, i) => plain(n + i, numbers));
@@ -53,4 +53,21 @@ test('impact: an athlete who lifts four teammates moves the chance to win more t
   const lifter = plain('lifter', { iq: 95 }); lifter.gives = { iq: 'scoring' };
   const home = [lifter, ...five('h').slice(1)], away = five('a');
   assert.ok(impact(home, away, {}, 'lifter', 9, 400) > 0.03);
+});
+
+test('24 house rules, four for each attribute, and every one plays a whole game', () => {
+  const ids = Object.keys(RULES); assert.equal(ids.length, 24);
+  for (const k of ATTRS) assert.equal(ids.filter((id) => RULES[id].favors === k).length, 4, k);
+  for (const id of ids) { const g = playGame(five('h'), five('a'), { rules: { [id]: true } }, 11); assert.ok(g.score[0] !== g.score[1], id); pickFive([...five('p'), ...five('q').slice(0, 3)], { rules: { [id]: true } }); }
+  assert.equal(playGame(five('h'), five('a'), { rules: { noBlocks: true } }, 5).stat.h0.blk, 0);
+});
+test('twelve regions: every attribute is a plus twice, a minus twice and a training twice', () => {
+  assert.equal(REGIONS.length, 12);
+  for (const k of ATTRS) {
+    assert.equal(REGIONS.filter((r) => r.floor[k] === 4).length, 2); assert.equal(REGIONS.filter((r) => r.floor[k] === -3).length, 2); assert.equal(REGIONS.filter((r) => r.trains === k).length, 2);
+  }
+});
+test('price has no tiers, and Shift points come from the winning margin only', () => {
+  assert.equal(price(plain('a')), 10); assert.equal(price(plain('b', Object.fromEntries(ATTRS.map((k) => [k, 90])))), 20); assert.equal(CAP, 120);
+  assert.equal(shiftPoints(104, 97), 1); assert.equal(shiftPoints(120, 80), 4); assert.equal(shiftPoints(90, 99), 0);
 });
