@@ -51,7 +51,15 @@ async function push() {
   } catch (e) { say(e.message); }
   pushing = false; if (again) { again = false; push(); }
 }
-async function pull(quiet) { if (!SH || pushing) return; try { const d = await api('get', { code: SH.code }); if (d.version !== SH.version || !L) { adopt(d); show(); draftTick(); } else if (d.members) members = d.members; } catch (e) { if (!quiet) say(e.message); } }
+// The host taps Sim, and every manager's own phone opens their own game on the court (Miles 2026-12-30: "each person should see
+// their own from their phone"). One round at a time only: a skipped season opens nothing. Never over something already open.
+function ownGame(had) {
+  if (had < 0 || !L?.games || L.phase !== 'season') return; const fresh = L.games.length - had; if (fresh <= 0 || fresh > L.teams.length / 2) return;
+  const m = me(), g = m && L.games.slice(-fresh).find((x) => x.home === m.id || x.away === m.id); if (!g) return;
+  if (ui.sheet || typing()) { toast = 'Your game was played. It is on League, under your results.'; setTimeout(() => { toast = ''; }, 5000); return; }
+  ui.tab = 'League'; ui.lgView = 'Now'; ui.sheet = ['game', L.games.indexOf(g)]; ui.gameView = 'Watch';
+}
+async function pull(quiet) { if (!SH || pushing) return; try { const d = await api('get', { code: SH.code }); if (d.version !== SH.version || !L) { const had = L?.games ? L.games.length : -1; adopt(d); ownGame(had); show(); draftTick(); } else if (d.members) members = d.members; } catch (e) { if (!quiet) say(e.message); } }
 const isHost = () => !L?.shared || L.host === me()?.id;
 const human = (t) => (L.shared ? !!t.human : !!t.you);
 const ownerOf = (t) => (t.human ? t.owner || 'a manager' : 'the computer');
@@ -212,7 +220,7 @@ function resultsCard(games, sa, i) {
     return `<button class="r" style="grid-template-columns:1fr auto" data-act="game" data-v="${L.games.indexOf(g)}"><div><b>${home ? 'vs' : 'at'} ${esc(team(home ? g.away : g.home).name)}</b><small>${esc(whyLine(g))}${top ? ` ${esc(nameOf(top[0]).split(' ')[0])} had ${top[1]}.` : ''}</small></div><b class="num ${mine > theirs ? 'up' : 'down'}">${mine > theirs ? 'W' : 'L'} ${mine}–${theirs}</b></button>`; }).join('')}</div>`;
 }
 function leadersCard() {
-  const { by } = seasonStats(), k = ui.lead || 'val', of = (a) => (k === 'val' ? rateOf(a) : a[k] / a.g), list = Object.values(by).filter((a) => a.g >= 3).sort((p, q) => of(q) - of(p)).slice(0, 5); if (!list.length) return '';
+  const { by } = seasonStats(), k = ui.lead || 'val', of = (a) => (k === 'val' ? rateOf(a) : a[k] / a.g), list = Object.values(by).filter((a) => a.g >= Math.min(3, L.round)).sort((p, q) => of(q) - of(p)).slice(0, 5); if (!list.length) return '';   // from the first game on (it used to wait for three, so the tab sat empty)
   return `<div class="card"><div class="eye"><span>League leaders · a game</span></div><div class="seg six" style="margin-bottom:6px">${[['val', 'Value'], ...STAT.slice(0, 5)].map(([id, n]) => `<button class="${k === id ? 'on' : ''}" data-act="lead" data-v="${id}">${n}</button>`).join('')}</div>
   ${list.map((a, n) => `<button class="r ${a.team === me().id ? 'mine' : ''}" style="grid-template-columns:22px 1fr auto" data-act="athlete" data-v="${a.id}"><span class="rank">${n + 1}</span><div style="display:flex;gap:10px;align-items:center">${(() => { const x = L.teams.flatMap((t) => t.athletes).find((y) => y.id === a.id); return x ? face(x, 34) : ''; })()}<div><b>${esc(nameOf(a.id))}</b><small>${a.team === me().id ? '<b class="yours">Yours</b> · ' : ''}${esc(team(a.team)?.name || '')}</small></div></div><b class="num" style="font-size:17px">${k === 'val' ? of(a).toFixed(1) : per(a[k], a.g)}</b></button>`).join('')}${k === 'val' ? '<div class="dim sm-t" style="margin-top:8px">Value a game: points, plus assists, rebounds, steals and blocks, minus lost balls. The awards use it.</div>' : ''}<button class="btn line sm" data-act="teamgo" data-v="Athletes" style="margin-top:10px">My team and athlete stats</button></div>`;
 }
@@ -502,7 +510,7 @@ function leagueScreen() {
   <div class="card"><div class="eye"><span>Standings</span><span>won · lost</span></div>
   ${table.map((t, n) => `<button class="st ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}"><span class="pos">${n + 1}</span>${t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_216,c_limit')}" alt="" loading="lazy">` : '<i></i>'}<div><b>${esc(t.name)}</b><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><b class="num rec">${t.w}<span>–${t.l}</span></b></button>`).join('')}
   <div class="dim sm-t c" style="padding-top:9px">Tap a team to see it or trade with it.</div></div>` : ''}
-  ${v === 'Leaders' ? leadersCard() || '<div class="card dim c">Leaders show once games are played.</div>' : ''}
+  ${v === 'Leaders' ? leadersCard() || '<div class="card dim c">Leaders show after the first game.</div>' : ''}
   ${v === 'History' ? (L.book?.length ? '' : '<div class="card dim c">Nothing yet. Each season goes in the League book when it ends.</div>') : ''}
   ${v === 'History' && L.book?.length ? `<div class="card"><div class="eye"><span>League book</span></div>${[...L.book].reverse().map((y) => { const mine = y.table.findIndex((r) => r.you) + 1, open = ui.bookOpen === y.season; return `<button class="r" style="grid-template-columns:1fr auto" data-act="book" data-v="${y.season}"><div><b>Season ${y.season} · ${esc(y.champion)}</b><small>Champion · best record ${esc(y.table[0].name)} ${y.table[0].w}–${y.table[0].l} · ${open ? 'tap to close' : 'tap for the full standings'}</small></div><span class="chip">you: ${mine}${['st', 'nd', 'rd'][mine - 1] || 'th'}</span></button>${open ? y.table.map((r, n) => `<div class="r ${r.you ? 'mine' : ''}" style="grid-template-columns:22px 1fr auto"><span class="rank">${n + 1}</span><div><b>${esc(r.name)}</b><small>${esc(r.region || '')}${r.po ? ' · ' + esc(r.po) : ''}</small></div><b class="num">${r.w}–${r.l}</b></div>`).join('') : ''}`; }).join('')}</div>${awardsCard(L.book[L.book.length - 1])}` : ''}
 `;

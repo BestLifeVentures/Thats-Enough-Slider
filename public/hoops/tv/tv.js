@@ -136,7 +136,7 @@ function resultsPanel() {
       ${p ? `<div class="star">${face(p.a, p.t, 76)}<div><b>${esc(p.a.name)}</b>${g.stat[top].pts} points · ${g.stat[top].reb} rebounds · ${g.stat[top].ast} assists</div></div>` : ''}</div>`; }).join('')}</div>`;
 }
 function leadersPanel() {
-  const by = Object.values(seasonStats(L)).filter((s) => s.g >= 3), people = Object.fromEntries(all().map((x) => [x.a.id, x]));
+  const by = Object.values(seasonStats(L)).filter((s) => s.g >= Math.min(3, L.round)), people = Object.fromEntries(all().map((x) => [x.a.id, x]));
   return `<div class="cols">${[['pts', 'Points'], ['ast', 'Assists'], ['reb', 'Rebounds'], ['stl', 'Steals'], ['blk', 'Blocks']].map(([k, name], c) => `<div class="col" style="animation-delay:${c * 70}ms"><h3>${name}</h3>${by.filter((s) => people[s.id]).sort((x, y) => y[k] / y.g - x[k] / x.g).slice(0, 4).map((s, n) => { const p = people[s.id];
     return `<div class="lead ${n ? '' : 'first'}">${face(p.a, p.t, n ? 64 : 96)}<div><b>${esc(p.a.name)}</b><small>${esc(p.t.name)} · ${kindOf(p.a)}</small></div><div class="v num">${per(s[k], s.g)}</div></div>`; }).join('')}</div>`).join('')}</div>`;
 }
