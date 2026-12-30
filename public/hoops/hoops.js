@@ -220,13 +220,14 @@ function leadersCard() {
 const colorCard = (now, note) => `<div class="cap" style="margin:12px 0 8px">Team color <span class="dim" style="font-weight:500;text-transform:none;letter-spacing:0">· ${note}</span></div><div class="sw">${SWATCHES.map((c) => `<button data-act="color" data-v="${c}" class="${now === c ? 'on' : ''}" style="background:#${c}" aria-label="color"></button>`).join('')}</div>`;
 // The start screen, in order (Miles 2026-12-30): your leagues, then a new one: the league and who plays, your team, your manager, the settings.
 function start() {
-  const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv);
+  const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv), have = SOLO.length + shared.length > 0, making = !have || ui.making || !!ui.joinCode;
   return `<div class="top"><b>Draft Hoops</b><span>Made-up basketball</span></div>
   <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Draft eight athletes, a region, a head coach and three house rules. Athletes make each other better or worse. Build the five that fits.</div></div>
-  ${SOLO.length || shared.length ? `<div class="card"><div class="eye"><span>Your leagues</span><span>tap one to open it</span></div>
-    ${SOLO.map((x) => `<div class="r" style="grid-template-columns:1fr auto auto"><button style="all:unset;cursor:pointer;display:block" data-act="open" data-v="${x.lid}"><b>${esc(x.name || 'My league')}</b><small>${esc(x.team || '')} · season ${x.season || 1} · just you</small></button><button class="chip" style="cursor:pointer" data-act="forget" data-v="${x.lid}">Remove</button><button class="btn sm" data-act="open" data-v="${x.lid}">Open</button></div>`).join('')}
-    ${shared.map((x) => `<button class="r" style="grid-template-columns:1fr auto" data-act="sharedopen" data-v="${x.code}:${x.team_id}"><div><b>${esc(x.name)}</b><small>with other people</small></div><span class="chip">${x.code}</span></button>`).join('')}</div>` : ''}
-  <div class="card"><div class="eye"><span>Start a league</span><span>1 · the league</span></div>
+  ${have ? `<div class="card"><div class="eye"><span>Your leagues</span><span>${SOLO.length + shared.length} · you can be in several</span></div>
+    ${[...SOLO].sort((a, b) => (b.lid === ui.last) - (a.lid === ui.last)).map((x) => `<div class="r" style="grid-template-columns:1fr auto auto"><button style="all:unset;cursor:pointer;display:block" data-act="open" data-v="${x.lid}"><b>${esc(x.name || 'My league')}</b><small>${esc(x.team || '')} · season ${x.season || 1} · just you${x.lid === ui.last ? ' · last played' : ''}</small></button><button class="chip" style="cursor:pointer" data-act="forget" data-v="${x.lid}">Remove</button><button class="btn sm" data-act="open" data-v="${x.lid}">Open</button></div>`).join('')}
+    ${shared.map((x) => `<button class="r" style="grid-template-columns:1fr auto" data-act="sharedopen" data-v="${x.code}:${x.team_id}"><div><b>${esc(x.name)}</b><small>with other people${x.code === ui.last ? ' · last played' : ''}</small></div><span class="chip">${x.code}</span></button>`).join('')}</div>` : ''}
+  ${have && !making ? `<button class="btn hot" data-act="making">Start a new league</button><div class="dim sm-t c" style="margin:8px 0 14px">A new group, or one more by yourself. Your other leagues stay saved.</div>` : ''}
+  ${making ? `<div class="card"><div class="eye"><span>Start a league</span><span>1 · the league</span></div>
     <input class="name" id="leaguename" maxlength="26" placeholder="Name the league" value="${esc(ui.leaguename || '')}" style="margin:0 0 12px">
     <div class="cap" style="margin-bottom:6px">Who is playing?</div>
     <div class="seg" style="margin-bottom:8px"><button class="${friends ? '' : 'on'}" data-act="who" data-v="solo">Just me</button><button class="${friends ? 'on' : ''}" data-act="who" data-v="friends">Me and friends</button></div>
@@ -242,14 +243,15 @@ function start() {
     ${[['order', 'Draft order', [['snake', 'Snake'], ['straight', 'Same order']]], ['seconds', 'Time per pick', [[30, '30 s'], [60, '60 s'], [90, '90 s'], [0, 'No limit']]], ['cap', 'Cap', [[100, '100'], [120, '120'], [140, '140']]], ['series', 'Playoff rounds', [[1, '1 game'], [3, 'Best of 3'], [7, 'Best of 7']]], ['auto', 'Auto-draft my team', [[0, 'Off'], [1, 'On']]], ...(friends ? [['versus', 'Choose your five against other people', [[0, 'Off'], [1, 'On']]]] : [])].map(([k, label, opts]) => `<div class="setrow"><span>${label}</span><div class="seg">${opts.map(([v, n]) => `<button class="${String(k === 'auto' || k === 'versus' ? +!!ui.set[k] : ui.set[k]) === String(v) ? 'on' : ''}" data-act="set" data-v="${k}:${v}">${n}</button>`).join('')}</div></div>`).join('')}
     <div class="dim sm-t">Snake turns the order around each round. Later seasons draft in lottery order. Auto-draft can be switched on or off during the draft.${friends ? ' Choose your five: a season game between two of you waits for both to pick who plays, the way a playoff game does.' : ''}</div></div>
   <button class="btn hot" data-act="${friends ? 'sharednew' : 'found'}" ${ok ? '' : 'disabled'}>${friends ? 'Start the league and get a code' : 'Start the league'}</button>
-  ${ok ? '' : `<div class="dim sm-t c" style="margin-top:8px">${ui.manager ? 'Sign in first.' : 'Choose a manager first.'}</div>`}
+  ${ok ? '' : `<div class="dim sm-t c" style="margin-top:8px">${ui.manager ? 'Sign in first.' : 'Choose a manager first.'}</div>`}` : ''}
   <div class="card" style="margin-top:14px"><div class="eye"><span>Join a friend's league</span><span>${blv ? esc(blv.name) : 'needs a BLV ID'}</span></div>
   ${blv ? `<div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode || '')}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="sharedjoin" ${ui.manager ? '' : 'disabled'} style="padding:0 18px">Join</button></div>
-    <div class="dim sm-t c" style="margin-top:8px">Name your team and choose a manager above first. You take over a franchise the computer runs.</div>`
+    <div class="dim sm-t c" style="margin-top:8px">${making ? 'Name your team and choose a manager above first.' : 'Type the code, then name your team and choose a manager.'} You take over a franchise the computer runs.</div>${making ? '' : '<button class="btn line" data-act="making" style="margin-top:10px">Name my team and manager</button>'}`
   : `<div class="dim sm-t" style="margin-bottom:10px">Got a code? Sign in so the league knows which franchise is yours.</div><button class="btn" data-act="signin">Sign in with BLV ID</button>`}</div>
   ${inRoom ? '' : `<a class="card online" href="https://bubble.bestlifeventures.com/play?game=hoops" target="_blank" rel="noopener"><div><b>Play online</b><small>Not in the same room? Open a Bubble room to see and hear each other while you play. Up to 8.</small></div><span class="btn sm">Start a room</span></a>`}
   ${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}`;
 }
+const leagueBar = () => `<button class="lgbar" data-act="home"><span>${esc(L.name || 'My league')}</span><b>My leagues</b></button>`;
 // Invite people at any point (Miles 2026-12-30: "even if I have played with myself, we should still be able to invite more people easily").
 const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button></div></div>`
   : `<div class="card"><div class="eye"><span>Invite people</span><span>${blv ? 'any time' : 'needs a BLV ID'}</span></div><div class="dim sm-t" style="margin-bottom:10px">Open this league to friends. Each takes over a franchise the computer runs, wherever the season is.</div><button class="btn sm" data-act="invite">${blv ? 'Get an invite code' : 'Sign in to invite'}</button></div>`);
@@ -416,7 +418,7 @@ function draftScreen() {
 }
 
 function lobbyScreen() {
-  return `<div class="top"><b>League</b><span>Waiting for people</span></div>
+  return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
   <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div></div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
   ${isHost() ? '<button class="btn hot" data-act="startdraft">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}`;
@@ -436,7 +438,7 @@ function leagueScreen() {
   if (L.phase === 'lottery') return lotteryScreen();
   if (ui.vs && L.phase === 'season') return vsScreen();
   const table = standings(L), [sa, sb, i] = stretchSpan(), left = sb - L.round, m = me(), place = table.indexOf(m) + 1, games = myGames();
-    return `<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>
+    return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>
   <div class="card"><div class="eye"><span>${i >= 0 ? `Next · ${left} game${left > 1 ? 's' : ''} in this stretch` : 'Regular season over'}</span><span>you are ${place}${['st', 'nd', 'rd'][place - 1] || 'th'}</span></div>
     ${i >= 0 ? `<button class="btn hot" data-act="${isHost() ? 'play1' : 'play'}" ${cannotPlay(L) || !isHost() ? 'disabled' : ''}>${isHost() ? 'Play 1 game' : 'The host plays the next games'}</button>${isHost() && left > 1 && !(L.set?.versus && L.shared) ? `<button class="btn line" data-act="play" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>Play all ${left} at once</button>` : ''}<div class="dim sm-t c" style="margin-top:8px">The game puts your best five on the floor each game. See or try fives on Team → Lineup. Athletes grow when the stretch ends.</div>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Start the playoffs' : 'The host starts the playoffs'}</button>`}</div>
   ${vsCard()}${resultsCard(games, sa, i)}${seasonCard(games)}
@@ -802,7 +804,8 @@ const acts = {
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
   open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
-  home() { clearTimeout(timer); if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
+  making() { const j = $('#joincode'); if (j?.value) ui.joinCode = j.value.toUpperCase(); ui.making = true; },
+  home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
   forget(v) { const x = SOLO.find((y) => y.lid === v); if (!x || !confirm(`Remove ${x.name || 'this league'} from this device? This cannot be undone.`)) return 'wait'; localStorage.removeItem(slot(v)); SOLO = SOLO.filter((y) => y.lid !== v); localStorage.setItem(IDX, JSON.stringify(SOLO)); },
   invite() { if (!blv) { signIn(); return 'wait'; } const st = L, mine = me(), lid = L.lid;
     Object.assign(mine, { human: true, owner: blv.name }); Object.assign(st, { shared: true, host: mine.id, offers: st.offers || [], summer: st.summer || {} });
@@ -900,7 +903,11 @@ document.addEventListener('change', (e) => { const el = e.target.closest?.('sele
   if (SH && blv) await pull(true); else if (SH) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); }
   if (league && !SH) L = null;   // a league link opens the start screen with the code filled in
   if (L && (!L.shared || isHost()) && dedupeNames(L) + coachFix(L)) save();   // leagues from before first names were unique
-  if (blv && !SH) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {});
+  // Miles 2026-12-30: opening the game shows your leagues to choose from, not the last one. A reload, the back button, a league
+  // link and a Bubble room stay in the league they were in.
+  const nav = performance.getEntriesByType?.('navigation')?.[0]?.type, stay = nav === 'reload' || nav === 'back_forward';
+  if (L && !stay && !league && !code && !inRoom) acts.home();
+  else if (blv && !SH) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {});
   render(); draftTick();
   setInterval(() => { if (SH && L && !document.hidden) pull(true); }, 4000);
 })();
