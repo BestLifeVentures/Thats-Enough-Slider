@@ -115,10 +115,11 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
   const pm = rules.noPasses ? 0.5 : rules.passingDouble ? 1.5 : 1, hot = [null, null];
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 };
   const score = [0, 0], plays = [];
-  const say = (side, text, ev) => { if (log) plays.push({ side, text, score: [...score], ...ev }); };   // ev: what happened, for the court (kind, who, with)
+  let pos = 0;   // which possession this is, counted across both teams
+  const say = (side, text, ev) => { if (log) plays.push({ side, pos, text, score: [...score], ...ev }); };   // ev: what happened, for the court (kind, who, with)
   const sys = setting.systems || [null, null];
   const turn = (O, D, side, late = false) => {
-    const mine = sys[side], theirs = sys[1 - side];
+    const mine = sys[side], theirs = sys[1 - side]; pos++;
     for (let tries = 0; tries < tryMax; tries++) {
       if (r() < clamp(P.lost * (rules.looseHands ? 2 : 1) * (rules.safeHands ? 0.5 : 1) * (1 - 0.12 * on(mine, 'careful')) * (1 + 0.12 * on(theirs, 'press')) + (avg(D, 'defense') - AVERAGE) * P.lostDefense - (avg(O, 'iq') - AVERAGE) * P.lostIq * (rules.smartGame ? 2 : 1))) {
         const who = pickBy(r, O, 'playmaking'), by = pickBy(r, D, 'defense');
@@ -131,11 +132,11 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
       hot[side] = null;
       const passed = pm > 0 && r() < clamp(P.pass + (avg(O, 'playmaking') - AVERAGE) * P.passPlaymaking * pm + 0.08 * on(mine, 'motion'));
       const passer = passed ? pickBy(r, O, 'playmaking', shooter) : null;
-      let missed = true;
+      let missed = true, blocked = false;
       if (!rules.noBlocks && r() < clamp((P.block + (avg(D, 'athleticism') - shooter.athleticism) * P.blockAthleticism) * (rules.blocksDouble ? 1.5 : 1) * (1 + 0.35 * on(theirs, 'wall')))) {
         const by = pickBy(r, D, 'athleticism'); stat[by.id].blk++;
         if (rules.blockPoint) { score[1 - side] += 1; stat[by.id].pts += 1; }
-        say(side, `Block: ${by.name} (on ${shooter.name})`, { ev: 'block', who: by.name, other: shooter.name });
+        say(side, `Block: ${by.name} (on ${shooter.name})`, { ev: 'block', who: by.name, other: shooter.name }); blocked = true;
         if (rules.blockedToDefense) { stat[by.id].reb++; return; }
       } else {
         const three = r() < P.three;
@@ -151,7 +152,8 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
       if (missed && tries < tryMax - 1 && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding * (rules.looseCoin ? 0.5 : 1) + 0.04 * on(mine, 'glass'))) {
         const by = pickBy(r, O, 'rebounding'); stat[by.id].reb++; say(side, `Rebound: ${by.name}. Second try.`, { ev: 'reb', who: by.name }); continue;
       }
-      const by = pickBy(r, D, 'rebounding'); stat[by.id].reb++; return;
+      const by = pickBy(r, D, 'rebounding'); stat[by.id].reb++;
+      return blocked ? say(side, `Rebound: ${by.name}`, { ev: 'dreb', who: by.name }) : say(side, `Miss: ${shooter.name} (rebound ${by.name})`, { ev: 'miss', who: shooter.name, other: by.name });
     }
   };
   for (let i = 0; i < turns; i++) { const late = i >= turns - 10; turn(H, A, 0, late); turn(A, H, 1, late); }

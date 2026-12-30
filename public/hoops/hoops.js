@@ -679,12 +679,13 @@ function watchShow() {
   if (!p) { ev.innerHTML = '<div class="wt dim">Tip-off</div>'; set([0, 0]); wn.textContent = `${WATCH.plays.length} plays`; return true; }
   const d = [p.score[0] - prev[0], p.score[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1;
   // Miles 2026-12-30: "steal gem brooks" · "gem brooks 2 points (assist mo junior)"
-  const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound' }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
-  const small = p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : '';
-  const good = p.ev === 'steal' || p.ev === 'block' ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
+  const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound' }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
+  const small = p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
+  const good = p.ev === 'steal' || p.ev === 'block' || p.ev === 'miss' || p.ev === 'dreb' ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
   const pic = WATCH.faces?.[p.who];   // the athlete the play is about, in their team's color
   ev.innerHTML = `<div class="wpop ${at ? 'rt' : 'lf'} ${pic ? 'f' : ''}">${pic ? `<img class="wf" src="${pic}" alt="">` : ''}${kick ? `<div class="wk" style="color:#${col}">${kick}</div>` : ''}<div class="wt">${esc(name)}${pts ? ` <span style="color:#${col}">${pts}</span>` : ''}</div>${small ? `<div class="ws">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="wp" id="wp" style="background:#${WATCH.colors[who]}">+${d[who]}</div>` : ''}</div>`;
-  wn.textContent = `play ${WATCH.i} of ${WATCH.plays.length}`;
+  const lastPos = WATCH.plays[WATCH.plays.length - 1]?.pos;   // by possession: whose ball it was, and how far through the game
+  wn.textContent = p.pos ? `Possession ${p.pos} of ${lastPos} · ${WATCH.names[p.side]} ball` : `play ${WATCH.i} of ${WATCH.plays.length}`;
   const badge = $('#wp'), to = who === 0 ? s0 : s1;
   if (who < 0 || !WATCH.playing || !badge?.animate) { set(p.score); return true; }
   // the +N waits beside the play, then flies into that team's score, and the score takes it in

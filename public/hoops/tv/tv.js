@@ -110,10 +110,10 @@ function startLive(g) {
 }
 function livePanel() {
   const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
-  const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : '';
-  const good = p ? (p.ev === 'steal' || p.ev === 'block' ? 1 - p.side : p.side) : 0, at = who >= 0 ? who : good;
+  const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
+  const good = p ? (['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side) : 0, lastPos = plays[plays.length - 1]?.pos, at = who >= 0 ? who : good;
   const side = (t, n) => `<div class="lt ${n ? 'rt' : ''}"><i style="background:#${cols[n]}"></i><div><b>${esc(t.name)}</b><small>${esc(isHuman(t) ? owner(t) : t.region?.name || '')}</small></div></div>`;
-  return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
+  return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : p?.pos ? `${p.pos} of ${lastPos}` : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
   <div class="lcourt">${COURT}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
     : p ? `<div class="lpop ${at ? 'r' : 'l'} ${faces[p.who] ? 'f' : ''}" data-i="${i}">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : ''}${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
 }
