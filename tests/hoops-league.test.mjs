@@ -145,3 +145,10 @@ test('athletes grow during the season from results: by chance, within reason, ne
   for (const a of all()) { assert.ok(overall(a) <= Math.max(a.potential, overall(start[a.id])), a.name); if (stageOf(start[a.id]) === 'growing') assert.ok(ATTRS_SUM(a) >= ATTRS_SUM(start[a.id]), 'a growing athlete does not shrink'); }
 });
 const ATTRS_SUM = (a) => a.scoring + a.playmaking + a.defense + a.rebounding + a.athleticism + a.iq;
+
+test('a draft never waits forever: a team short of cap finishes its eight on a minimum contract', () => {
+  for (const seed of [18, 38]) { const league = foundLeague(seed), me = league.teams[0]; let steps = 0;
+    while (league.phase === 'draft' && ++steps < 400) { const t = onClock(league); if (t.id !== me.id) { autoPick(league, t.id); continue; }
+      take(league, me.id, league.board.filter((c) => !cannotTake(league, me, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0].id, 3); }
+    assert.equal(league.phase, 'season', `seed ${seed} ended`); assert.ok(league.teams.every((t) => t.athletes.length === 8)); }
+});

@@ -61,9 +61,12 @@ export function onClock(league) {
  * one of the three lowest-rated free agents for 1, for one season, even when that goes over the cap.
  */
 export function minimumFor(league, team, card) {
-  if (league.phase === 'draft' || card.kind !== 'athlete' || team.athletes.length >= ROSTER) return false;
+  if (card.kind !== 'athlete' || team.athletes.length >= ROSTER) return false;
+  // In the draft the minimum contract opens only when no athlete left fits under the cap, so a team can always finish its eight.
+  if (league.phase === 'draft' && league.board.some((c) => c.kind === 'athlete' && fits(league, team, c))) return false;
   return league.board.filter((c) => c.kind === 'athlete').sort((a, b) => overall(a) - overall(b)).slice(0, 3).includes(card);
 }
+const fits = (league, team, card) => { const need = needs(team); let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k]; return spent(team) + priceOf(league, card) + reserve <= CAP; };
 /** Why a card cannot be taken, or null when it can. */
 export function cannotTake(league, team, card) {
   const need = needs(team);
@@ -78,12 +81,13 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (!team || !card) throw new Error('No such card.');
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
   const why = cannotTake(league, team, card); if (why) throw new Error(why);
-  const cheap = spent(team) + priceOf(league, card) > CAP && minimumFor(league, team, card);
+  const cheap = !fits(league, team, card) && minimumFor(league, team, card);
   card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
   league.board.splice(league.board.indexOf(card), 1);
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
   league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);
+  if (league.phase === 'draft') (league.taken ||= []).push({ n: league.draft.pick + 1, team: team.id, kind: card.kind, id: card.id, name: card.name });   // every pick, in order, for the draft screen
   if (league.phase === 'draft') { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); }
   return card;
 }
@@ -94,7 +98,9 @@ export function autoPick(league, teamId) {
   const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.strength : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
-  if (!best) { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); return null; }
+  if (!best) {   // nothing this team can take: move on, and end the draft when nobody can take anything (it must never wait forever)
+    const anyone = league.teams.some((t) => league.board.some((c) => !cannotTake(league, t, c)));
+    league.draft.pick++; if (!anyone || !onClock(league)) (league.phase = 'season', league.picks = {}); return null; }
   return take(league, teamId, best.id, kind === 'athlete' && best.age < 25 ? 3 : 2);
 }
 export function autoDraft(league, until = () => false) { for (let t; league.phase === 'draft' && (t = onClock(league)) && !until(t);) autoPick(league, t.id); return league; }
@@ -328,6 +334,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
   for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
+  league.taken = [];
   Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0, snake: false }, phase: 'draft', champion: result.champion.id });
   if (!onClock(league)) (league.phase = 'season', league.picks = {});
   return changes;

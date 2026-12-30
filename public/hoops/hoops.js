@@ -151,6 +151,30 @@ function start() {
   : `<div class="dim sm-t" style="margin-bottom:10px">Up to twelve people, each with a franchise. Sign in so the league knows which one is yours.</div><button class="btn" data-act="signin">Sign in with BLV ID</button>`}</div>${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}`;
 }
 
+// Every pick as it happens: the newest one large, with who took it, then the ones before it.
+function picksCard() {
+  const all = L.taken || []; if (!all.length) return '';
+  const cardOf = (x) => L.teams.flatMap((t) => [...t.athletes, t.coach, t.region, ...t.rules]).find((c) => c && c.id === x.id);
+  const pic = (x, px) => { const c = cardOf(x), t = team(x.team); if (!c) return '<i class="pp"></i>';
+    return x.kind === 'athlete' ? `<img class="face" src="${faceUrl(c, 240, colorOf(t))}" width="${px}" height="${px}" alt="">` : x.kind === 'coach' ? `<img class="face" src="${coachUrl(c, 240, colorOf(t))}" width="${px}" height="${px}" alt="">` : x.kind === 'region' ? `<img class="face" src="${art(c.name, 'f_auto,q_auto,w_240,c_limit')}" width="${px * 1.5}" height="${px}" alt="">` : `<i class="pp" style="width:${px}px;height:${px}px;background:var(--${c.favors})"></i>`; };
+  const what = (x) => { const c = cardOf(x); return x.kind === 'athlete' && c ? kindOf(c) : x.kind === 'coach' ? 'Head coach' : x.kind === 'region' ? 'Region' : 'House rule'; };
+  const last = all[all.length - 1], fresh = ui.seenPick !== last.n; ui.seenPick = last.n;
+  return `<div class="card"><div class="eye"><span>Picks so far</span><span>${all.length} made</span></div>
+    <div class="lastpick ${fresh ? 'new' : ''}">${pic(last, 56)}<div><div class="cap" style="color:var(--hot)">Pick ${last.n} · ${esc(team(last.team).name)}${team(last.team).you ? ' · you' : ''}</div><b>${esc(last.name)}</b><small>${what(last)}</small></div></div>
+    <div class="picks">${all.slice(-9, -1).reverse().map((x) => `<div class="${team(x.team).you ? 'mine' : ''}">${pic(x, 30)}<span><b>${x.n}</b> ${esc(team(x.team).name)}</span><small>${esc(x.name)}</small></div>`).join('')}</div></div>`;
+}
+// What I have taken so far, on the draft screen itself: athletes with their Overall, then region, coach and house rules.
+function myTeamCard() {
+  const m = me(), n = m.athletes.length + (m.region ? 1 : 0) + (m.coach ? 1 : 0) + m.rules.length;
+  const slot = (label) => `<div class="empty"><i class="pp"></i><span>${label}</span></div>`;
+  return `<div class="card"><div class="eye"><span>Your team so far</span><span>${n} of 13</span></div><div class="picks mineall" style="border-top:0;padding-top:0">
+    ${m.athletes.map((a) => `<div data-act="athlete" data-v="${a.id}"><img class="face" src="${faceUrl(a, 240, colorOf(m))}" width="30" height="30" alt=""><span><b>${overall(a)}</b> ${kindOf(a)}</span><small>${esc(a.name)}</small></div>`).join('')}
+    ${Array.from({ length: Math.max(0, 8 - m.athletes.length) }, (_, k) => k === 0 ? slot(`${8 - m.athletes.length} athlete${8 - m.athletes.length > 1 ? 's' : ''} to go`) : '').join('')}
+    ${m.region ? `<div><img class="face" src="${art(m.region.name, 'f_auto,q_auto,w_240,c_limit')}" width="45" height="30" alt=""><span>Region</span><small>${esc(m.region.name)}</small></div>` : slot('Region')}
+    ${m.coach ? `<div><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="30" height="30" alt=""><span>Coach</span><small>${esc(m.coach.name)}</small></div>` : slot('Coach')}
+    ${m.rules.map((r) => `<div><i class="pp" style="background:var(--${r.favors})"></i><span>House rule</span><small>${esc(r.name)}</small></div>`).join('')}
+    ${m.rules.length < 3 ? slot(`${3 - m.rules.length} rule${3 - m.rules.length > 1 ? 's' : ''} to go`) : ''}</div></div>`;
+}
 function draftScreen() {
   const free = L.phase !== 'draft', t = free ? null : onClock(L), mine = free || (t && t.you), m = me(), need = needs(m), left = CAP - spent(m);
   const needText = Object.entries(need).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'athlete' ? 'athlete' : k === 'rule' ? 'house rule' : k}${n > 1 && k !== 'coach' && k !== 'region' ? 's' : ''}`).join(' · ') || 'Nothing. Your franchise is full.';
@@ -161,10 +185,12 @@ function draftScreen() {
   const pct = Math.min(100, Math.round((ui.clock / (L.shared ? 75 : PICK_SECONDS)) * 100));
   return `<div class="top"><b>${free ? 'Free agents' : 'Draft'}</b><span>${free ? 'Sign anyone who fits under your cap' : `Season ${L.season} · pick ${L.draft.pick + 1}<br>${mine ? 'You are up' : t ? esc(t.name) + ' is picking' : ''}`}</span></div>
   <div class="card" style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center">
-    <div class="ring" style="background:conic-gradient(var(--hot) ${mine && !free ? pct : 0}%,#e6e2d7 0)"><span id="clock">${free ? '∞' : mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'}</span></div>
+    <div class="ring" id="ring" style="background:conic-gradient(var(--hot) ${mine && !free ? pct : 0}%,#e6e2d7 0)"><span id="clock">${free ? '∞' : mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'}</span></div>
     <div><div class="eye" style="margin-bottom:6px"><span>Cap left</span><span class="num">${one(left)} of ${CAP}</span></div><div class="meter"><i style="width:${Math.round((spent(m) / CAP) * 100)}%"></i></div><div class="dim sm-t" style="margin-top:6px">Need: ${needText}</div></div></div>
   <div class="dim sm-t" style="margin:-4px 2px 10px">${looksLeft(L, m)} private look${looksLeft(L, m) === 1 ? '' : 's'} left. Open a rookie to use one.</div>
-  ${mine ? '' : `<div class="card"><div class="tick">${L.log.slice(-2).map(esc).join('<br>')}</div>${isHost() ? '<button class="btn line sm" data-act="skip" style="margin-top:8px">Skip to my pick</button>' : `<div class="dim sm-t" style="margin-top:6px">${t ? esc(ownerOf(t)) + ' is choosing.' : ''}</div>`}</div>`}
+  ${!free && L.draft.pick === 0 && L.season === 1 && !ui.introDone ? `<div class="card dark"><b style="font-size:16px">How the draft works</b><div class="dim sm-t" style="margin-top:6px">Take 8 athletes, 1 region, 1 head coach and 3 house rules. Each kind has its own tab below. The order turns around each round. You have ${L.shared ? 75 : 30} seconds a pick, then the game picks for you.</div><button class="btn sm" style="margin-top:10px;background:#fff;color:var(--ink)" data-act="intro">Got it</button></div>` : ''}
+  ${free ? '' : myTeamCard() + picksCard()}
+  ${mine || free ? '' : `<div class="card c"><b>${t ? esc(t.name) + ' is picking' : ''}</b><div class="dim sm-t" style="margin:4px 0 8px">${t ? esc(ownerOf(t)) : ''}</div>${isHost() ? '<button class="btn line sm" data-act="skip">Skip to my pick</button>' : ''}</div>`}
   <div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches'], ['rule', 'Rules']].map(([k, n]) => `<button class="${ui.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>
   ${ui.kind === 'athlete' ? `<div class="seg" style="margin-bottom:8px"><button class="${ui.by === 'lift' ? '' : 'on'}" data-act="by" data-v="own">Good at</button><button class="${ui.by === 'lift' ? 'on' : ''}" data-act="by" data-v="lift">Helps teammates</button></div><div class="chips" style="margin-bottom:11px">${ATTRS.map((k) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--${k})" data-act="sort" data-v="${k}">${W[k]}</button>`).join('')}</div>` : ''}
   ${ui.kind === 'region' ? (() => { const all = [...L.board.filter((c) => c.kind === 'region'), ...L.teams.map((t) => t.region).filter(Boolean)], gone = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t.name]));
@@ -214,7 +240,10 @@ function leagueScreen() {
 }
 
 function teamScreen() {
-  const m = me(); if (!m.region) return `<div class="top"><b>${esc(m.name)}</b></div><div class="card dim">Your franchise takes shape in the draft.</div>`;
+  const m = me(); if (L.phase === 'draft' || !m.region) return `<div class="top"><b>${esc(m.name)}</b><span>${one(CAP - spent(m))} of ${CAP} cap left</span></div>${myTeamCard()}
+    ${m.athletes.length ? `<div class="card"><div class="eye"><span>Your athletes</span><span>tap one</span></div>${m.athletes.map((a) => `<div class="r" data-act="athlete" data-v="${a.id}" style="grid-template-columns:auto 1fr auto"><img class="face" src="${faceUrl(a, 240, colorOf(m))}" width="40" height="40" alt=""><div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${a.age} · costs ${one(a.paid)}</small></div><b class="num">${overall(a)}</b></div>`).join('')}</div>` : '<div class="card dim">Nobody yet. Your picks show here as you make them.</div>'}
+    ${m.coach ? `<div class="card"><div class="eye"><span>Head coach</span></div><b>${esc(m.coach.name)}</b><div class="dim sm-t">${esc(m.coach.line || '')}</div></div>` : ''}
+    ${m.rules.length ? `<div class="card"><div class="eye"><span>House rules</span></div>${m.rules.map((r) => `<div class="r" style="grid-template-columns:1fr"><div><b>${esc(r.name)}</b><small>${esc(r.line || r.text || '')}</small></div></div>`).join('')}</div>` : ''}`;
   const si = stretchNow(), rounds = si >= 0 ? schedule(L.teams.map((t) => t.id)).slice(L.round, L.round + STRETCHES[si]) : [];
   const stops = rounds.map((r) => r.find((g) => g.includes(m.id))).filter(Boolean).map(([h, a]) => ({ home: h === m.id, other: team(h === m.id ? a : h), setting: settingOf(team(h), team(a)), host: team(h) }));
   const stop = stops[Math.min(ui.stop, stops.length - 1)];
@@ -428,16 +457,19 @@ function render() {
   ui.sheetKey = ui.sheet ? String(ui.sheet) : null;
 }
 let timer = null;
+// The countdown changes only the clock and its ring. Redrawing the whole screen every second made the bars and faces jump.
+function tickClock(full) { const c = $('#clock'), ring = $('#ring'); if (!c || !ring) return; const mine = onClockNow()?.you; c.textContent = mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'; ring.style.background = `conic-gradient(var(--hot) ${mine ? Math.min(100, Math.round((ui.clock / full) * 100)) : 0}%,#e6e2d7 0)`; }
+const onClockNow = () => (L?.phase === 'draft' ? onClock(L) : null);
 function draftTick() {
   clearTimeout(timer); if (!L || L.phase !== 'draft') return;
   const t = onClock(L); if (!t) { L.phase = 'season'; L.picks = {}; ui.tab = 'League'; save(); return render(); }
   if (L.shared && L.phase === 'draft') {   // turns across phones: the host's phone picks for the computer, and for a person whose time ran out
     const since = L.draft.since || (L.draft.since = Date.now()), left = Math.max(0, 75 - Math.floor((Date.now() - since) / 1000));
-    if (!t.you && isHost() && (!t.human || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 60 : 500); return; }
-    ui.clock = Math.min(PICK_SECONDS * 2, left); timer = setTimeout(() => { if (t.you && left <= 0) { autoPick(L, t.id); L.draft.since = Date.now(); save(); } if (ui.tab === 'Draft' && !ui.sheet) render(); draftTick(); }, 1000); return; }
-  if (!t.you) { timer = setTimeout(() => { autoPick(L, t.id); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 0 : 420); return; }
+    if (!t.you && isHost() && (!t.human || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 60 : 900); return; }
+    ui.clock = Math.min(PICK_SECONDS * 2, left); timer = setTimeout(() => { if (t.you && left <= 0) { autoPick(L, t.id); L.draft.since = Date.now(); save(); } tickClock(75); draftTick(); }, 1000); return; }
+  if (!t.you) { timer = setTimeout(() => { autoPick(L, t.id); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 0 : 900); return; }
   ui.fast = false;
-  timer = setTimeout(() => { ui.clock--; if (ui.clock <= 0) { autoPick(L, t.id); ui.clock = PICK_SECONDS; save(); render(); } else { const c = $('#clock'); if (c && ui.tab === 'Draft' && !ui.sheet) render(); } draftTick(); }, 1000);
+  timer = setTimeout(() => { ui.clock--; if (ui.clock <= 0) { autoPick(L, t.id); ui.clock = PICK_SECONDS; save(); render(); } else tickClock(PICK_SECONDS); draftTick(); }, 1000);
 }
 const acts = {
   manager(v) { ui.teamname = $('#teamname').value; ui.joinCode = ($('#joincode')?.value || ui.joinCode || '').toUpperCase(); ui.manager = v; },
@@ -459,7 +491,7 @@ const acts = {
   leave() { SH = null; localStorage.removeItem(SHARED_KEY); L = null; try { L = JSON.parse(localStorage.getItem(KEY)); } catch {} ui.tab = 'League'; },
   startdraft() { L.phase = 'draft'; L.draft.since = Date.now(); ui.tab = 'Draft'; draftTick(); },
   found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
-  tab(v) { ui.tab = v; ui.region = null; }, by(v) { ui.by = v; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
+  tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
