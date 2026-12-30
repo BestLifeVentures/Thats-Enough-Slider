@@ -2,6 +2,7 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, overall, price, totals, pickFive, playGame, winChance, impact, multiplier } from './engine/game.mjs';
 import { playStretch, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
+import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl } from './looks.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -40,18 +41,7 @@ const one = (n) => (Math.round(n * 10) / 10).toString();
 const eq = (a) => `<div class="eq">${ATTRS.map((k) => `<i style="--c:var(--${k});height:${Math.max(4, Math.min(30, (a[k] - 45) * 0.6))}px"></i>`).join('')}</div>`;
 // Athlete pictures: twelve sheets of twelve animals, drawn once in a magenta jersey. The game cuts one face out and swaps
 // the magenta for the franchise's color, so a trade or a new team color needs no new picture. Made in ChatGPT 2026-12-29.
-const KINDS = ('Bear,Owl,Otter,Fox,Wolf,Rabbit,Tiger,Raccoon,Eagle,Frog,Panda,Moose,' + 'Polar bear,Black bear,Arctic fox,Fennec fox,Snowy owl,Penguin,Lion,Panther,Kangaroo,Giraffe,Rhino,Gorilla,'
-  + 'White tiger,Cheetah,Snow leopard,Lynx,Black wolf,Husky,Coyote,Hyena,Sun bear,Red panda,Koala,Sloth,' + 'Toucan,Flamingo,Parrot,Rooster,Crow,Pelican,Barn owl,Hawk,Duck,Peacock,Puffin,Ostrich,'
-  + 'Deer,Zebra,Horse,Bison,Ram,Goat,Llama,Camel,Bull,Pig,Sheep,Donkey,' + 'Hippo,Elephant,Walrus,Seal,Shark,Dolphin,Octopus,Crab,Turtle,Crocodile,Chameleon,Cobra,'
-  + 'Squirrel,Hedgehog,Skunk,Beaver,Badger,Mouse,Hamster,Chipmunk,Porcupine,Mole,Armadillo,Bat,' + 'Chimpanzee,Orangutan,Mandrill,Lemur,Meerkat,Mongoose,Anteater,Tapir,Platypus,Wombat,Tasmanian devil,Capybara,'
-  + 'Bulldog,Dalmatian,German shepherd,Poodle,Corgi,Greyhound,Tabby cat,Siamese cat,Black cat,Maine coon,Pug,Golden retriever,' + 'Orca,Narwhal,Manatee,Sea lion,Arctic hare,Musk ox,Reindeer,Yak,Elk,Gazelle,Warthog,Okapi,'
-  + 'Cougar,Wolverine,Ferret,Opossum,Aardvark,Highland cow,Water buffalo,Alpaca,Emu,Pangolin,Kiwi,Dairy cow,' + 'Iguana,Gecko,Komodo dragon,Salamander,Toad,Swan,Goose,Turkey,Vulture,Woodpecker,Bumblebee,Seagull').split(',');
-const TEAM_COLORS = { scoring: 'e4572e', playmaking: '2f6fde', defense: '6b4fd8', rebounding: '0f9aa8', athleticism: 'd99a00', iq: 'c2409a' };
 const SWATCHES = ['e4572e', '2f6fde', '6b4fd8', '0f9aa8', 'd99a00', 'c2409a', '1f8a5b', 'c43d3d', '131a2b', 'f2c200', '7a4b1f', '5c6b80'];
-const colorOf = (t) => t?.color || (t?.region ? TEAM_COLORS[plusOf(t.region)] : '9aa3b5');
-const faceOf = (a) => (a.face != null ? a.face : [...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 5) % KINDS.length);
-const kindOf = (a) => KINDS[faceOf(a)];
-const faceUrl = (a, px, color) => { const f = faceOf(a), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Athletes/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
 const face = (a, size = 40) => `<img class="face" src="${faceUrl(a, size <= 48 ? 96 : 240, colorOf(L.teams.find((t) => t.athletes.some((x) => x.id === a.id))))}" width="${size}" height="${size}" alt="" loading="lazy">`;
 // A nickname from what an athlete does best. How an athlete LOOKS is not decided yet (a jersey was tried and dropped 2026-12-29).
 const NICK = { scoring: 'The Bucket', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Vacuum', athleticism: 'The Rocket', iq: 'The Professor' };
@@ -83,9 +73,7 @@ const MAP = {
   'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
 };
 // Region marks: the name is the logo. Made in ChatGPT 2026-12-29, kept in the BLV artwork Cloudinary.
-const art = (name, t) => `https://res.cloudinary.com/dj0spw2w8/image/upload/${t}/BLV%20Assets/Draft%20Hoops/Regions/${name.toLowerCase().replace(/ /g, '-')}.png`;
 const REGION_ART = Object.fromEntries(Object.keys(MAP).map((n) => [n, art(n, 'f_auto,q_auto,w_720,c_limit')]));
-const plusOf = (g) => Object.keys(g.floor).find((k) => g.floor[k] > 0);
 function mapView(regions, picked, note = {}) {
   const draw = (g, on) => { const pts = MAP[g.name]; if (!pts) return ''; const p = pts.map((q) => q.join(',')).join(' '), cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length, w = g.name.split(/[ -]/);
     return `<g class="rg ${on ? 'on' : ''} ${note[g.name] ? 'gone' : ''}" style="--c:var(--${plusOf(g)})" data-act="region" data-v="${esc(g.name)}"><polygon class="wall" points="${p}"/><polygon class="lid" points="${p}"/><text class="lid" x="${cx.toFixed(1)}" y="${(cy - (w.length - 1) * 1.3).toFixed(1)}">${w.map((t, i) => `<tspan x="${cx.toFixed(1)}" dy="${i ? 2.7 : 0}">${esc(t)}</tspan>`).join('')}</text></g>`; };
@@ -96,7 +84,11 @@ const regionCard = (g, right = '') => `<div class="card rcard">${wordmark(g)}<di
 
 const emblem = (c) => {
   if (c.kind === 'region') return `<div class="em ${MAP[c.name] ? 'wide' : ''}">${MAP[c.name] ? `<img src="${art(c.name, 'f_auto,q_auto,w_252,c_limit')}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : `<svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg>`}</div>`;
-  if (c.kind === 'coach') return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="13" y="14" width="28" height="38" rx="4" fill="#f6f3ec"/><rect x="21" y="10" width="12" height="8" rx="3" fill="#e4572e"/><path d="M19 28h16M19 35h16M19 42h9" stroke="var(--${c.lifts})" stroke-width="3" stroke-linecap="round"/></svg></div>`;
+  if (c.kind === 'coach') { let h = 0; for (const ch of c.id + c.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const at = (n, lo, hi) => lo + ((h >> (n * 3)) % 97) / 97 * (hi - lo);
+    const pts = Array.from({ length: 5 }, (_, i) => [at(i, 14, 40), at(i + 5, 22, 54)]), run = (i) => `M${pts[i][0].toFixed(0)} ${pts[i][1].toFixed(0)} Q${at(i + 2, 14, 40).toFixed(0)} ${at(i + 3, 20, 54).toFixed(0)} ${pts[(i + 2) % 5][0].toFixed(0)} ${pts[(i + 2) % 5][1].toFixed(0)}`;
+    return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="8" y="12" width="38" height="48" rx="5" fill="#f6f3ec"/><rect x="20" y="8" width="14" height="8" rx="3" fill="#e4572e"/><path d="M12 30h30M27 16v40" stroke="#d9d4c7" stroke-width="1"/><circle cx="27" cy="30" r="6" fill="none" stroke="#d9d4c7"/>
+      <path class="play" d="${run(0)}" stroke="var(--${c.lifts})" stroke-width="2.4" fill="none" stroke-linecap="round" pathLength="1"/><path class="play" style="animation-delay:.5s" d="${run(1)}" stroke="var(--${c.lifts})" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-dasharray="3 3"/>
+      ${pts.map(([x, y], i) => (i < 3 ? `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3.2" fill="var(--${c.lifts})"/>` : `<path d="M${(x - 3).toFixed(0)} ${(y - 3).toFixed(0)}l6 6m0-6l-6 6" stroke="#131a2b" stroke-width="1.8" stroke-linecap="round"/>`)).join('')}</svg></div>`; }
   return `<div class="em rule" style="--c:var(--${c.favors})"><svg viewBox="0 0 54 66"><rect x="8" y="8" width="38" height="50" rx="6" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55"/><circle cx="27" cy="33" r="11" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 33h22M27 22v22" stroke="#fff" stroke-width="2" opacity=".7"/></svg></div>`;
 };
 const cardLine = (c) => c.kind === 'region' ? `<div class="chips" style="margin-top:5px">${floorChips(c)}</div><small>${c.crowd[0].toUpperCase() + c.crowd.slice(1)} crowd · trains ${W[c.trains]}</small>` : c.kind === 'coach' ? `<small>${esc(c.line)}</small>` : `<small>${esc(c.line)} Favors ${W[c.favors]}.</small>`;
@@ -244,6 +236,7 @@ function rulesScreen() {
   <div class="card"><div class="eye"><span>Team color</span><span>your athletes wear it</span></div><div class="sw">${SWATCHES.map((c) => `<button data-act="color" data-v="${c}" class="${colorOf(m) === c ? 'on' : ''}" style="background:#${c}" aria-label="color"></button>`).join('')}</div></div>
   <div class="card"><div class="eye"><span>You, the manager</span><span>each gains 1 a season</span></div>${m.character ? `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><img src="${m.character.portrait.replace('w_640', 'w_200')}" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover;background:#eceae3"><b style="font-size:18px">${esc(m.character.name)}</b></div>` : ''}${[['scouting', 'Scouting', `${3 + Math.floor(abilities(m).scouting / 2)} looks before a draft`], ['dealing', 'Dealing', `re-signing costs ${abilities(m).dealing * 2}% less`], ['plan', 'Game plan', planSees(m) ? `see ${planSees(m)} of their five in the playoffs` : 'at 3: see one of their five in the playoffs'], ['development', 'Development', `work with ${workSlots(m)} athlete${workSlots(m) > 1 ? 's' : ''} each summer`]].map(([k, n, line]) => `<div class="at" style="--c:var(--ink);grid-template-columns:96px 1fr 24px"><span class="n">${n}</span><div><div class="track"><u style="width:${abilities(m)[k] * 10}%"></u></div><div class="dim" style="font-size:11.5px;margin-top:3px">${line}</div></div><b class="num rt">${abilities(m)[k]}</b></div>`).join('')}</div>
   <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>
+  <a class="btn line" style="margin-bottom:10px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Open the league screen for a TV</a>
   ${L.shared ? `<div class="card"><div class="eye"><span>This league</span><span>code ${SH.code}</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}</div><button class="btn line" data-act="leave">Go to another league</button>` : '<button class="btn" data-act="withothers" style="margin-bottom:10px">Play with other people</button><button class="btn line" data-act="reset">Start a new league</button>'}`;
 }
 
@@ -404,7 +397,10 @@ function render() {
   if (L.phase === 'draft' && ui.tab === 'League') ui.tab = 'Draft';
   app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'draft' || L.phase === 'season' ? draftScreen() : `<div class="top"><b>Draft</b></div><div class="card dim">The next draft is after the lottery.</div>`), Rules: rulesScreen }[ui.tab]();
   $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Rules'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t}</button>`).join('');
+  let land = $('#landed'); if (!land) { land = document.createElement('div'); land.id = 'landed'; document.body.appendChild(land); }
+  land.hidden = !ui.landed; if (ui.landed && land.dataset.at !== String(ui.landed.at)) { land.dataset.at = ui.landed.at; land.innerHTML = `<div class="lcard">${ui.landed.img ? `<img src="${ui.landed.img}" alt="">` : ''}<div class="cap" style="color:rgba(255,255,255,.7)">${L.phase === 'draft' || !L ? 'You picked' : 'Signed'}</div><b>${esc(ui.landed.name)}</b><span>${esc(ui.landed.kind)}</span></div>`; }
   const sh = $('#sheet'); sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
+  if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   ui.sheetKey = ui.sheet ? String(ui.sheet) : null;
 }
 let timer = null;
@@ -443,7 +439,7 @@ const acts = {
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
-  pick(v) { const c = L.board.find((x) => x.id === v), was = L.phase; take(L, me().id, v, c.kind === 'athlete' && c.age < 25 ? 3 : 2); if (L.shared) L.draft.since = Date.now(); ui.clock = PICK_SECONDS; if (was === 'draft' && L.phase !== 'draft') ui.tab = 'League'; draftTick(); },
+  pick(v) { const c = L.board.find((x) => x.id === v), was = L.phase; ui.landed = { name: c.name, kind: c.kind === 'athlete' ? kindOf(c) : c.kind === 'rule' ? 'House rule' : c.kind === 'coach' ? 'Head coach' : 'Region', img: c.kind === 'athlete' ? faceUrl(c, 240, colorOf(me())) : c.kind === 'region' ? art(c.name, 'f_auto,q_auto,w_480,c_limit') : '', at: Date.now() }; setTimeout(() => { if (ui.landed && Date.now() - ui.landed.at >= 1900) { ui.landed = null; render(); } }, 2000); take(L, me().id, v, c.kind === 'athlete' && c.age < 25 ? 3 : 2); if (L.shared) L.draft.since = Date.now(); ui.clock = PICK_SECONDS; if (was === 'draft' && L.phase !== 'draft') ui.tab = 'League'; draftTick(); },
   play() { fillRosters(L); if (cannotPlay(L)) throw new Error(cannotPlay(L));
     for (const o of L.offers || []) if (o.status === 'accepted') { const no = cannotTrade(L, o.from, o.to, o.give, o.get, o.sweet, 0); if (no) o.status = 'failed'; else { trade(L, o.from, o.to, o.give, o.get, o.sweet, 0); o.status = 'done'; } }
     playStretch(L, stretchNow()); ui.stop = 0; },

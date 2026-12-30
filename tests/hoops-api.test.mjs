@@ -18,5 +18,8 @@ test('league routes: only a signed-in phone, and the server says who it is, neve
     assert.equal(seen[0].url, 'https://example.test/functions/v1/jive-hoops/save'); assert.equal(seen[0].key, env.AI_API_KEY);
     assert.equal(seen[0].body.profile_id, '11111111-1111-4111-8111-111111111111'); assert.equal(seen[0].body.who, 'Miles');
     assert.equal((await hoops(new Request('https://game.test/api/hoops/save', { headers: { 'x-blv-id': id } }), env, '/api/hoops/save')).status, 405);
+    const show = await hoops(new Request('https://game.test/api/hoops/show?code=abc234'), env, '/api/hoops/show');
+    assert.equal(show.status, 200); assert.equal(seen[1].url, 'https://example.test/functions/v1/jive-hoops/show'); assert.deepEqual(seen[1].body, { code: 'abc234' });
+    assert.equal((await hoops(new Request('https://game.test/api/hoops/show?code=no'), env, '/api/hoops/show')).status, 400);
   } finally { globalThis.fetch = real; }
 });

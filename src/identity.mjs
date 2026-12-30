@@ -50,6 +50,12 @@ export async function identity(req,env,path,readState){
 // Draft Hoops, leagues several people play in. The phone's signed note says who it is; the league is kept in the BLV database
 // (BLV function jive-hoops). The rules stay in the game: this only carries the league there and back.
 export async function hoops(req,env,path){
+ if(path==='/api/hoops/show'){   // a league's TV screen: read only, no sign-in, by league code
+  const code=new URL(req.url).searchParams.get('code')||'';if(req.method!=='GET'||!/^[A-Za-z0-9]{6}$/.test(code))return {status:400,data:{error:'That is not a league code.'}};
+  if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'Shared leagues are not switched on here.'}};
+  const r=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/show',{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({code})});
+  return {status:r.status,data:await r.json().catch(()=>({error:'The league could not be reached.'}))};
+ }
  const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
