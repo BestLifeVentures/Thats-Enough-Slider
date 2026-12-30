@@ -1,5 +1,5 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
@@ -35,10 +35,10 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', 
   for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2 }); a.face = faces[i % FACES]; board.push(a); }
   REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
   for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
-  for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: 1 });
+  for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: rulePrice(id) });
   const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake' }, phase: 'draft', log: [] };
+  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { versus: !!set.versus, cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake' }, phase: 'draft', log: [] };
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
@@ -64,6 +64,10 @@ export function onClock(league) {
  * one of the three lowest-rated free agents for 1, for one season, even when that goes over the cap.
  */
 export function minimumFor(league, team, card) {
+  // House rules cost 1 to 3 (2026-12-29). A team with no room left for any rule on the board may still take one of the cheapest at 1,
+  // for one season, so every franchise always ends a draft with its three.
+  if (card.kind === 'rule') { if (team.rules.length >= RULE_CARDS || league.board.some((c) => c.kind === 'rule' && fits(league, team, c))) return false;
+    return league.board.filter((c) => c.kind === 'rule' && !team.rules.some((x) => x.rule === c.rule)).sort((a, b) => a.price - b.price).slice(0, 3).includes(card); }
   if (card.kind !== 'athlete' || team.athletes.length >= ROSTER) return false;
   // In the draft the minimum contract opens only when no athlete left fits under the cap, so a team can always finish its eight.
   if (league.phase === 'draft' && league.board.some((c) => c.kind === 'athlete' && fits(league, team, c))) return false;
@@ -142,6 +146,9 @@ export function release(league, teamId, athleteId) {
 export const LONGEVITY = { early: { grow: 24, fall: 28, word: 'Early' }, steady: { grow: 25, fall: 30, word: 'Steady' }, late: { grow: 28, fall: 33, word: 'Late' } };
 
 /** The manager's four abilities, 0 to 10. Each gains 1 for every season managed. */
+/** What keeping a card costs when its contract ends: its price tag, less the manager's Dealing in whole cap points. */
+export const dealOff = (team) => Math.min(3, Math.ceil(abilities(team).dealing / 3));
+export const resignTag = (team, c) => Math.max(1, (c.kind === 'athlete' ? price(c) : c.price) - dealOff(team));
 export const abilities = (team) => (team.manager ||= { scouting: 2, dealing: 2, plan: 2, development: 2 });
 export const looksLeft = (league, team) => 3 + Math.floor(abilities(team).scouting / 2) - (league.looks?.[team.id]?.length || 0);
 export const planSees = (team) => { const n = abilities(team).plan; return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
@@ -332,7 +339,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
       c.seasons--;
       if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
       const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
-      const tag = (c.kind === 'athlete' ? price(c) : c.price) * (1 - 0.02 * abilities(t).dealing);
+      const tag = resignTag(t, c);
       const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= capOf(league));
       if (stay) { c.paid = tag; c.seasons = 2; continue; }
       if (c.kind === 'athlete') t.athletes.splice(t.athletes.indexOf(c), 1); else if (c.kind === 'region') t.region = null; else if (c.kind === 'coach') t.coach = null; else t.rules.splice(t.rules.indexOf(c), 1);

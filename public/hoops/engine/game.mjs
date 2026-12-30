@@ -165,33 +165,37 @@ export function impact(home, away, setting, athleteId, seed = 1, games = 500) {
 }
 
 /** The 24 house rules, four for each attribute. Every one is about something a manager can see on a card. */
-const rule = (favors, name, line, weigh) => ({ favors, name, line, weigh });
+const rule = (favors, name, line, weigh, suits) => ({ favors, name, line, weigh, suits });
 export const RULES = {
-  starBall: rule('scoring', 'Star ball', 'The best scorer takes half the tries.', { scoring: 1.2 }),
-  hotHand: rule('scoring', 'Hot hand', 'Whoever scores takes the next try.', { scoring: 1.1 }),
-  wildNights: rule('scoring', 'Wild nights', 'Scoring swings twice as far.'),
-  steadyNights: rule('scoring', 'Steady nights', 'Nobody has a good or bad night.'),
-  passedPlus1: rule('playmaking', 'Good pass', 'A passed-to score is worth 1 more.', { playmaking: 1.4 }),
-  shareBall: rule('playmaking', 'Share the ball', 'All five shoot equally.', { scoring: 0.9 }),
-  passingDouble: rule('playmaking', 'Passing counts more', 'Playmaking counts one and a half times.', { playmaking: 1.5 }),
-  noPasses: rule('playmaking', 'Passing counts less', 'Playmaking counts half.', { playmaking: 0.5 }),
-  stealPoint: rule('defense', 'Steals are worth a point', 'A steal scores 1.', { defense: 1.3 }),
-  looseHands: rule('defense', 'Loose hands', 'Twice as many lost balls.', { defense: 1.2, iq: 1.3 }),
-  tightGame: rule('defense', 'Tight game', 'Every try is harder.'),
-  openGame: rule('defense', 'Open game', 'Every try is easier.'),
-  secondTries3: rule('rebounding', 'Second tries score 3', 'A score after a loose ball is worth 3.', { rebounding: 1.4 }),
-  fourTries: rule('rebounding', 'Four tries a turn', 'One more try after a miss.', { rebounding: 1.2 }),
-  oneTry: rule('rebounding', 'One try a turn', 'No second tries.', { rebounding: 0.2 }),
-  looseCoin: rule('rebounding', 'Scrappy', 'Rebounding counts half.', { rebounding: 0.5 }),
-  noBlocks: rule('athleticism', 'No blocks', 'Nothing is blocked.', { athleticism: 0 }),
-  blockPoint: rule('athleticism', 'Blocks are worth a point', 'A block scores 1.', { athleticism: 1.4 }),
-  blockedToDefense: rule('athleticism', 'Blocked means lost', 'A blocked ball goes to the blocking side.', { athleticism: 1.2 }),
-  blocksDouble: rule('athleticism', 'More blocks', 'Half as many blocks again.', { athleticism: 1.5 }),
-  safeHands: rule('iq', 'Safe hands', 'Half as many lost balls.', { iq: 0.6, defense: 0.8 }),
-  smartGame: rule('iq', 'Smart game', 'IQ counts twice.', { iq: 2 }),
-  longGame: rule('iq', 'Long game', '60 turns each.'),
-  shortGame: rule('iq', 'Short game', '40 turns each.'),
+  starBall: rule('scoring', 'Star ball', 'Your best scorer takes half the tries. Raises Scoring.', { scoring: 1.2 }, 'Pick it if you have one great scorer.'),
+  hotHand: rule('scoring', 'Hot hand', 'Whoever scores takes the next try too. Raises Scoring a little.', { scoring: 1.1 }, 'Pick it if your scorers are better than theirs.'),
+  wildNights: rule('scoring', 'Wild nights', 'Good and bad nights are twice as big, so scores jump around.', undefined, 'Pick it if you are the weaker team: more upsets.'),
+  steadyNights: rule('scoring', 'Steady nights', 'Nobody has a good or bad night, so the better five wins more often.', undefined, 'Pick it if you are the stronger team.'),
+  passedPlus1: rule('playmaking', 'Good pass', 'A score that came from a pass is worth 1 more. Raises Playmaking.', { playmaking: 1.4 }, 'Pick it if your five passes well.'),
+  shareBall: rule('playmaking', 'Share the ball', 'All five shoot the same amount. Reduces Scoring a little.', { scoring: 0.9 }, 'Pick it if your five is even and they lean on one star.'),
+  passingDouble: rule('playmaking', 'Ball movement', 'Raises Playmaking by half: passes help a shot much more.', { playmaking: 1.5 }, 'Pick it if your five passes well.'),
+  noPasses: rule('playmaking', 'Iso ball', 'Reduces Playmaking by half: passes help a shot much less.', { playmaking: 0.5 }, 'Pick it if they pass better than you.'),
+  stealPoint: rule('defense', 'Steals score', 'A steal is worth 1 point. Raises Defense.', { defense: 1.3 }, 'Pick it if your five defends well.'),
+  looseHands: rule('defense', 'Loose hands', 'Twice as many lost balls for both teams. Raises Defense and IQ.', { defense: 1.2, iq: 1.3 }, 'Pick it if your five is smart and defends.'),
+  tightGame: rule('defense', 'Tight game', 'Every try is harder, so scores are lower.', undefined, 'Pick it if you win with defense and second tries.'),
+  openGame: rule('defense', 'Open game', 'Every try is easier, so scores are higher.', undefined, 'Pick it if you win by outscoring people.'),
+  secondTries3: rule('rebounding', 'Second tries score 3', 'A score after you win a loose ball is worth 3. Raises Rebounding.', { rebounding: 1.4 }, 'Pick it if your five rebounds well.'),
+  fourTries: rule('rebounding', 'Extra try', 'One more try after a miss. Raises Rebounding a little.', { rebounding: 1.2 }, 'Pick it if your five rebounds well.'),
+  oneTry: rule('rebounding', 'One and done', 'No second tries after a miss. Reduces Rebounding to almost nothing.', { rebounding: 0.2 }, 'Pick it if they rebound much better than you.'),
+  looseCoin: rule('rebounding', 'Small ball', 'Reduces Rebounding by half: a loose ball is closer to a coin flip.', { rebounding: 0.5 }, 'Pick it if they rebound better than you.'),
+  noBlocks: rule('athleticism', 'No blocks', 'Nothing is blocked. Athleticism counts for nothing.', { athleticism: 0 }, 'Pick it if they are far more athletic than you.'),
+  blockPoint: rule('athleticism', 'Blocks score', 'A block is worth 1 point. Raises Athleticism.', { athleticism: 1.4 }, 'Pick it if your five is athletic.'),
+  blockedToDefense: rule('athleticism', 'Blocked means lost', 'A blocked ball goes to the side that blocked it. Raises Athleticism a little.', { athleticism: 1.2 }, 'Pick it if your five is athletic.'),
+  blocksDouble: rule('athleticism', 'More blocks', 'Raises Athleticism by half: more tries get blocked.', { athleticism: 1.5 }, 'Pick it if your five is athletic.'),
+  safeHands: rule('iq', 'Safe hands', 'Half as many lost balls for both teams. Reduces IQ and Defense.', { iq: 0.6, defense: 0.8 }, 'Pick it if they are smarter and defend better than you.'),
+  smartGame: rule('iq', 'Smart game', 'IQ counts twice.', { iq: 2 }, 'Pick it if your five is the smarter one.'),
+  longGame: rule('iq', 'Long game', '60 turns each instead of 50, so the better five has more time to show it.', undefined, 'Pick it if you are the stronger team.'),
+  shortGame: rule('iq', 'Short game', '40 turns each instead of 50, so there are more upsets.', undefined, 'Pick it if you are the weaker team.'),
 };
+
+/** What a house rule costs under the cap: 1 for a small change (a number moves up to 20%), 2 for a medium one (up to 50%), 3 for a big
+ * one (a number counts twice, or for almost nothing). A rule with no number behind it costs 1. (Miles 2026-12-29: "between 1 and 3".) */
+export const rulePrice = (id) => { const d = Math.max(0, ...Object.values(RULES[id]?.weigh || {}).map((v) => Math.abs(v - 1))); return d > 0.5 ? 3 : d > 0.2 ? 2 : 1; };
 
 /** The twelve regions: the floor (for both fives), the crowd (home only) and what the training room grows. */
 const region = (name, plus, minus, crowd, trains) => ({ name, floor: { [plus]: 4, [minus]: -3 }, crowd, trains, price: { quiet: 4, loud: 6, fierce: 8 }[crowd] });
