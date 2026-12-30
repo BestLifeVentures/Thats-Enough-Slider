@@ -66,7 +66,8 @@ function notice() {
   if (!L) return;
   const champ = L.po?.champion ? (typeof L.po.champion === 'object' ? L.po.champion.id : L.po.champion) : '';
   const now = { key: code + ':' + (L.name || ''), season: L.season, phase: L.phase, book: (L.book || []).length, taken: (L.taken || []).length, done: (L.offers || []).filter((o) => o.status === 'done').length, games: (L.games || []).length, champ };
-  const was = seen; seen = now; if (!was || was.key !== now.key) return;
+  const was = seen; seen = now; if (!was || was.key !== now.key) { seenPo = new Set(Object.values(L.po?.games || {}).flat().filter((g) => g.po).map((g) => g.po.round + '|' + g.po.pair)); return; }
+  if (L.phase !== 'playoffs') seenPo = new Set();
   if (now.book > was.book) { const y = L.book[now.book - 1], a = y.awards?.[0]; if (a) return moment(`${a.name} · season ${y.season}`, a.who, `${a.team} · ${a.line}`); }
   if (was.phase === 'lottery' && now.phase === 'draft') { const t = team(L.draft?.order?.[0]); if (t) return moment('The lottery · season ' + L.season, t.name, 'picks first' + (isHuman(t) ? ' · ' + owner(t) : ''), t.region ? `<img class="wide" src="${art(t.region.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   if (was.season !== now.season) return;
@@ -75,6 +76,10 @@ function notice() {
   const picks = now.taken - was.taken;
   if (picks > 0 && picks <= 12) { const x = [...L.taken.slice(was.taken)].reverse().find((y) => { const T = team(y.team); return T && isHuman(T); }), c = x && holding(x.id), t = x && team(x.team);   // a real manager's pick takes the screen; a computer franchise's shows in Last picks and on the board
     if (c && t && c.kind === 'athlete') return pickReveal(c, t, L.taken.indexOf(x) + 1); if (c && t) return moment(`Pick ${L.taken.indexOf(x) + 1} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
+  // the playoffs: when a real manager's round is played, its deciding game plays on the court
+  if (L.phase === 'playoffs' && !LIVE) { const all = Object.values(L.po?.games || {}).flat().filter((g) => g.po), key = (g) => g.po.round + '|' + g.po.pair, last = {}; for (const g of all) if (!last[key(g)] || g.po.game > last[key(g)].po.game) last[key(g)] = g;
+    const fresh = Object.entries(last).filter(([k]) => !seenPo.has(k)); for (const [k] of fresh) seenPo.add(k);
+    if (fresh.length && fresh.length <= 4) { const q = fresh.map(([, g]) => g); liveQueue = q.slice(1); liveAfter = null; if (!startLive(q[0])) liveNext(); return; } }
   const fresh = now.games - was.games;
   if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) { const games = L.games.slice(-fresh).filter((x) => isHuman(team(x.home)) || isHuman(team(x.away))).sort((p, q) => (+isHuman(team(q.home)) + +isHuman(team(q.away))) - (+isHuman(team(p.home)) + +isHuman(team(p.away))));
     liveQueue = games.slice(1); liveAfter = upsetIn(games, null); if (!games.length || !startLive(games[0])) { const f = liveAfter; liveAfter = null; liveQueue = []; f?.(); } }
@@ -90,7 +95,7 @@ function upsetIn(games, not) {
   return () => moment('Upset', `${W.name} ${s[0]}, ${Lo.name} ${s[1]}`, `${W.name} were ${rec[W.id].w}–${rec[W.id].l}. ${Lo.name} were ${rec[Lo.id].w}–${rec[Lo.id].l}.`, '', colorOf(W));
 }
 // One game at a time; when several real managers played different games this round, each plays in turn.
-let liveQueue = [], liveAfter = null;
+let liveQueue = [], liveAfter = null, seenPo = new Set();
 function liveNext() { while (liveQueue.length) if (startLive(liveQueue.shift())) return; const f = liveAfter; liveAfter = null; f?.(); }
 function startLive(g) {
   if (!g?.fives || !g.setting) return null;
@@ -98,7 +103,7 @@ function startLive(g) {
     const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
     if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return null;   // the fives have changed since: never show a different game
     const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
-    LIVE = { h, a, plays: full.plays, i: 0, done: false, faces };
+    LIVE = { h, a, plays: full.plays, i: 0, done: false, faces, po: g.po || null };
     const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); liveNext(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
     draw(); setTimeout(step, 1800); return g;
   } catch { LIVE = null; return null; }
@@ -201,7 +206,7 @@ const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft'
 function draw() {
   if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
     if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
-  if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · game ${L.round} of 22</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
+  if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · ${LIVE.po ? 'Playoffs · round ' + (LIVE.po.round + 1) + (LIVE.po.game > 1 ? ' · game ' + LIVE.po.game : '') : `game ${L.round} of 22`}</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   if (pin != null && (pin >= set.length || pinPhase !== L.phase)) pin = null;   // a new part of the season: back to turning
   const i = pin != null ? pin : L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
