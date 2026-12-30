@@ -211,7 +211,28 @@ function leadersCard() {
 // ---------- screens ----------
 const colorCard = (now, note) => `<div class="cap" style="margin:12px 0 8px">Team color <span class="dim" style="font-weight:500;text-transform:none;letter-spacing:0">· ${note}</span></div><div class="sw">${SWATCHES.map((c) => `<button data-act="color" data-v="${c}" class="${now === c ? 'on' : ''}" style="background:#${c}" aria-label="color"></button>`).join('')}</div>`;
 // The start screen, in order (Miles 2026-12-30): your leagues, then a new one: the league and who plays, your team, your manager, the settings.
+// Joining someone's league from a link, a QR code or a typed code (Miles 2026-12-30: his mom's link "took her to starting her own
+// league... join was grayed out"). Its own short screen: who invited you, sign in, name a team, join. Nothing about starting a league.
+function joinScreen() {
+  const info = ui.joinInfo, bad = info?.error, people = info?.members || [];
+  if (!ui.manager && MANAGERS.length) ui.manager = MANAGERS[Math.floor(Math.random() * MANAGERS.length)].id;   // Join is never grayed out: a manager is chosen, and can be changed
+  const ch = MANAGERS.find((c) => c.id === ui.manager), n = (x, t, done) => `<div class="eye"><span>${t}</span><span>${done ? 'done' : 'step ' + x}</span></div>`;
+  return `<div class="top"><b>Join a league</b><span>code ${esc(ui.joinCode)}</span></div>
+  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Hoops league')}</b>
+    <div class="dim sm-t" style="margin-top:6px">${bad ? `No league has the code ${esc(ui.joinCode)}. Check it with whoever sent it.` : people.length ? `${people.map((x) => esc(x.name)).join(', ')} ${people.length === 1 ? 'is' : 'are'} in. You get your own franchise to run on this phone.` : 'You get your own franchise to run on this phone.'}</div></div>
+  ${bad ? `<div class="card"><div class="cap" style="margin-bottom:8px">Type the code again</div><div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode)}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Try it</button></div></div>`
+  : !blv ? `<div class="card">${n(1, 'Sign in')}<div class="sm-t" style="margin-bottom:12px">A free BLV ID is how the league knows which franchise is yours. It takes about a minute, then you come straight back here.</div><button class="btn hot" data-act="signin">Sign in or make a BLV ID</button></div>
+    <div class="card dim">${n(2, 'Name your team')}<div class="sm-t">Next, after you sign in.</div></div><div class="card dim">${n(3, 'Join')}<div class="sm-t">Then you are in.</div></div>`
+  : `<div class="card">${n(1, 'Signed in as ' + esc(blv.name), true)}</div>
+    <div class="card">${n(2, 'Name your team')}<input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="${esc(ui.teamname || '')}" style="margin:0">${colorCard(ui.color, 'your athletes wear it')}</div>
+    <div class="card"><div class="eye"><span>Your manager</span><span>${ch ? esc(ch.name) : ''} · tap to change</span></div><div class="mgrs">${MANAGERS.map((c) => `<button class="${ui.manager === c.id ? 'on' : ''}" data-act="manager" data-v="${c.id}"><img src="${c.portrait.replace('w_640', 'w_200')}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}</span><small>${mgrBest(mgrOf(c))[1]}</small></button>`).join('')}</div><div class="dim sm-t" style="margin-top:8px">One is chosen for you. Any of them works.</div></div>
+    <button class="btn hot" data-act="sharedjoin" ${ui.joining ? 'disabled' : ''}>${ui.joining ? 'Joining…' : `Join ${esc(info?.name || 'the league')}`}</button>`}
+  ${toast ? `<div class="card dark c" style="margin-top:11px">${esc(toast)}</div>` : ''}
+  <button class="btn line" data-act="ownleague" style="margin-top:14px">I want to start my own league instead</button>`;
+}
+function joinLook() { const code = ui.joinCode; if (!code) return; fetch('/api/hoops/show?code=' + code).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => { if (ui.joinCode !== code) return; ui.joinInfo = ok ? { name: d.name, members: d.members || [] } : { error: true }; render(); }).catch(() => {}); }
 function start() {
+  if (ui.joinCode && !L) return joinScreen();
   const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv), have = SOLO.length + shared.length > 0, making = !have || ui.making || !!ui.joinCode;
   return `<div class="top"><b>Draft Hoops</b><span>Made-up basketball</span></div>
   <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Draft eight athletes, a region, a head coach and three house rules. Athletes make each other better or worse. Build the five that fits.</div></div>
@@ -236,10 +257,9 @@ function start() {
     <div class="dim sm-t">Snake turns the order around each round. Later seasons draft in lottery order. Auto-draft can be switched on or off during the draft.${friends ? ' Choose your five: a season game between two of you waits for both to pick who plays, the way a playoff game does.' : ''}</div></div>
   <button class="btn hot" data-act="${friends ? 'sharednew' : 'found'}" ${ok ? '' : 'disabled'}>${friends ? 'Start the league and get a code' : 'Start the league'}</button>
   ${ok ? '' : `<div class="dim sm-t c" style="margin-top:8px">${ui.manager ? 'Sign in first.' : 'Choose a manager first.'}</div>`}` : ''}
-  <div class="card" style="margin-top:14px"><div class="eye"><span>Join a friend's league</span><span>${blv ? esc(blv.name) : 'needs a BLV ID'}</span></div>
-  ${blv ? `<div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode || '')}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="sharedjoin" ${ui.manager ? '' : 'disabled'} style="padding:0 18px">Join</button></div>
-    <div class="dim sm-t c" style="margin-top:8px">${making ? 'Name your team and choose a manager above first.' : 'Type the code, then name your team and choose a manager.'} You take over a franchise the computer runs.</div>${making ? '' : '<button class="btn line" data-act="making" style="margin-top:10px">Name my team and manager</button>'}`
-  : `<div class="dim sm-t" style="margin-bottom:10px">Got a code? Sign in so the league knows which franchise is yours.</div><button class="btn" data-act="signin">Sign in with BLV ID</button>`}</div>
+  <div class="card" style="margin-top:14px"><div class="eye"><span>Join a friend's league</span><span>got a code?</span></div>
+  <div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Next</button></div>
+  <div class="dim sm-t c" style="margin-top:8px">Type the six letters. You name your team on the next screen.</div></div>
   ${inRoom ? '' : `<a class="card online" href="https://bubble.bestlifeventures.com/play?game=hoops" target="_blank" rel="noopener"><div><b>Play online</b><small>Not in the same room? Open a Bubble room to see and hear each other while you play. Up to 8.</small></div><span class="btn sm">Start a room</span></a>`}
   ${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}`;
 }
@@ -826,18 +846,20 @@ const acts = {
     const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds } }), mine = st.teams.find((t) => t.you);
     setManager(mine, ch); Object.assign(mine, { human: true, owner: blv.name, auto: !!ui.set.auto }); Object.assign(st, { shared: true, host: mine.id, phase: 'lobby', offers: [], summer: {} });
     api('create', { name: lname, team: mine.id, state: { ...st, teams: st.teams.map((t) => ({ ...t, you: undefined })) } }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] }); ui.tab = 'League'; render(); }).catch((e) => say(e.message)); return 'wait'; },
-  sharedjoin() { const code = (ui.joinCode || '').trim().toUpperCase(), name = (ui.teamname || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager);
+  joingo() { const v = ($('#joincode')?.value || '').trim().toUpperCase(); if (!/^[A-Z0-9]{6}$/.test(v)) throw new Error('A league code is six letters or numbers.'); ui.joinCode = v; ui.joinInfo = null; joinLook(); },
+  ownleague() { ui.joinCode = ''; ui.joinInfo = null; ui.making = true; },
+  sharedjoin() { ui.joining = true; const code = (ui.joinCode || '').trim().toUpperCase(), name = (ui.teamname || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager) || MANAGERS[0];
     (async () => { let d = await api('get', { code });
       if (!d.me) { for (let n = 0; n < 4 && !d.me; n++) { const taken = new Set(d.members.map((x) => x.team_id)), free = d.state.teams.find((t) => !taken.has(t.id) && !t.human); if (!free) throw new Error('That league is full.'); const j = await api('join', { code, team: free.id }); d = await api('get', { code }); if (j.team_id) d.me = j.team_id; }
         if (!d.me) throw new Error('Could not take a franchise. Try again.');
         SH = { code, version: d.version, team: d.me }; adopt(d); const mine = me(); Object.assign(mine, { human: true, owner: blv.name, name, ...(ui.color ? { color: ui.color } : {}) }); setManager(mine, ch); await push(); }
       else { SH = { code, version: d.version, team: d.me }; adopt(d); }
-      ui.tab = 'League'; render(); draftTick(); })().catch((e) => say(e.message)); return 'wait'; },
+      ui.joinCode = ''; ui.joinInfo = null; ui.joining = false; ui.tab = 'League'; render(); draftTick(); })().catch((e) => { ui.joining = false; say(e.message); }); render(); return 'wait'; },
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
   open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
   how() { ui.how = !ui.how; }, qr() { ui.qr = !ui.qr; },
-  making() { const j = $('#joincode'); if (j?.value) ui.joinCode = j.value.toUpperCase(); ui.making = true; },
+  making() { ui.making = true; },
   home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
   forget(v) { const x = SOLO.find((y) => y.lid === v); if (!x || !confirm(`Remove ${x.name || 'this league'} from this device? This cannot be undone.`)) return 'wait'; localStorage.removeItem(slot(v)); SOLO = SOLO.filter((y) => y.lid !== v); localStorage.setItem(IDX, JSON.stringify(SOLO)); },
   invite() { if (!blv) { signIn(); return 'wait'; } const st = L, mine = me(), lid = L.lid;
@@ -941,6 +963,7 @@ document.addEventListener('change', (e) => { const el = e.target.closest?.('sele
   if (SH && blv) await pull(true); else if (SH) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); }
   // A link to a league you are already in opens it (a Bubble room, a new phone), no code to type again.
   if (league && !SH && blv) try { const mine = await api('mine'); ui.mine = mine; const row = mine.find((x) => x.code === league); if (row) { SH = { code: league, version: 0, team: row.team_id }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); L = null; await pull(true); if (L) ui.joinCode = ''; else { SH = null; localStorage.removeItem(SHARED_KEY); } } } catch {}
+  if (league && !SH) joinLook();
   if (league && !SH) L = null;   // a league link opens the start screen with the code filled in
   if (L && (!L.shared || isHost()) && dedupeNames(L) + coachFix(L)) save();   // leagues from before first names were unique
   // Miles 2026-12-30: opening the game shows your leagues to choose from, not the last one. A reload, the back button, a league
