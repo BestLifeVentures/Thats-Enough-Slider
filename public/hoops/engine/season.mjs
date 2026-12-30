@@ -27,15 +27,16 @@ export function schedule(ids) {
 }
 
 /** The floor, crowd and house rules of a game: the home side's two rules and the one the away side brought. */
-export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true } });
+export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true }, systems: [home.coach?.system ? home.coach : null, away.coach?.system ? away.coach : null] });
 
 /** A head coach makes one attribute count more for their own athletes. */
-export const coached = (team, list) => (team.coach ? list.map((x) => (x.coached ? x : { ...x, [team.coach.lifts]: x[team.coach.lifts] + team.coach.boost, coached: true })) : list);
+// A coach from before systems (2026-12-29) still makes one attribute count more for their own athletes; a system coach changes the game itself.
+export const coached = (team, list) => (team.coach?.lifts ? list.map((x) => (x.coached ? x : { ...x, [team.coach.lifts]: x[team.coach.lifts] + team.coach.boost, coached: true })) : list);
 
 /** One game between two franchises. Fives are picked by the computer, blind, unless given (the playoffs). */
 export function playMatch(home, away, seed, { homeFive, awayFive, log = false } = {}) {
   const setting = settingOf(home, away);
-  const h = coached(home, homeFive || pickFive(coached(home, home.athletes), setting)), a = coached(away, awayFive || pickFive(coached(away, away.athletes), setting));
+  const h = coached(home, homeFive || pickFive(coached(home, home.athletes), { ...setting, coach: home.coach })), a = coached(away, awayFive || pickFive(coached(away, away.athletes), { ...setting, coach: away.coach }));
   const g = playGame(h, a, setting, seed, { log });
   return { home: home.id, away: away.id, seed, setting, fives: [h.map((x) => x.id), a.map((x) => x.id)], ...g };
 }

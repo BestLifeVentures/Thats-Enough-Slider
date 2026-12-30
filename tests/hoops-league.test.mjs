@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES } from '../src/hoops/league.mjs';
+import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -133,3 +133,15 @@ test('the founding draft snakes; later drafts keep the lottery order every round
   const order = [...league.draft.order], later = []; for (let i = 0; i < 2 * n; i++) { const t = onClock(league); later.push(t.id); autoPick(league, t.id); }
   assert.deepEqual(later.slice(0, n), order); assert.deepEqual(later.slice(n), order);
 });
+
+test('athletes grow during the season from results: by chance, within reason, never past what they can reach', () => {
+  const league = autoDraft(foundLeague(55)), all = () => league.teams.flatMap((t) => t.athletes), start = Object.fromEntries(all().map((a) => [a.id, { ...a }]));
+  assert.ok(league.teams.every((t) => t.coach.system && t.coach.strength >= 1 && t.coach.strength <= 3));
+  let from = 0, ups = 0, downs = 0; const me = league.teams[0], young = me.athletes.find((a) => stageOf(a) === 'growing') || me.athletes[0];
+  for (let i = 0; i < 3; i++) { playStretch(league, i); const ch = growAfterStretch(league, from, league.round, { [me.id]: [{ id: young.id, attr: 'scoring' }] }); from = league.round;
+    for (const c of ch) { assert.equal(Math.abs(c.to - c.from), 1); assert.ok(c.why); c.to > c.from ? ups++ : downs++; }
+    const per = {}; for (const c of ch) if (c.to > c.from) per[c.id] = (per[c.id] || 0) + 1; assert.ok(Math.max(0, ...Object.values(per)) <= 2); }
+  assert.ok(ups > 20 && downs > 3, `ups ${ups} downs ${downs}`); assert.equal(league.growth.round, 22);
+  for (const a of all()) { assert.ok(overall(a) <= Math.max(a.potential, overall(start[a.id])), a.name); if (stageOf(start[a.id]) === 'growing') assert.ok(ATTRS_SUM(a) >= ATTRS_SUM(start[a.id]), 'a growing athlete does not shrink'); }
+});
+const ATTRS_SUM = (a) => a.scoring + a.playmaking + a.defense + a.rebounding + a.athleticism + a.iq;

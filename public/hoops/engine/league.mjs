@@ -1,5 +1,5 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, makeAthlete, overall, price, rng } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
@@ -23,7 +23,7 @@ export function newAthlete(r, id, { rookie = false } = {}) {
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
 /** A head coach: one line, the one attribute that counts more for their five. */
-const newCoach = (r, i) => { const lifts = ATTRS[i % 6], boost = 2 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], lifts, boost, line: `${WORD[lifts]} counts ${boost} more for their five.`, price: boost + 1 }; };
+const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, strength ${strength}. ${SYSTEMS[system].line}`, price: 2 + strength }; };
 
 /** A league and its founding board: every kind of card on one board. */
 export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' } = {}) {
@@ -91,7 +91,7 @@ export function take(league, teamId, cardId, seasons = 2) {
 export function autoPick(league, teamId) {
   const team = league.teams.find((t) => t.id === teamId), need = needs(team);
   const kind = need.region ? 'region' : need.athlete > 3 ? 'athlete' : need.coach ? 'coach' : need.athlete ? 'athlete' : 'rule';
-  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.boost : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
+  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.strength : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
   if (!best) { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); return null; }
@@ -197,7 +197,7 @@ export const picksOf = (league, team) => { const out = []; for (let r = 1; r <= 
 /** Everything a franchise holds that can change hands. */
 export const assetsOf = (league, team) => [...team.athletes, team.coach, team.region, ...team.rules, ...picksOf(league, team)].filter(Boolean);
 /** What something is worth to a franchise the computer runs. */
-export const tradeValue = (c) => c.kind === 'pick' ? [0, 8, 4, 2][c.round] : c.kind === 'coach' ? c.boost * 2 : c.kind === 'region' ? c.price : c.kind === 'rule' ? 1
+export const tradeValue = (c) => c.kind === 'pick' ? [0, 8, 4, 2][c.round] : c.kind === 'coach' ? (c.strength || c.boost || 1) * 3 : c.kind === 'region' ? c.price : c.kind === 'rule' ? 1
   : overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, c.age - 29) * 2;
 const setRules = (t) => { const ids = t.rules.map((c) => c.rule); t.home = [ids[0] ?? null, ids[1] ?? ids[0] ?? null]; t.away = ids[2] ?? ids[0] ?? null; };
 /**
@@ -253,14 +253,48 @@ export function trade(league, aId, bId, giveA = [], giveB = [], shiftA = 0, shif
   league.log.push(`${A.name} and ${B.name} made a trade.`); return true;
 }
 
+/** Where an athlete is in their career: growing, in their prime, or slowing. */
+export const stageOf = (a) => { const life = LONGEVITY[a.longevity] || LONGEVITY.steady; return a.age < life.grow ? 'growing' : a.age >= life.fall ? 'slowing' : 'prime'; };
+const STAT_OF = { scoring: 'pts', playmaking: 'ast', rebounding: 'reb', defense: 'stl', athleticism: 'blk', iq: 'to' };
+const STAT_WORD = { pts: 'points', ast: 'assists', reb: 'rebounds', stl: 'steals', blk: 'blocks', to: 'lost balls' };
+/**
+ * Growth during the season, from success and by chance. Call it after a stretch with the rounds just played.
+ * Each attribute has the stat it produces. An athlete is set against everyone else who played: how good their stat was,
+ * against how good their number says it should be. Doing better than the number raises the CHANCE of gaining a point in it;
+ * doing worse, for an athlete past their prime, raises the chance of losing one. Young athletes gain more easily. Nobody goes
+ * above what they can reach, and nobody moves more than two points up in a stretch. `focus` is { teamId: [{ id, attr }] }:
+ * that athlete's success in that attribute counts double. Returns every change with its reason.
+ */
+export function growAfterStretch(league, fromRound, toRound, focus = {}) {
+  const r = rng(league.seed * 131 + league.season * 17 + toRound), games = league.games.filter((g) => g.round >= fromRound && g.round < toRound), line = {};
+  for (const g of games) g.fives.forEach((five) => { for (const id of five) { const st = g.stat?.[id]; if (!st) continue; const x = (line[id] ||= { g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); x.g++; for (const k of Object.keys(STAT_WORD)) x[k] += st[k]; } });
+  const need = Math.max(2, Math.floor((toRound - fromRound) / 2)), played = [];
+  for (const t of league.teams) for (const a of t.athletes) if (line[a.id]?.g >= need) played.push({ a, t, s: line[a.id] });
+  const changes = []; if (played.length < 10) return changes;
+  const z = (list) => { const m = list.reduce((x, v) => x + v, 0) / list.length, sd = Math.sqrt(list.reduce((x, v) => x + (v - m) ** 2, 0) / list.length) || 1; return (v) => (v - m) / sd; };
+  for (const attr of ATTRS) {
+    const st = STAT_OF[attr], per = (p) => (st === 'to' ? -1 : 1) * p.s[st] / p.s.g, zs = z(played.map(per)), za = z(played.map((p) => p.a[attr]));
+    for (const p of played) {
+      const stage = stageOf(p.a), foc = (focus[p.t.id] || []).some((f) => f.id === p.a.id && f.attr === attr);
+      let diff = zs(per(p)) - za(p.a[attr]); if (foc && diff > 0) diff *= 2;
+      const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.08 : 0)));
+      const down = stage === 'slowing' ? Math.max(0, Math.min(0.6, 0.22 - 0.15 * diff)) : stage === 'prime' && diff < -1.2 ? 0.08 : 0;
+      const roll = r(), gained = (p.up || 0);
+      const said = `${(p.s[st] / p.s.g).toFixed(1)} ${STAT_WORD[st]} a game`;
+      if (roll < up && gained < 2 && overall(p.a) < p.a.potential && p.a[attr] < 99) { p.a[attr]++; p.up = gained + 1; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: p.a[attr] - 1, to: p.a[attr], why: `${said}${diff > 0.4 && p.s[st] > 0 && st !== 'to' ? ', better than their number' : diff > 0.4 && st === 'to' ? ', careful with the ball' : stage === 'growing' ? ' · still growing' : ''}${foc ? ' · your Focus' : ''}` }); }
+      else if (roll > 1 - down && p.a[attr] > 40) { p.a[attr]--; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: p.a[attr] + 1, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
+    }
+  }
+  league.growth = { round: toRound, changes }; return changes;
+}
+
 /** One athlete's change over a summer, with the reason in plain words. */
 export function develop(r, a, trains) {
   const before = overall(a), notes = [];
   const life = LONGEVITY[a.longevity] || LONGEVITY.steady;
-  if (a.age < life.grow) { for (const k of ATTRS) if (overall(a) < a.potential) a[k] = Math.min(99, a[k] + Math.floor(r() * 4) + (k === trains ? 2 : 0)); if (overall(a) > before) notes.push('still growing'); }
-  else if (a.age >= life.fall) { a.athleticism = Math.max(40, a.athleticism - 1 - Math.floor(r() * 3)); if (a.age >= life.fall + 2) a.scoring = Math.max(40, a.scoring - 1 - Math.floor(r() * 3)); notes.push('slowing with age'); }
+  if (a.age >= life.fall) { a.athleticism = Math.max(40, a.athleticism - 1); notes.push('a year older, a step slower'); }   // growth itself happens after each stretch, from results
   a.age++; a.shifted = 0; a.known = true;
-  return { id: a.id, name: a.name, from: before, to: overall(a), why: notes[0] || 'in their prime' };
+  return { id: a.id, name: a.name, from: before, to: overall(a), why: notes[0] || (a.age <= life.grow ? 'a year older, still growing' : 'a year older') };
 }
 
 /**

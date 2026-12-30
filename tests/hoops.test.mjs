@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RULES, REGIONS, CAP, price, shiftPoints, ATTRS, multiplier, makeAthlete, averageAthlete, totals, pickFive, playGame, winChance, impact, rng, overall } from '../src/hoops/game.mjs';
+import { SYSTEMS, RULES, REGIONS, CAP, price, shiftPoints, ATTRS, multiplier, makeAthlete, averageAthlete, totals, pickFive, playGame, winChance, impact, rng, overall } from '../src/hoops/game.mjs';
 
 const plain = (id, numbers = {}) => { const a = averageAthlete(); a.id = id; a.name = id; a.gives = {}; Object.assign(a, numbers); return a; };
 const five = (n, numbers) => Array.from({ length: 5 }, (_, i) => plain(n + i, numbers));
@@ -70,4 +70,12 @@ test('twelve regions: every attribute is a plus twice, a minus twice and a train
 test('price has no tiers, and Shift points come from the winning margin only', () => {
   assert.equal(price(plain('a')), 10); assert.equal(price(plain('b', Object.fromEntries(ATTRS.map((k) => [k, 90])))), 20); assert.equal(CAP, 120);
   assert.equal(shiftPoints(104, 97), 1); assert.equal(shiftPoints(120, 80), 4); assert.equal(shiftPoints(90, 99), 0);
+});
+
+test('a coach is a system that changes the game for their own side: each helps, none decides a game alone', () => {
+  assert.equal(Object.keys(SYSTEMS).length, 8);
+  for (const id of Object.keys(SYSTEMS)) {
+    const s = { system: id, strength: 3 }, c = (winChance(five('h'), five('a'), { systems: [s, null] }, 5, 700) + 1 - winChance(five('h'), five('a'), { systems: [null, s] }, 6, 700)) / 2;
+    assert.ok(c > 0.5 && c < 0.68, `${id} at strength 3 wins ${Math.round(c * 100)}%`);
+  }
 });
