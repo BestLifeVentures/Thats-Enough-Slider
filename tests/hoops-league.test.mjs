@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -66,4 +66,18 @@ test('abilities grow a point a season and do their jobs', () => {
   endSeason(league, playoffs(league), { work: [{ id: a.id, attr: 'iq' }, { id: me.athletes[1].id, attr: 'iq' }] });
   assert.ok(a.iq >= before + 2); assert.equal(abilities(me).plan, 3); assert.equal(planSees(me), 1);
   assert.ok(me.athletes.every((x) => x.known === true));
+});
+
+test('trades: athletes and Shift points move, contracts travel, both sides must fit under the cap, cap room is never traded', () => {
+  const league = autoDraft(foundLeague(12)), A = league.teams[0], B = league.teams[1], a = A.athletes[0], b = B.athletes[0];
+  const sa = spent(A), sb = spent(B), pa = a.paid, pb = b.paid; A.shift = 3;
+  assert.equal(cannotTrade(league, A.id, B.id, [a.id], [b.id], 2, 0), null);
+  trade(league, A.id, B.id, [a.id], [b.id], 2, 0);
+  assert.ok(B.athletes.includes(a) && A.athletes.includes(b)); assert.equal(a.paid, pa);
+  assert.equal(spent(A), sa - pa + pb); assert.equal(spent(B), sb - pb + pa); assert.equal(A.shift, 1); assert.equal(B.shift, 2);
+  b.paid = 200; assert.match(cannotTrade(league, A.id, B.id, [A.athletes[1].id], [B.athletes[1].id]) || '', /over the cap/);
+  b.paid = pb; assert.match(cannotTrade(league, A.id, B.id, [], [B.athletes[1].id]), /five to eight/);
+  assert.match(cannotTrade(league, A.id, B.id, [A.athletes[1].id], [], 9), /Shift points/);
+  const best = [...B.athletes].sort((p, q) => tradeValue(q) - tradeValue(p)), worst = [...A.athletes].sort((p, q) => tradeValue(p) - tradeValue(q));
+  assert.equal(accepts(league, B.id, [worst[0].id], [best[0].id]), false); assert.equal(accepts(league, B.id, [best[0].id], [best[0].id]), true);
 });

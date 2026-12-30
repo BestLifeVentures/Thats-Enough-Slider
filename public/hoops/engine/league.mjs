@@ -128,6 +128,42 @@ export function look(league, teamId, athleteId) {
   ((league.looks ||= {})[teamId] ||= []).push(athleteId); return true;
 }
 
+/** What an athlete is worth to a franchise the computer runs: what they are, a share of what they may become, less for age. */
+export const tradeValue = (a) => overall(a) + (a.potential - overall(a)) * 0.3 - Math.max(0, a.age - 29) * 2;
+/**
+ * A trade between two franchises: athletes for athletes, with Shift points allowed on either side.
+ * Contracts travel with the athlete. Cap room itself is never traded. The one rule: afterwards both
+ * franchises fit under the cap and hold five to eight athletes. Returns why not, or null when it can go through.
+ */
+export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
+  const A = league.teams.find((t) => t.id === aId), B = league.teams.find((t) => t.id === bId);
+  if (!A || !B || A === B) return 'Pick two different franchises.';
+  const fromA = giveA.map((id) => A.athletes.find((x) => x.id === id)), fromB = giveB.map((id) => B.athletes.find((x) => x.id === id));
+  if (fromA.includes(undefined) || fromB.includes(undefined)) return 'An athlete in the trade is not on that team.';
+  if (!fromA.length && !fromB.length) return 'Nothing is being traded.';
+  if (shiftA > A.shift || shiftB > B.shift || shiftA < 0 || shiftB < 0) return 'Not enough Shift points.';
+  const sum = (l) => l.reduce((x, c) => x + (c.paid ?? 0), 0);
+  for (const [T, out, inn] of [[A, fromA, fromB], [B, fromB, fromA]]) {
+    const n = T.athletes.length - out.length + inn.length;
+    if (n < 5 || n > ROSTER) return `${T.name} would have ${n} athletes. A franchise holds five to eight.`;
+    if (spent(T) - sum(out) + sum(inn) > CAP) return `${T.name} would be over the cap.`;
+  }
+  return null;
+}
+/** Would a franchise the computer runs say yes? It wants at least as much as it gives; a Shift point counts as one. */
+export function accepts(league, teamId, gets = [], gives = [], shiftGets = 0, shiftGives = 0) {
+  const all = league.teams.flatMap((t) => t.athletes), val = (ids) => ids.reduce((x, id) => x + tradeValue(all.find((a) => a.id === id)), 0);
+  return val(gets) + shiftGets >= val(gives) + shiftGives;
+}
+export function trade(league, aId, bId, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
+  const why = cannotTrade(league, aId, bId, giveA, giveB, shiftA, shiftB); if (why) throw new Error(why);
+  const A = league.teams.find((t) => t.id === aId), B = league.teams.find((t) => t.id === bId);
+  const move = (from, to, ids) => { for (const id of ids) { const x = from.athletes.find((c) => c.id === id); from.athletes.splice(from.athletes.indexOf(x), 1); to.athletes.push(x); } };
+  move(A, B, giveA); move(B, A, giveB);
+  A.shift += shiftB - shiftA; B.shift += shiftA - shiftB;
+  league.log.push(`${A.name} and ${B.name} made a trade.`); return true;
+}
+
 /** One athlete's change over a summer, with the reason in plain words. */
 export function develop(r, a, trains) {
   const before = overall(a), notes = [];

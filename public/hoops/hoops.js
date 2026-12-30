@@ -2,7 +2,7 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, overall, price, totals, pickFive, playGame, winChance, impact, multiplier } from './engine/game.mjs';
 import { playStretch, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
-import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY } from './engine/league.mjs';
+import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
 const W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
@@ -116,7 +116,7 @@ function leagueScreen() {
   ${games.length ? `<div class="card"><div class="eye"><span>Your games</span><span>tap one</span></div>${games.slice(-STRETCHES[Math.max(0, (i < 0 ? 3 : i) - 1)] || -8).reverse().map((g) => { const home = g.home === m.id, mine = g.score[home ? 0 : 1], theirs = g.score[home ? 1 : 0];
     return `<button class="r" style="grid-template-columns:1fr auto" data-act="game" data-v="${L.games.indexOf(g)}"><div><b>${home ? 'vs' : 'at'} ${esc(team(home ? g.away : g.home).name)}</b></div><b class="num ${mine > theirs ? 'up' : 'down'}">${mine > theirs ? 'W' : 'L'} ${mine}–${theirs}</b></button>`; }).join('')}</div>` : ''}
   <div class="card"><div class="eye"><span>Standings</span><span>last five</span></div>
-  ${table.map((t, n) => `<div class="r ${t.you ? 'me' : ''}" style="grid-template-columns:22px 1fr auto auto"><span class="rank">${n + 1}</span><div><b>${esc(t.name)}</b><small>${esc(t.region?.name || '')}</small></div><b class="num">${t.w}–${t.l}</b><div class="eq" style="height:8px;gap:3px">${last(t).map((w) => `<i style="width:7px;height:7px;border-radius:50%;--c:${w ? 'var(--up)' : '#d3cfc4'}"></i>`).join('')}</div></div>`).join('')}</div>
+  ${table.map((t, n) => `<button class="r ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}" style="grid-template-columns:22px 1fr auto auto"><span class="rank">${n + 1}</span><div><b>${esc(t.name)}</b><small>${esc(t.region?.name || '')}</small></div><b class="num">${t.w}–${t.l}</b><div class="eq" style="height:8px;gap:3px">${last(t).map((w) => `<i style="width:7px;height:7px;border-radius:50%;--c:${w ? 'var(--up)' : '#d3cfc4'}"></i>`).join('')}</div></button>`).join('')}<div class="dim sm-t c" style="padding-top:9px">Tap a team to see its athletes and offer a trade.</div></div>
   <div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><b>${m.shift} Shift points</b><div class="dim sm-t">1 for every 5 points you win by. Spend when the regular season ends.</div></div></div>`;
 }
 
@@ -175,9 +175,10 @@ function athleteSheet(id) {
   <div class="card"><div class="eye"><span>What ${esc(a.name.split(' ')[0])} gives teammates</span></div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px">
   ${ATTRS.map((k) => { const x = multiplier(a[k]); return kn ? `<div class="gv">${chip(k, W[k].slice(0, 3))}→${chip(a.gives[k], W[a.gives[k]].slice(0, 3), 'o')}<span class="x ${x > 1.004 ? 'up' : x < 0.996 ? 'down' : 'dim'}">×${x.toFixed(2)}</span></div>` : `<div class="gv">${chip(k, W[k].slice(0, 3))}→<span class="chip">?</span></div>`; }).join('')}</div>
   ${kn ? '' : `<button class="btn" style="margin-top:12px" data-act="look" data-v="${a.id}" ${looksLeft(L, m) > 0 ? '' : 'disabled'}>Look closer · ${looksLeft(L, m)} left</button><div class="dim sm-t c" style="margin-top:8px">A look shows you alone the true numbers, where each goes, and how they will age.</div>`}</div>
+  ${!own && L.teams.some((t) => !t.you && t.athletes.some((x) => x.id === a.id)) ? `<button class="btn hot" data-act="trade" data-v="${a.id}">Offer a trade for ${esc(a.name.split(' ')[0])}</button>` : ''}
   ${own ? `<div class="card"><div class="eye"><span>Shift points</span><span>${m.shift} left · ${5 - (a.shifted || 0)} moves on this athlete</span></div>
     ${canShift ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Move 1 from <select id="sf">${ATTRS.map((k) => `<option value="${k}">${W[k]}</option>`).join('')}</select> to <select id="st">${ATTRS.map((k, i) => `<option value="${k}" ${i === 1 ? 'selected' : ''}>${W[k]}</option>`).join('')}</select><button class="btn sm" data-act="shift" data-v="${a.id}">Move</button></div>` : `<div class="dim sm-t">${m.shift < 1 ? 'Win by 5 or more to earn Shift points.' : 'Shift points are spent when the regular season ends.'}</div>`}</div>
-  <button class="btn line" data-act="release" data-v="${a.id}">Let ${esc(a.name.split(' ')[0])} go</button><div class="dim sm-t c" style="margin-top:8px">You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.</div>` : ''}`;
+  <button class="btn line" data-act="release" data-v="${a.id}" style="margin-top:0">Let ${esc(a.name.split(' ')[0])} go</button><div class="dim sm-t c" style="margin-top:8px">You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.</div>` : ''}`;
 }
 
 function gameSheet(idx) {
@@ -195,6 +196,26 @@ function gameSheet(idx) {
   <div class="card"><div class="score"><div><small>${esc(m.name)}</small><b style="color:${my > their ? 'var(--hot)' : 'inherit'}">${my}</b></div><span class="chip">${my > their ? `won by ${my - their}` : `lost by ${their - my}`}</span><div><small>${esc((home ? a : h).name)}</small><b style="color:${their > my ? 'var(--hot)' : 'inherit'}">${their}</b></div></div></div>
   <div class="seg">${['Impact', 'Stats', 'Watch'].map((v) => `<button class="${ui.gameView === v ? 'on' : ''}" data-act="gv" data-v="${v}">${v}</button>`).join('')}</div>${body}
   <div class="card"><div class="eye"><span>In play · at ${esc(h.region.name)}</span></div><div class="chips">${floorChips(h.region)}${rules.map((r) => `<span class="chip">${esc(RULES[r].name)}</span>`).join('')}</div></div>`;
+}
+
+function teamSheet(id) {
+  const t = team(id);
+  return `<button class="close" data-act="close">×</button><div class="top"><b>${esc(t.name)}</b></div><div class="dim sm-t" style="margin:-8px 0 12px">${esc(t.region?.name || '')} · ${t.w}–${t.l} · cap ${one(spent(t))} of ${CAP}</div>
+  ${t.region ? `<div class="card">${kindCard(t.region)}</div>` : ''}${t.coach ? `<div class="card">${kindCard(t.coach)}</div>` : ''}
+  <div class="card"><div class="eye"><span>Athletes</span><span>overall</span></div>${t.athletes.map((a) => { const kn = t.you || knows(L, me(), a), v = kn ? a : mid(a); return `<button class="r" style="grid-template-columns:1fr auto 34px" data-act="athlete" data-v="${a.id}"><div><b>${esc(a.name)}</b><small>${a.age} · ${a.seasons} left · paid ${one(a.paid)}</small></div>${eq(v)}<b class="num rt">${kn ? '' : '~'}${overall(v)}</b></button>`; }).join('')}</div>`;
+}
+function tradeSheet(id) {
+  const m = me(), other = L.teams.find((t) => t.athletes.some((a) => a.id === id)), want = other.athletes.find((a) => a.id === id), give = ui.give ||= [], sweet = ui.sweet || 0;
+  const no = give.length || sweet ? cannotTrade(L, m.id, other.id, give, [id], sweet, 0) : 'Choose what you offer.';
+  const after = spent(m) + want.paid - give.reduce((x, g) => x + m.athletes.find((a) => a.id === g).paid, 0);
+  return `<button class="close" data-act="close">×</button><div class="top"><b>Offer a trade</b></div>
+  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You get, from ${esc(other.name)}</div><b style="font-size:18px">${esc(want.name)}</b><div class="dim sm-t">Overall ${knows(L, m, want) ? overall(want) : '~' + overall(mid(want))} · paid ${one(want.paid)} for ${want.seasons} more season${want.seasons > 1 ? 's' : ''}. The contract comes with them.</div></div>
+  <div class="card"><div class="eye"><span>You give</span><span>tap to add</span></div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px" data-act="give" data-v="${a.id}"><span class="rank" style="${give.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${give.includes(a.id) ? '✓' : ''}</span><div><b>${esc(a.name)}</b><small>paid ${one(a.paid)} · ${a.seasons} left</small></div>${eq(a)}<b class="num rt">${overall(a)}</b></button>`).join('')}
+    <div class="r" style="grid-template-columns:1fr auto auto auto"><div><b>Shift points</b><small>you have ${m.shift}</small></div><button class="btn sm line" data-act="sweet" data-v="-1">−</button><b class="num" style="min-width:20px;text-align:center">${sweet}</b><button class="btn sm line" data-act="sweet" data-v="1">+</button></div></div>
+  <div class="card" style="padding:12px 14px"><div class="eye" style="margin-bottom:6px"><span>Your cap after</span><span class="num ${after > CAP ? 'down' : ''}">${one(after)} of ${CAP}</span></div><div class="meter"><i style="width:${Math.min(100, Math.round((after / CAP) * 100))}%"></i></div></div>
+  ${ui.tradeMsg ? `<div class="card ${ui.tradeOk ? '' : 'dim'}"><b>${esc(ui.tradeMsg)}</b></div>` : ''}
+  <button class="btn hot" data-act="offer" data-v="${id}" ${no ? 'disabled' : ''}>Offer it</button>${no && (give.length || sweet) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(no)}</div>` : ''}
+  <div class="dim sm-t c" style="margin-top:10px">Cap room itself is never traded. Both sides must fit under the cap and hold five to eight athletes.</div>`;
 }
 
 // ---------- playoffs, one step at a time so you can choose ----------
@@ -274,7 +295,7 @@ function render() {
   if (L.phase === 'draft' && ui.tab === 'League') ui.tab = 'Draft';
   app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'draft' ? draftScreen() : `<div class="top"><b>Draft</b></div><div class="card dim">The next draft is after the playoffs. ${L.board.filter((c) => c.kind === 'athlete').length} athletes are on the board.</div>`), Rules: rulesScreen }[ui.tab]();
   $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Rules'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t}</button>`).join('');
-  const sh = $('#sheet'); sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${ui.sheet[0] === 'athlete' ? athleteSheet(ui.sheet[1]) : gameSheet(ui.sheet[1])}</div>`;
+  const sh = $('#sheet'); sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
   ui.sheetKey = ui.sheet ? String(ui.sheet) : null;
 }
 let timer = null;
@@ -303,6 +324,12 @@ const acts = {
   todraft() { L.phase = onClock(L) ? 'draft' : 'season'; ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.clock = PICK_SECONDS; draftTick(); },
   away(v) { const m = me(), ids = m.rules.map((c) => c.rule); m.away = v; const home = ids.filter((r) => r !== v); m.home = [home[0] ?? v, home[1] ?? home[0] ?? v]; },
   look(v) { look(L, me().id, v); },
+  team(v) { ui.sheet = ['team', v]; }, trade(v) { ui.sheet = ['trade', v]; ui.give = []; ui.sweet = 0; ui.tradeMsg = ''; },
+  give(v) { const g = ui.give; g.includes(v) ? g.splice(g.indexOf(v), 1) : g.push(v); ui.tradeMsg = ''; },
+  sweet(v) { ui.sweet = Math.max(0, Math.min(me().shift, (ui.sweet || 0) + +v)); ui.tradeMsg = ''; },
+  offer(v) { const m = me(), other = L.teams.find((t) => t.athletes.some((a) => a.id === v));
+    if (accepts(L, other.id, ui.give, [v], ui.sweet || 0, 0)) { trade(L, m.id, other.id, ui.give, [v], ui.sweet || 0, 0); ui.sheet = ['athlete', v]; ui.tradeMsg = ''; }
+    else { ui.tradeMsg = `${other.name} said no. They want more for that athlete.`; ui.tradeOk = false; } },
   shift(v) { spendShift(L, me().id, v, $('#sf').value, $('#st').value); },
   reset() { if (confirm('Start a new league? This one is erased.')) { L = null; localStorage.removeItem(KEY); ui.tab = 'League'; } },
 };
