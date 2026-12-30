@@ -251,9 +251,19 @@ function start() {
   ${inRoom ? '' : `<a class="card online" href="https://bubble.bestlifeventures.com/play?game=hoops" target="_blank" rel="noopener"><div><b>Play online</b><small>Not in the same room? Open a Bubble room to see and hear each other while you play. Up to 8.</small></div><span class="btn sm">Start a room</span></a>`}
   ${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}`;
 }
+// The league screen for a TV. A league with a code opens on any screen; one kept on this device only shows on this device.
+const tvBtn = () => `<a class="btn line" style="margin-bottom:6px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Put it on a TV</a><div class="dim sm-t c" style="margin-bottom:12px">${L.shared ? `On the TV's browser open jivelife.bestlifeventures.com/hoops/tv and add ?league=${SH.code}, or open it here and cast this screen.` : 'This league lives on this device, so the TV screen opens here: cast or plug this device in. Get an invite code to open it on any screen.'}</div>`;
+// How to play, on the League page (Miles 2026-12-30). One row until it is tapped open.
+const HOW = [['The draft', 'Everyone takes turns picking until each franchise has eight athletes, a region, a head coach and three house rules. Each card costs cap, and you cannot go over the cap.'],
+  ['Your five', 'Five of your eight play. Athletes make each other better or worse, so the five that fits beats the five with the biggest numbers. Change it on Team before the next games.'],
+  ['A game', 'Six things decide it: Scoring, Playmaking, Defense, Rebounding, Athleticism and IQ. Your region, your coach, the crowd and the house rules all push those numbers up or down.'],
+  ['The season', 'Twenty-two games, then the playoffs. Between games you can trade with a team or sign from the waiver wire until the trade deadline.'],
+  ['The playoffs', 'The best team left picks who it plays. Win the final and the title is yours.'],
+  ['The summer', 'Athletes grow or fade, a lottery sets the next draft order, and you can develop your region and send your coach to a clinic. Then you draft again.']];
+const howCard = () => `<div class="card"><button style="all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%" data-act="how"><b>How to play</b><span class="chip">${ui.how ? 'Close' : 'Open'}</span></button>${ui.how ? HOW.map(([h, t]) => `<div style="margin-top:11px"><div class="cap">${h}</div><div class="dim sm-t" style="margin-top:2px">${t}</div></div>`).join('') : ''}</div>`;
 const leagueBar = () => `<button class="lgbar" data-act="home"><span>${esc(L.name || 'My league')}</span><b>My leagues</b></button>`;
 // Invite people at any point (Miles 2026-12-30: "even if I have played with myself, we should still be able to invite more people easily").
-const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button></div></div>`
+const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><div style="display:grid;gap:6px"><button class="btn sm hot" data-act="sharelink" style="white-space:nowrap">Share</button><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button></div></div></div>`
   : `<div class="card"><div class="eye"><span>Invite people</span><span>${blv ? 'any time' : 'needs a BLV ID'}</span></div><div class="dim sm-t" style="margin-bottom:10px">Open this league to friends. Each takes over a franchise the computer runs, wherever the season is.</div><button class="btn sm" data-act="invite">${blv ? 'Get an invite code' : 'Sign in to invite'}</button></div>`);
 
 // Every pick as it happens: the newest one large, with who took it, then the ones before it.
@@ -391,7 +401,7 @@ function draftScreen() {
   ui.listIds = list.filter((c) => c.kind === 'athlete').map((c) => c.id);   // the athlete card steps through this list
   const order = () => { const place = L.draft.order.findIndex((id) => pickOwner(L, pickId(1, id)) === m.id) + 1;
     return `<div class="card"><div class="eye"><span>Draft order</span><span>${L.season === 1 ? (L.draft.snake ? 'turns around each round' : 'the same every round') : 'from the lottery'}</span></div>${L.draft.order.map((id, i) => { const h = team(pickOwner(L, pickId(1, id))); return `<div class="slot"><span class="rank">${i + 1}</span><b>${esc(h.name)}</b><span class="dim sm-t">${h.id === m.id ? 'you' : h.id !== id ? 'pick from ' + esc(team(id).name) : human(h) ? esc(ownerOf(h)) : ''}</span></div>`; }).join('')}
-    <div class="dim sm-t c" style="margin:10px 0">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until the draft is started.</div>${isHost() ? '<button class="btn hot" data-act="begin">Start the draft</button>' : '<div class="dim c">The host starts the draft.</div>'}</div>`; };
+    <div class="dim sm-t c" style="margin:10px 0">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until the draft is started.</div>${isHost() ? '<button class="btn hot" data-act="begin">Start the draft</button>' : '<div class="dim c">The host starts the draft.</div>'}</div>${inviteCard()}${tvBtn()}`; };
   const pct = noLimit() ? 100 : Math.min(100, Math.round((ui.clock / secs()) * 100));
   if (!free && fullNow()) return `<div class="top"><b>Draft</b><span>Season ${L.season} · pick ${L.draft.pick + 1}</span></div>
   ${waiting ? order() : ''}<div class="card c"><b style="font-size:17px">${waiting ? 'Your franchise is already full' : "You're done drafting"}</b><div class="dim sm-t" style="margin:5px 0 10px">${waiting ? 'The others draft once it starts.' : `Your franchise is full. ${t ? esc(t.name) + ' is picking; the others are finishing up.' : ''}`}</div><button class="btn sm" data-act="teamgo" data-v="Athletes">See my team</button>${isHost() && !waiting ? ' <button class="btn line sm" data-act="skip">Finish the draft now</button>' : ''}</div>${picksCard()}`;
@@ -418,10 +428,10 @@ function draftScreen() {
 }
 
 function lobbyScreen() {
-  return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
-  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div></div>
+  return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>${howCard()}
+  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button></div></div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
-  ${isHost() ? '<button class="btn hot" data-act="startdraft">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}`;
+  ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
 }
 function offersCard() {
   const m = me(), hs = L.teams.filter((t) => t.human), list = (L.offers || []).filter((o) => o.status === 'offered' ? (o.to === m.id || o.from === m.id) : o.status === 'accepted'); if (!list.length) return '';
@@ -438,7 +448,7 @@ function leagueScreen() {
   if (L.phase === 'lottery') return lotteryScreen();
   if (ui.vs && L.phase === 'season') return vsScreen();
   const table = standings(L), [sa, sb, i] = stretchSpan(), left = sb - L.round, m = me(), place = table.indexOf(m) + 1, games = myGames();
-    return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>
+    return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>${howCard()}
   <div class="card"><div class="eye"><span>${i >= 0 ? `Next · ${left} game${left > 1 ? 's' : ''} in this stretch` : 'Regular season over'}</span><span>you are ${place}${['st', 'nd', 'rd'][place - 1] || 'th'}</span></div>
     ${i >= 0 ? `<button class="btn hot" data-act="${isHost() ? 'play1' : 'play'}" ${cannotPlay(L) || !isHost() ? 'disabled' : ''}>${isHost() ? 'Play 1 game' : 'The host plays the next games'}</button>${isHost() && left > 1 && !(L.set?.versus && L.shared) ? `<button class="btn line" data-act="play" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>Play all ${left} at once</button>` : ''}<div class="dim sm-t c" style="margin-top:8px">The game puts your best five on the floor each game. See or try fives on Team → Lineup. Athletes grow when the stretch ends.</div>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Start the playoffs' : 'The host starts the playoffs'}</button>`}</div>
   ${vsCard()}${resultsCard(games, sa, i)}${seasonCard(games)}
@@ -505,7 +515,7 @@ function rulesScreen() {
   <div class="dim sm-t" style="margin-top:9px">Tap Home on a card to make it the one you bring away.</div></div>
   ${managerCard(m)}
   <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>
-  <a class="btn line" style="margin-bottom:10px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Open the league screen for a TV</a>
+  <a class="btn line" style="margin-bottom:10px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Put it on a TV</a>
   ${inviteCard()}${L.shared ? `<div class="card"><div class="eye"><span>${esc(L.name || 'This league')}</span><span>code ${SH.code}</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}</div>` : ''}
   <button class="btn line" data-act="home">My leagues · start another</button><div class="dim sm-t c" style="margin-top:8px">${esc(L.name || 'This league')} stays saved. You can be in several.</div>`;
 }
@@ -804,6 +814,7 @@ const acts = {
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
   open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
+  how() { ui.how = !ui.how; },
   making() { const j = $('#joincode'); if (j?.value) ui.joinCode = j.value.toUpperCase(); ui.making = true; },
   home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
   forget(v) { const x = SOLO.find((y) => y.lid === v); if (!x || !confirm(`Remove ${x.name || 'this league'} from this device? This cannot be undone.`)) return 'wait'; localStorage.removeItem(slot(v)); SOLO = SOLO.filter((y) => y.lid !== v); localStorage.setItem(IDX, JSON.stringify(SOLO)); },
@@ -812,6 +823,7 @@ const acts = {
     api('create', { name: st.name || mine.name + ' league', team: mine.id, state: outgoing() }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] });
       if (lid) { localStorage.removeItem(slot(lid)); SOLO = SOLO.filter((x) => x.lid !== lid); localStorage.setItem(IDX, JSON.stringify(SOLO)); localStorage.removeItem(CUR); }
       say(`League code ${d.code}. Send it to your friends.`); }).catch((e) => { delete st.shared; delete st.host; delete mine.human; say(e.message); }); return 'wait'; },
+  sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Hoops', text: `Join my Draft Hoops league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
   copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },

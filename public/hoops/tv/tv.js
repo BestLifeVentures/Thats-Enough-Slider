@@ -44,6 +44,8 @@ function leadersPanel() {
     return `<div class="lead ${n ? '' : 'first'}">${face(p.a, p.t, n ? 64 : 96)}<div><b>${esc(p.a.name)}</b><small>${esc(p.t.name)} · ${kindOf(p.a)}</small></div><div class="v num">${per(s[k], s.g)}</div></div>`; }).join('')}</div>`).join('')}</div>`;
 }
 function draftPanel() {
+  if (L.draft.started === false) return `<div class="split"><div class="big"><div class="k">${code ? 'Join this league' : 'The draft'}</div><div class="${code ? 'code' : 't'}">${esc(code || 'Not started yet')}</div><div class="o">${code ? 'jivelife.bestlifeventures.com/hoops' : 'The host starts it'}</div></div>
+  <div class="list"><h2>Draft order</h2>${L.draft.order.slice(0, 12).map((id, i) => `<div class="item"><div><b>${i + 1} · ${esc(team(id)?.name || '')}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
   const copy = JSON.parse(JSON.stringify(L)), t = onClock(copy), left = L.draft.since ? Math.max(0, 75 - Math.floor((Date.now() - L.draft.since) / 1000)) : null;
   const best = L.board.filter((c) => c.kind === 'athlete' && c.known !== false).sort((a, b) => overall(b) - overall(a)).slice(0, 4);
   return `<div class="split"><div class="big"><div class="k">On the clock · pick ${L.draft.pick + 1}</div><div class="t">${t ? esc(team(t.id).name) : 'Draft over'}</div><div class="o">${t ? esc(owner(team(t.id))) : ''}</div>${left != null && t ? `<div class="clock num ${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>` : ''}</div>
