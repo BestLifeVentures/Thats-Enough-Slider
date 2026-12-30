@@ -28,7 +28,7 @@ test('three seasons play through: games, playoffs, the summer, a new draft', () 
     for (let i = 0; i < 3; i++) playStretch(league, i);
     assert.equal(league.games.length, 132);
     const you = standings(league)[0], a = you.athletes[0], before = [a.scoring, a.iq];
-    if (you.shift > 0) { spendShift(league, you.id, a.id, 'scoring', 'iq'); assert.deepEqual([a.scoring, a.iq], [before[0] - 1, before[1] + 1]); }
+    if (you.shift > 0 && a.scoring > 40 && a.iq < 99) { spendShift(league, you.id, a.id, 'scoring', 'iq'); assert.deepEqual([a.scoring, a.iq], [before[0] - 1, before[1] + 1]); }
     const changes = endSeason(league, playoffs(league));
     assert.ok(changes.length > 80); assert.ok(changes.every((c) => c.why));
     assert.equal(league.season, s + 1); assert.ok(league.board.filter((c) => c.rookie).length >= 20);
@@ -62,7 +62,7 @@ test('abilities grow a point a season and do their jobs', () => {
   const league = autoDraft(foundLeague(9, { you: 0 })), me = league.teams[0];
   assert.deepEqual(abilities(me), { scouting: 2, dealing: 2, plan: 2, development: 2 }); assert.equal(planSees(me), 0); assert.equal(workSlots(me), 1);
   for (let i = 0; i < 3; i++) playStretch(league, i);
-  const a = me.athletes.find((x) => x.seasons > 1), before = a.iq;
+  const a = me.athletes.find((x) => x.seasons > 1 && x.potential - overall(x) >= 2 && x.iq < 97), before = a.iq;   // summer work never passes what an athlete can reach
   endSeason(league, playoffs(league), { work: [{ id: a.id, attr: 'iq' }, { id: me.athletes[1].id, attr: 'iq' }] });
   assert.ok(a.iq >= before + 2); assert.equal(abilities(me).plan, 3); assert.equal(planSees(me), 1);
   assert.ok(me.athletes.every((x) => x.known === true));
@@ -84,6 +84,7 @@ test('trades: athletes and Shift points move, contracts travel, both sides must 
 
 test('anything held can be traded: coaches, house rules, a region for a region, and draft picks that the new holder uses', () => {
   const league = autoDraft(foundLeague(14)), A = league.teams[0], B = league.teams[1], ca = A.coach, cb = B.coach, ga = A.region, gb = B.region, ra = A.rules[0], rb = B.rules[0];
+  cb.paid = ca.paid; gb.paid = ga.paid; rb.paid = ra.paid;   // an even swap, so the cap is not what is being tested
   trade(league, A.id, B.id, [ca.id, ga.id, ra.id], [cb.id, gb.id, rb.id]);
   assert.equal(A.coach, cb); assert.equal(B.region, ga); assert.ok(A.rules.includes(rb) && A.rules.length === 3); assert.ok(A.home.includes(A.rules[0].rule));
   assert.match(cannotTrade(league, A.id, B.id, [A.region.id], []), /one region/);
@@ -176,11 +177,27 @@ test('first names are unique, old leagues are repaired, the trading board and su
 test('rookies start at 75 or under and a few can become stars; Shift plans and region development keep their limits', async () => {
   const { planShift, autoShift, developRegion } = await import('../src/hoops/league.mjs');
   let rookies = 0, stars = 0; for (const seed of [1, 2, 3, 4, 5, 6]) for (const c of foundLeague(seed).board) if (c.kind === 'athlete') { if (c.rookie) { rookies++; assert.ok(overall(c) <= 75, c.name); } assert.ok(c.potential >= overall(c) && c.potential <= 99); if (c.potential >= 92 && c.age < 25) stars++; }
-  assert.ok(rookies > 60 && stars >= 1 && stars < 40, `stars ${stars}`);
+  assert.ok(rookies > 60 && stars >= 1 && stars < 90, `stars ${stars}`);
   const league = autoDraft(foundLeague(91)), t = league.teams[2], sum = (a) => ATTRS_SUM(a), before = Object.fromEntries(t.athletes.map((a) => [a.id, sum(a)]));
   t.shift = 9; const plan = planShift(league, t.id); assert.ok(plan.length <= 9); const snap = JSON.stringify(t.athletes); planShift(league, t.id); assert.equal(JSON.stringify(t.athletes), snap, 'a plan changes nothing');
   const used = autoShift(league, t.id, plan); assert.equal(used, plan.length); assert.equal(t.shift, 9 - used); for (const a of t.athletes) { assert.equal(sum(a), before[a.id]); assert.ok((a.shifted || 0) <= 5); }
   const g = t.region, paid = g.paid, was = g.crowd; t.athletes.slice(5).forEach((a) => { a.paid = 0; });
-  if (was !== 'fierce') { developRegion(league, t.id, { crowd: true }); assert.notEqual(g.crowd, was); assert.equal(g.paid, paid + 2); assert.throws(() => developRegion(league, t.id, { trains: 'iq' }), /One change/); }
-  else { developRegion(league, t.id, { trains: g.trains === 'iq' ? 'scoring' : 'iq' }); assert.equal(g.paid, paid + 1); assert.throws(() => developRegion(league, t.id, { crowd: true }), /One change/); }
+  if (was !== 'fierce') { developRegion(league, t.id, { track: 'crowd' }); assert.notEqual(g.crowd, was); assert.equal(g.paid, paid + 2); assert.throws(() => developRegion(league, t.id, { track: 'training' }), /One change/); }
+  else { developRegion(league, t.id, { track: 'trains', trains: g.trains === 'iq' ? 'scoring' : 'iq' }); assert.equal(g.paid, paid + 1); assert.throws(() => developRegion(league, t.id, { track: 'floor' }), /One change/); }
+});
+
+test('coaches develop and never run out; a region has three tracks; the waiver wire holds an athlete three seasons', async () => {
+  const { coachGain, coachNeed, coachClinic, regionTracks, developRegion, computerSummer } = await import('../src/hoops/league.mjs');
+  const league = autoDraft(foundLeague(63)), t = league.teams[1], c = t.coach;
+  assert.equal(league.board.filter((x) => x.kind === 'coach').length, 6);
+  const stars = league.teams.flatMap((x) => x.athletes).filter((a) => overall(a) >= 90); assert.ok(stars.length >= 6 && stars.length <= 9 && stars.every((a) => overall(a) <= 98), `stars at the start: ${stars.length}`);
+  c.strength = 1; c.most = 3; c.xp = 0; assert.equal(coachNeed(c), 30); coachGain(league, c, 29); assert.equal(c.strength, 1); coachGain(league, c, 1); assert.equal(c.strength, 2); assert.equal(c.price, 4); assert.match(c.line, /level 2 of 3/);
+  coachGain(league, c, 100); assert.equal(c.strength, 3); assert.equal(coachNeed(c), 0); t.athletes.forEach((a) => { a.paid = 1; }); assert.throws(() => coachClinic(league, t.id), /highest level/);
+  const g = t.region, plus = Object.keys(g.floor).find((k) => g.floor[k] > 0), other = league.teams[2].region; assert.equal(regionTracks(g).length, 3);
+  developRegion(league, t.id, { track: 'floor' }); assert.equal(g.floor[plus], 5); assert.ok(Object.values(other.floor).every((v) => v <= 4), 'one region growing leaves the others alone');
+  const cpu = league.teams[4]; cpu.athletes.forEach((a) => { a.paid = 1; }); cpu.coach.strength = 1; cpu.coach.most = 3; const did = computerSummer(league, cpu); assert.ok(did.length >= 1, 'a computer franchise with room develops');
+  const stray = league.board.find((x) => x.kind === 'athlete' && x.age < 28); let gone = 0;
+  for (let s = 1; s <= 4 && league.board.includes(stray); s++) { for (let i = 0; i < 3; i++) playStretch(league, i); endSeason(league, playoffs(league)); gone = s; }
+  assert.ok(!league.board.includes(stray) || league.teams.some((x) => x.athletes.includes(stray))); assert.ok(gone >= 1 && gone <= 3, `left the waiver wire after ${gone}`);
+  assert.ok(league.board.filter((x) => x.kind === 'coach').length >= 6);
 });

@@ -5,13 +5,15 @@ import { standings, playoffs, lottery } from './season.mjs';
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
 export const FACES = 144;
 export function nextFace(league, r) { const used = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.face).filter((f) => f != null)); const start = Math.floor(r() * FACES); for (let i = 0; i < FACES; i++) { const f = (start + i * 7) % FACES; if (!used.has(f)) return f; } return start; }
-export const ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
+export const WAIVER_YEARS = 3, ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
 // One first name to an athlete: nobody in a league shares one (Miles 2026-12-30). 242 names; a league holds about 170 athletes at most.
 export const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox', 'Ace', 'Abel', 'Ada', 'Alba', 'Amos', 'Andre', 'Anya', 'Arlo', 'Asa', 'Ash', 'Aya', 'Bea', 'Beck', 'Blu', 'Bram', 'Bree', 'Brio', 'Cade', 'Cal', 'Cam', 'Cato', 'Ciro', 'Clay', 'Cleo', 'Cole', 'Dara', 'Dash', 'Dax', 'Dean', 'Deja', 'Demi', 'Dion', 'Drew', 'Duke', 'Ebo', 'Eden', 'Edie', 'Elio', 'Ember', 'Emre', 'Enzo', 'Esme', 'Ezra', 'Faye', 'Finn', 'Flo', 'Ford', 'Gabe', 'Gale', 'Gem', 'Gio', 'Grey', 'Gus', 'Hana', 'Hugo', 'Ike', 'Ines', 'Iris', 'Isa', 'Jace', 'Jade', 'Jai', 'Jem', 'Jett', 'Joss', 'Jude', 'Kai', 'Kali', 'Kato', 'Keo', 'Kian', 'Koa', 'Kya', 'Lane', 'Lev', 'Lexi', 'Liv', 'Loa', 'Lola', 'Luca', 'Lyle', 'Mack', 'Mae', 'Mali', 'Mars', 'Maz', 'Mika', 'Milo', 'Mira', 'Nash', 'Nell', 'Neo', 'Nico', 'Niko', 'Noor', 'Nova', 'Nyx', 'Obi', 'Omar', 'Ona', 'Orin', 'Otis', 'Otto', 'Paz', 'Penn', 'Perry', 'Poe', 'Remy', 'Reza', 'Rhys', 'Rio', 'Roan', 'Roux', 'Rory', 'Rumi', 'Ryo', 'Sage', 'Saul', 'Seb', 'Shai', 'Shea', 'Sia', 'Silas', 'Sora', 'Suki', 'Taj', 'Tala', 'Teo', 'Tess', 'Theo', 'Tia', 'Tobi', 'Trey', 'Tru', 'Tye', 'Ugo', 'Uri', 'Vada', 'Veda', 'Vic', 'Vito', 'Wade', 'Wren', 'Yael', 'Yara', 'Yuki', 'Zane', 'Zara', 'Zeke', 'Zia', 'Zola', 'Zuri', 'Amara', 'Baz', 'Bodhi', 'Caio', 'Dre', 'Eamon', 'Femi', 'Goran', 'Hiro', 'Imani', 'Jovi', 'Kenji', 'Lazlo', 'Malik', 'Nadia', 'Osric', 'Pilar', 'Quade', 'Rafa', 'Soren', 'Tariq', 'Ulla', 'Vesper', 'Waylon', 'Xiomara', 'Yosef', 'Zenon', 'Anouk', 'Bruno', 'Cosmo', 'Dalia', 'Elan', 'Fable', 'Gideon', 'Indy', 'Jonah', 'Leif', 'Mateo', 'Nyla', 'Ozzy', 'Priya', 'Rocco', 'Stellan', 'Tatum', 'Umi', 'Viggo', 'Wilder', 'Xavi', 'Yves', 'Zephyr'];
 const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
-const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe'];
+const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe', 'Joan Pell', 'Ray Okoro', 'Nora Vance', 'Theo Brandt', 'Ada Calloway', 'Luis Marek'];
 const WORD = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
 
+/** How many young athletes are stars who can reach 91 to 98 (Miles 2026-12-30: of the 96 on teams, 7 or 8 between 90 and 98). */
+export const STAR_SHARE = 0.16, BEST = 98;
 /** A new athlete for the board. Rookies are 19 to 21 with room to grow; the rest already have a past. */
 export function newAthlete(r, id, { rookie = false, used = null } = {}) {
   const fi = Math.floor(r() * FIRST.length), last = LAST[Math.floor(r() * LAST.length)]; let first = FIRST[fi];
@@ -26,16 +28,43 @@ export function newAthlete(r, id, { rookie = false, used = null } = {}) {
   if (rookie) { const over = overall(a) - 75; if (over > 0) for (const k of ATTRS) a[k] = Math.max(40, a[k] - over); }   // a rookie starts at 75 at most
   // What they can reach is its own roll, apart from where they start: 1 young athlete in 20 is a star who can reach 92 to 99; 3 in 10 have
   // almost nothing left (1 to 4 more); most have 5 to 10; 1 in 5 has 11 to 16. A 75 may be capped at 77, a 62 may reach 95.
-  if (a.age < 25) { const u = r(); a.potential = u < 0.05 ? 92 + Math.floor(u * 160) : Math.max(overall(a), Math.min(91, overall(a) + (u < 0.35 ? 1 + Math.floor(((u - 0.05) / 0.3) * 4) : u < 0.8 ? 5 + Math.floor(((u - 0.35) / 0.45) * 6) : 11 + Math.floor(((u - 0.8) / 0.2) * 6)))); }
-  else a.potential = Math.min(96, overall(a) + (a.age < 29 ? (a.scoring + a.iq + a.age) % 4 : 0));   // an athlete in their prime may still have a little left
+  if (a.age < 25) { const u = r(); a.potential = u < STAR_SHARE ? 91 + Math.floor((u / STAR_SHARE) * 8) : Math.max(overall(a), Math.min(91, overall(a) + (u < 0.35 ? 1 + Math.floor((Math.max(0, u - STAR_SHARE) / 0.3) * 4) : u < 0.8 ? 5 + Math.floor(((u - 0.35) / 0.45) * 6) : 11 + Math.floor(((u - 0.8) / 0.2) * 6)))); }
+  else a.potential = Math.min(BEST, overall(a) + (a.age < 29 ? (a.scoring + a.iq + a.age) % 4 : 0));   // an athlete in their prime may still have a little left
   const roll = r(); a.longevity = roll < 0.25 ? 'early' : roll < 0.75 ? 'steady' : 'late';
   a.known = !rookie;   // a rookie's true numbers and targets are hidden until a season is played or a manager looks
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
 /** A head coach: one line, the one attribute that counts more for their five. */
 /** A head coach has a system and a level, 1 to 3: how hard the system works. (The field is still called strength.) */
-const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, level ${strength} of 3. ${SYSTEMS[system].line}`, price: 2 + strength }; };
+const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, most: Math.max(strength, i % 2 ? 2 : 3), xp: 0, wins: 0, years: 0, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, level ${strength} of 3. ${SYSTEMS[system].line}`, price: 2 + strength }; };
 
+export const COACHES_SPARE = 6;
+/**
+ * A coach develops like an athlete (Miles 2026-12-30). Their level, 1 to 3, is how hard their system works. They earn points:
+ * 1 for every win, 2 to 6 more for a deep playoff run, 10 from a summer clinic. 30 points lift level 1 to 2; 50 lift 2 to 3.
+ * Each coach has a highest level they can reach (most): half of them stop at 2. Coaches never retire.
+ */
+export const coachMost = (c) => c.most ?? 3;
+export const coachNeed = (c) => ((c.strength || 1) >= coachMost(c) ? 0 : (c.strength || 1) === 1 ? 30 : 50);
+const coachWords = (c) => { c.price = 2 + c.strength; c.line = `${SYSTEMS[c.system].name}, level ${c.strength} of 3. ${SYSTEMS[c.system].line}`; };
+export function coachGain(league, c, pts) {
+  if (!c || !SYSTEMS[c.system]) return 0; c.xp = (c.xp || 0) + pts; let up = 0;
+  while (coachNeed(c) && c.xp >= coachNeed(c)) { c.xp -= coachNeed(c); c.strength = (c.strength || 1) + 1; coachWords(c); up++; league.log.push(`${c.name} reached level ${c.strength}.`); }
+  if (!coachNeed(c)) c.xp = 0; return up;
+}
+/** A summer clinic: 2 cap for as long as you hold this coach, 10 points, once a summer. */
+export function coachClinic(league, teamId) {
+  const team = league.teams.find((t) => t.id === teamId), c = team?.coach; if (!c) throw new Error('No head coach to send.');
+  if (!coachNeed(c)) throw new Error(`${c.name} is at the highest level they can reach.`);
+  if (c.clinic === league.season) throw new Error('One clinic a summer.');
+  if (spent(team) + 2 > capOf(league)) throw new Error(`A clinic needs 2 cap and you have ${Math.max(0, capOf(league) - spent(team))}.`);
+  c.paid = (c.paid ?? 0) + 2; c.clinic = league.season; return coachGain(league, c, 10);
+}
+/** The eight best veterans at the founding are lifted into 90 to 98, so a new league has its stars from day one. */
+function topUp(board) {
+  const vets = board.filter((c) => c.kind === 'athlete' && !c.rookie).sort((a, b) => overall(b) - overall(a) || a.id.localeCompare(b.id));
+  [97, 95, 94, 93, 92, 91, 90, 90].forEach((to, i) => { const a = vets[i]; if (!a) return; for (let guard = 0; overall(a) < to && guard < 60; guard++) for (const k of ATTRS) if (a[k] < 99) a[k]++; a.potential = Math.max(a.potential, overall(a)); });
+}
 /** A league and its founding board: every kind of card on one board. */
 /** League settings chosen before the draft: the cap, seconds a pick (0 = no limit), and whether the first draft turns around each round. */
 export const SETTINGS = { cap: [100, 120, 140], seconds: [30, 60, 90, 0], order: ['snake', 'straight'], series: [1, 3, 7] };
@@ -55,6 +84,8 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', 
   for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2, used }); a.face = faces[i % FACES]; board.push(a); }
   REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
   for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
+  const r2 = rng(seed * 31 + 7); for (let i = size + 2; i < size + COACHES_SPARE; i++) board.push(newCoach(r2, i));   // six coaches nobody holds, so there is a choice (their own rolls, so the rest of the league is as before)
+  topUp(board);
   for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: rulePrice(id) });
   const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, ...(i === you && color ? { color } : {}), region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
@@ -184,16 +215,44 @@ export function autoShift(league, teamId, moves = planShift(league, teamId)) { l
  * Develop your region over a summer (Miles 2026-12-30: "alter your current city... and develop it"). One change a summer, paid in cap
  * for as long as you hold the region: a louder crowd (quiet → loud → fierce, 2 cap a step) or a new thing its training room grows (1 cap).
  */
-export const CROWDS = ['quiet', 'loud', 'fierce'];
-export function developRegion(league, teamId, { crowd = false, trains = null } = {}) {
+export const CROWDS = ['quiet', 'loud', 'fierce'], TRAIN_BOOST = [0.08, 0.14, 0.2], FLOOR_MOST = 6, REGION_UPGRADES = 3;
+/** A region has three upgrades in it, across all its tracks, so no two end up the same. */
+export const upgradesLeft = (g) => REGION_UPGRADES - (g.upgrades || 0);
+export const trainLevel = (g) => Math.min(3, Math.max(1, g?.trainLevel || 1)), trainBoost = (g) => TRAIN_BOOST[trainLevel(g) - 1];
+const plusKey = (g) => Object.keys(g.floor).find((k) => g.floor[k] > 0);
+/** The three tracks a region can be developed on, each with where it is, what the next step gives and what it costs. null next = finished. */
+export function regionTracks(g) {
+  const c = CROWDS.indexOf(g.crowd), pk = plusKey(g), tl = trainLevel(g);
+  return [
+    { id: 'crowd', name: 'Crowd', now: `${g.crowd}: +${c + 1} to every number at home`, next: c < 2 ? `${CROWDS[c + 1]}: +${c + 2} to every number at home` : null, cost: 2, step: c + 1, of: 3 },
+    { id: 'floor', name: 'Floor', now: `${WORD[pk]} +${g.floor[pk]} for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} +${g.floor[pk] + 1} for both fives` : null, cost: 2, step: g.floor[pk] - 3, of: 3 },
+    { id: 'training', name: 'Training room', now: `${WORD[g.trains]}: +${Math.round(trainBoost(g) * 100)}% chance to grow`, next: tl < 3 ? `+${Math.round(TRAIN_BOOST[tl] * 100)}% chance to grow` : null, cost: 1, step: tl, of: 3 },
+  ];
+}
+/**
+ * Develop a region over a summer. One change a summer. track: 'crowd' (louder), 'floor' (its plus number, +1), 'training' (a better
+ * training room) or 'trains' with a new attribute (what the room grows; its level stays). The cost is paid in cap for as long as the
+ * region is held, and all but 'trains' raise its price for good.
+ */
+export function developRegion(league, teamId, { track, trains = null } = {}) {
   const team = league.teams.find((t) => t.id === teamId), g = team?.region; if (!g) throw new Error('No region to develop.');
   if (g.developed === league.season) throw new Error('One change to your region a summer.');
-  const cost = crowd ? 2 : 1;
-  if (crowd && CROWDS.indexOf(g.crowd) >= 2) throw new Error('The crowd is already as loud as it gets.');
-  if (!crowd && (!ATTRS.includes(trains) || trains === g.trains)) throw new Error('Choose something new to train.');
+  const t = regionTracks(g).find((x) => x.id === track), cost = track === 'trains' ? 1 : t?.cost;
+  if (track === 'trains') { if (!ATTRS.includes(trains) || trains === g.trains) throw new Error('Choose something new to train.'); }
+  else if (!t) throw new Error('Choose what to develop.'); else if (!t.next) throw new Error(`${t.name} is already as far as it goes.`); else if (upgradesLeft(g) < 1) throw new Error(`${g.name} has used its ${REGION_UPGRADES} upgrades.`);
   if (spent(team) + cost > capOf(league)) throw new Error(`That needs ${cost} cap and you have ${Math.max(0, capOf(league) - spent(team))}.`);
-  if (crowd) { g.crowd = CROWDS[CROWDS.indexOf(g.crowd) + 1]; g.price += 2; } else g.trains = trains;
+  if (track === 'crowd') g.crowd = CROWDS[CROWDS.indexOf(g.crowd) + 1];
+  else if (track === 'floor') { g.floor = { ...g.floor }; g.floor[plusKey(g)]++; }   // its own copy: the twelve regions share one floor object until then
+  else if (track === 'training') g.trainLevel = trainLevel(g) + 1; else g.trains = trains;
+  if (track !== 'trains') { g.price += cost; g.upgrades = (g.upgrades || 0) + 1; }
   g.paid = (g.paid ?? 0) + cost; g.developed = league.season; league.log.push(`${team.name} developed ${g.name}.`); return g;
+}
+/** A franchise the computer runs develops too: with 6 or more cap free it takes the next step on one of its region's tracks (three upgrades a region); with 5 more it sends its coach to a clinic. */
+export function computerSummer(league, team) {
+  const room = () => capOf(league) - spent(team), did = [];
+  if (team.region && room() >= 6 && upgradesLeft(team.region) > 0) { const open = regionTracks(team.region).filter((x) => x.next), t = open[(team.id.charCodeAt(team.id.length - 1) + league.season) % Math.max(1, open.length)]; if (t) { try { developRegion(league, team.id, { track: t.id }); did.push(t.id); } catch {} } }
+  if (team.coach && coachNeed(team.coach) && room() >= 5) { try { coachClinic(league, team.id); did.push('clinic'); } catch {} }
+  return did;
 }
 
 /** Longevity, three kinds: until what age an athlete still grows, and from what age they fall. */
@@ -356,7 +415,7 @@ const STAT_WORD = { pts: 'points', ast: 'assists', reb: 'rebounds', stl: 'steals
  * above what they can reach, and nobody moves more than two points up in a stretch. `focus` is { teamId: [{ id, attr }] }:
  * that athlete's success in that attribute counts double. Returns every change with its reason.
  */
-const GAINS_A_STRETCH = 3;
+const GAINS_A_STRETCH = 3, CATCH_MOST = 4, CATCH_PER = 3;
 export function growAfterStretch(league, fromRound, toRound, focus = {}) {
   const r = rng(league.seed * 131 + league.season * 17 + toRound), games = league.games.filter((g) => g.round >= fromRound && g.round < toRound), line = {};
   for (const g of games) g.fives.forEach((five) => { for (const id of five) { const st = g.stat?.[id]; if (!st) continue; const x = (line[id] ||= { g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); x.g++; for (const k of Object.keys(STAT_WORD)) x[k] += st[k]; } });
@@ -369,7 +428,7 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
     for (const p of played) {
       const stage = stageOf(p.a), foc = (focus[p.t.id] || []).some((f) => f.id === p.a.id && f.attr === attr), room = p.a.potential - overall(p.a);
       let diff = zs(per(p)) - za(p.a[attr]); if (foc && diff > 0) diff *= 2;
-      const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.08 : 0) + (stage === 'growing' ? Math.min(0.2, Math.max(0, room - 6) * 0.015) : 0)));   // far below what they can reach: they close the gap faster
+      const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? trainBoost(p.t.region) : 0) + (foc ? 0.08 : 0) + (stage === 'growing' ? Math.min(0.2, Math.max(0, room - 6) * 0.015) : 0)));   // far below what they can reach: they close the gap faster
       const down = stage === 'slowing' ? Math.max(0, Math.min(0.6, 0.22 - 0.15 * diff)) : stage === 'prime' && diff < -0.7 ? 0.1 : 0;
       const roll = r(), gained = (p.up || 0);
       const said = `${(p.s[st] / p.s.g).toFixed(1)} ${STAT_WORD[st]} a game`;
@@ -386,12 +445,12 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
   for (const t of league.teams) for (const a of t.athletes) { if (did.has(a.id) || stageOf(a) !== 'growing') continue; let got = 0;
     for (const attr of ATTRS) { const room = a.potential - overall(a); if (room <= 0 || got >= 2 || a[attr] >= 99) break;
       const foc = (focus[t.id] || []).some((f) => f.id === a.id && f.attr === attr);
-      if (r() < 0.1 + Math.min(0.2, Math.max(0, room - 6) * 0.015) + (t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.1 : 0)) { const was = a[attr]; a[attr] = Math.min(99, was + 1 + (r() < 0.4 ? 1 : 0)); while (overall(a) > a.potential && a[attr] > was + 1) a[attr]--; got++; changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `in practice${foc ? ' · your Focus' : ''}` }); } } }
+      if (r() < 0.1 + Math.min(0.2, Math.max(0, room - 6) * 0.015) + (t.region?.trains === attr ? trainBoost(t.region) : 0) + (foc ? 0.1 : 0)) { const was = a[attr]; a[attr] = Math.min(99, was + 1 + (r() < 0.4 ? 1 : 0)); while (overall(a) > a.potential && a[attr] > was + 1) a[attr]--; got++; changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `in practice${foc ? ' · your Focus' : ''}` }); } } }
   // An athlete still far below what they can reach closes the gap every stretch, playing or not: 2 to 4 points in what they do best.
   // This is what lets a rare star who starts at 68 become a 95 by their late twenties (measured 2026-12-30).
   for (const t of league.teams) for (const a of t.athletes) { const room = a.potential - overall(a); if (stageOf(a) !== 'growing' || room < 8) continue;
     const foc = (focus[t.id] || []).find((f) => f.id === a.id && ATTRS.includes(f.attr)), attr = foc && a[foc.attr] < 96 ? foc.attr : [...ATTRS].filter((k) => a[k] < 96).sort((x, y) => a[y] - a[x])[0]; if (!attr) continue;
-    const was = a[attr]; a[attr] = Math.min(99, was + Math.min(4, Math.floor(room / 4))); changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `growing into what they can be${foc && attr === foc.attr ? ' · your Focus' : ''}` }); }
+    const was = a[attr]; a[attr] = Math.min(99, was + Math.min(CATCH_MOST, Math.floor(room / CATCH_PER))); changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `growing into what they can be${foc && attr === foc.attr ? ' · your Focus' : ''}` }); }
   league.growth = { round: toRound, changes }; return changes;
 }
 
@@ -413,6 +472,7 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
+    if (t.coach) { const at = result.out.indexOf(t), left = result.out.length - 1 - at; t.coach.wins = (t.coach.wins || 0) + t.w; t.coach.years = (t.coach.years || 0) + 1; coachGain(league, t.coach, t.w + (at < 0 ? 0 : left === 0 ? 6 : left === 1 ? 4 : left <= 3 ? 2 : 0)); }   // a win is a point; a deep playoff run is more
     for (const w of (Array.isArray(work) ? (t.you ? work : []) : work[t.id] || []).slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { const was = a[w.attr]; for (let n = 0; n < 2; n++) if (a[w.attr] < 99 && overall(a) < a.potential) a[w.attr]++;   // summer work: up to 2 points where you chose, never past what they can reach
       const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = a[w.attr] > was ? `summer work: ${WORD[w.attr]} ${was} → ${a[w.attr]}` : 'summer work: already at what they can reach'; } } }
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
@@ -435,7 +495,9 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   }
   for (const t of league.teams) { const m = abilities(t); for (const k of Object.keys(m)) m[k] = Math.min(10, m[k] + 1); }
   league.looks = {};
-  league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
+  league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) < WAIVER_YEARS && c.age < RETIRE_AT));   // three seasons unsigned, or 34, and they retire
+  for (const t of league.teams) if (!(t.human || t.you)) computerSummer(league, t);
+  { const have = league.board.filter((c) => c.kind === 'coach').length, r3 = rng(league.seed * 53 + league.season); for (let k = have; k < COACHES_SPARE; k++) league.board.push(newCoach(r3, 100 + league.season * 10 + k)); }   // always six coaches to choose from; coaches never retire
   const used = firstNames(league);
   for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true, used }); a.face = nextFace(league, r); league.board.push(a); }
   const aw = awards(league); league.lastRate = aw.rate;

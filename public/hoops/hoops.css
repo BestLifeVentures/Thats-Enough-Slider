@@ -136,3 +136,15 @@ a.online{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center
 #tabs button.off{opacity:.35}
 
 .seg.six button{font-size:12px;letter-spacing:-.01em}
+
+/* Watch: the game on a court, one play at a time */
+.court{position:relative;aspect-ratio:200/118;border-radius:14px;overflow:hidden;background:#e9c58a;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 12px,transparent 12px 24px)}
+.court svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#fff;stroke-width:1.1;opacity:.85}.court svg circle:nth-of-type(n+2){fill:#e4572e;stroke:none}
+.wsb{position:absolute;top:6px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:rgba(19,26,43,.86);color:#fff;border-radius:10px;padding:5px 9px;font-size:12px;font-weight:700}
+.wsb span{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}.wsb span:last-child{justify-content:flex-end}.wsb i{width:9px;height:9px;border-radius:50%;flex:none}.wsb b{font-size:15px;white-space:nowrap}
+.wev{position:absolute;inset:34px 8px 20px;display:flex;align-items:center}.wn{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;color:rgba(19,26,43,.55)}
+.wpop{position:relative;max-width:62%;background:#fff;border-radius:14px;padding:9px 12px;box-shadow:0 6px 18px rgba(19,26,43,.22);animation:wpop .28s cubic-bezier(.2,1.5,.4,1)}.wpop.rt{margin-left:auto}.wpop.lf{margin-right:auto}
+.wt{font-weight:800;font-size:15px;line-height:1.15;letter-spacing:-.01em}.wev>.wt{margin:auto;font-size:17px}.ws{font-size:12px;color:var(--dim);margin-top:2px}
+.wp{position:absolute;top:50%;margin-top:-17px;right:-44px;min-width:34px;height:34px;border-radius:17px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px;padding:0 6px;box-shadow:0 3px 8px rgba(19,26,43,.3);animation:wpop .4s .08s both cubic-bezier(.2,1.8,.4,1)}.wpop.rt .wp{right:auto;left:-44px}
+@keyframes wpop{from{transform:scale(.6);opacity:0}}
+details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6px}
