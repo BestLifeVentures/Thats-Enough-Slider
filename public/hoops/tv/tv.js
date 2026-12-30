@@ -72,8 +72,8 @@ function notice() {
   if (picks > 0 && picks <= 12) { const x = [...L.taken.slice(was.taken)].reverse().find((y) => { const T = team(y.team); return T && isHuman(T); }), c = x && holding(x.id), t = x && team(x.team);   // a real manager's pick takes the screen; a computer franchise's shows in Last picks and on the board
     if (c && t && c.kind === 'athlete') return pickReveal(c, t, L.taken.indexOf(x) + 1); if (c && t) return moment(`Pick ${L.taken.indexOf(x) + 1} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   const fresh = now.games - was.games;
-  if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) { const games = L.games.slice(-fresh), onAir = startLive(games), up = upsetIn(games, onAir);
-    if (up) { if (LIVE) LIVE.after = up; else up(); } }
+  if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) { const games = L.games.slice(-fresh).filter((x) => isHuman(team(x.home)) || isHuman(team(x.away))).sort((p, q) => (+isHuman(team(q.home)) + +isHuman(team(q.away))) - (+isHuman(team(p.home)) + +isHuman(team(p.away))));
+    liveQueue = games.slice(1); liveAfter = upsetIn(games, null); if (!games.length || !startLive(games[0])) { const f = liveAfter; liveAfter = null; liveQueue = []; f?.(); } }
 }
 // An upset: after eight games, a team in the bottom four beats one in the top three. Records are read as they stood before the game.
 function upsetIn(games, not) {
@@ -85,24 +85,28 @@ function upsetIn(games, not) {
   const W = team(g.won === 'home' ? g.home : g.away), Lo = team(g.won === 'home' ? g.away : g.home), s = [...g.score].sort((a, b) => b - a);
   return () => moment('Upset', `${W.name} ${s[0]}, ${Lo.name} ${s[1]}`, `${W.name} were ${rec[W.id].w}–${rec[W.id].l}. ${Lo.name} were ${rec[Lo.id].w}–${rec[Lo.id].l}.`, '', colorOf(W));
 }
-function startLive(games) {
-  const g = games.map((x) => [x, +isHuman(team(x.home)) + +isHuman(team(x.away))]).sort((p, q) => q[1] - p[1])[0]?.[0]; if (!g?.fives || !g.setting) return null;
+// One game at a time; when several real managers played different games this round, each plays in turn.
+let liveQueue = [], liveAfter = null;
+function liveNext() { while (liveQueue.length) if (startLive(liveQueue.shift())) return; const f = liveAfter; liveAfter = null; f?.(); }
+function startLive(g) {
+  if (!g?.fives || !g.setting) return null;
   try { const h = team(g.home), a = team(g.away), five = (t, ids) => coached(t, ids.map((id) => t.athletes.find((x) => x.id === id)).filter(Boolean));
     const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
     if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return null;   // the fives have changed since: never show a different game
-    LIVE = { h, a, plays: full.plays, i: 0, done: false };
-    const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { const after = LIVE?.after; LIVE = null; shown = ''; draw(); after?.(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
+    const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
+    LIVE = { h, a, plays: full.plays, i: 0, done: false, faces };
+    const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); liveNext(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
     draw(); setTimeout(step, 1800); return g;
   } catch { LIVE = null; return null; }
 }
 function livePanel() {
-  const { h, a, plays, i, done } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
+  const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
   const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : '';
   const good = p ? (p.ev === 'steal' || p.ev === 'block' ? 1 - p.side : p.side) : 0, at = who >= 0 ? who : good;
   const side = (t, n) => `<div class="lt ${n ? 'rt' : ''}"><i style="background:#${cols[n]}"></i><div><b>${esc(t.name)}</b><small>${esc(isHuman(t) ? owner(t) : t.region?.name || '')}</small></div></div>`;
   return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
   <div class="lcourt">${COURT}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
-    : p ? `<div class="lpop ${at ? 'r' : 'l'}" data-i="${i}">${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
+    : p ? `<div class="lpop ${at ? 'r' : 'l'} ${faces[p.who] ? 'f' : ''}" data-i="${i}">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : ''}${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
 }
 // The league on its map: a real manager's name sits over their region in the team's color. A franchise the computer runs shows
 // its team name only, faint. A region nobody holds shows its own name.
@@ -129,7 +133,7 @@ function standingsPanel() {
   return `<div class="table">${table.map((t, n) => `<div class="row ${t.you ? 'you' : ''}" style="animation-delay:${n * 45}ms;--c:#${colorOf(t)}"><span class="pos">${n + 1}</span>${t.region ? `<img class="mark" src="${art(t.region.name, 'f_auto,q_auto,w_396,c_limit')}" alt="">` : '<span></span>'}<div><b>${esc(t.name)}</b><small>${esc(owner(t))}</small><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div>${t.coach ? `<img class="face" src="${coachUrl(t.coach, 240, colorOf(t))}" width="84" height="84" alt="">` : '<span></span>'}<span class="rec num">${t.w}<span>–${t.l}</span></span></div>`).join('')}</div>`;
 }
 function resultsPanel() {
-  const last = L.games.filter((g) => g.round === L.round - 1), people = Object.fromEntries(all().map((x) => [x.a.id, x]));
+  const round = L.games.filter((g) => g.round === L.round - 1), real = round.filter((g) => isHuman(team(g.home)) || isHuman(team(g.away))), last = real.length ? real : round, people = Object.fromEntries(all().map((x) => [x.a.id, x]));
   return `<div class="games">${last.map((g, n) => { const h = team(g.home), a = team(g.away), hw = g.won === 'home';
     const ids = [...g.fives[0], ...g.fives[1]].filter((id) => g.stat?.[id] && people[id]), top = ids.sort((x, y) => g.stat[y].pts - g.stat[x].pts)[0], p = people[top];
     return `<div class="game" style="animation-delay:${n * 70}ms"><div><div class="side ${hw ? 'w' : ''}"><span>${esc(h.name)}</span><span class="num">${g.score[0]}</span></div><div class="side ${hw ? '' : 'w'}"><span>${esc(a.name)}</span><span class="num">${g.score[1]}</span></div></div>

@@ -629,7 +629,8 @@ function watchShow() {
   const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound' }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
   const small = p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : '';
   const good = p.ev === 'steal' || p.ev === 'block' ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
-  ev.innerHTML = `<div class="wpop ${at ? 'rt' : 'lf'}">${kick ? `<div class="wk" style="color:#${col}">${kick}</div>` : ''}<div class="wt">${esc(name)}${pts ? ` <span style="color:#${col}">${pts}</span>` : ''}</div>${small ? `<div class="ws">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="wp" id="wp" style="background:#${WATCH.colors[who]}">+${d[who]}</div>` : ''}</div>`;
+  const pic = WATCH.faces?.[p.who];   // the athlete the play is about, in their team's color
+  ev.innerHTML = `<div class="wpop ${at ? 'rt' : 'lf'} ${pic ? 'f' : ''}">${pic ? `<img class="wf" src="${pic}" alt="">` : ''}${kick ? `<div class="wk" style="color:#${col}">${kick}</div>` : ''}<div class="wt">${esc(name)}${pts ? ` <span style="color:#${col}">${pts}</span>` : ''}</div>${small ? `<div class="ws">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="wp" id="wp" style="background:#${WATCH.colors[who]}">+${d[who]}</div>` : ''}</div>`;
   wn.textContent = `play ${WATCH.i} of ${WATCH.plays.length}`;
   const badge = $('#wp'), to = who === 0 ? s0 : s1;
   if (who < 0 || !WATCH.playing || !badge?.animate) { set(p.score); return true; }
@@ -654,7 +655,7 @@ function gameSheet(idx) {
     const tbl = (title, five) => `<div class="card"><div class="eye"><span>${title}</span></div><div class="r" style="grid-template-columns:1fr repeat(6,28px)"><span></span>${['Pts', 'Ast', 'Reb', 'Stl', 'Blk', 'TO'].map((s) => `<span class="cap rt">${s}</span>`).join('')}</div>${five.map((x) => { const s = full.stat[x.id]; return `<div class="r" style="grid-template-columns:1fr repeat(6,28px)"><b>${esc(x.name.split(' ')[0])}</b>${['pts', 'ast', 'reb', 'stl', 'blk', 'to'].map((k) => `<span class="num rt">${s[k]}</span>`).join('')}</div>`; }).join('')}</div>`;
     body = tbl('Your five', mine) + tbl(`${esc((home ? a : h).name)} · their five`, home ? af : hf);
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
-    Object.assign(WATCH, { plays: full.plays, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)] });
+    Object.assign(WATCH, { plays: full.plays, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
     body = `<div class="card" style="padding:10px"><div class="court" id="court">${COURT}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= full.plays.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n}x</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
