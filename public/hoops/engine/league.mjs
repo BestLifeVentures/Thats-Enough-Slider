@@ -35,7 +35,7 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' }
   for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: 1 });
   const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0 }, phase: 'draft', log: [] };
+  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: true }, phase: 'draft', log: [] };
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
@@ -43,12 +43,13 @@ export const spent = (t) => [...t.athletes, ...t.rules, t.region, t.coach, ...(t
 export const needs = (t) => ({ athlete: ROSTER - t.athletes.length, region: t.region ? 0 : 1, coach: t.coach ? 0 : 1, rule: RULE_CARDS - t.rules.length });
 const needCount = (t) => Object.values(needs(t)).reduce((a, b) => a + b, 0);
 const floorCost = { athlete: 2, region: 4, coach: 3, rule: 1 };
-/** Whose pick it is. The order turns around each round. A franchise with nothing left to fill is passed over. */
+/** Whose pick it is. The founding draft turns around each round (a snake); every later draft keeps the lottery's order, round after round. A franchise with nothing left to fill is passed over. */
 export function onClock(league) {
   const n = league.teams.length, by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
   for (let guard = 0; guard < n * 2; guard++) {
     const round = Math.floor(league.draft.pick / n), i = league.draft.pick % n;
-    const slot = by[league.draft.order[round % 2 ? n - 1 - i : i]];
+    const snake = league.draft.snake ?? league.season === 1;   // the founding draft turns around each round; later drafts keep the lottery's order every round
+    const slot = by[league.draft.order[snake && round % 2 ? n - 1 - i : i]];
     const t = round < PICK_ROUNDS ? by[pickOwner(league, pickId(round + 1, slot.id))] : slot;   // a traded pick is used by whoever holds it
     if (needCount(t) > 0) return t;
     league.draft.pick++;
@@ -293,7 +294,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
   for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
-  Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0 }, phase: 'draft', champion: result.champion.id });
+  Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0, snake: false }, phase: 'draft', champion: result.champion.id });
   if (!onClock(league)) (league.phase = 'season', league.picks = {});
   return changes;
 }

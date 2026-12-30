@@ -150,8 +150,10 @@ function start() {
 function draftScreen() {
   const free = L.phase !== 'draft', t = free ? null : onClock(L), mine = free || (t && t.you), m = me(), need = needs(m), left = CAP - spent(m);
   const needText = Object.entries(need).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'athlete' ? 'athlete' : k === 'rule' ? 'house rule' : k}${n > 1 && k !== 'coach' && k !== 'region' ? 's' : ''}`).join(' · ') || 'Nothing. Your franchise is full.';
+  // two ways to look for an athlete: what they are good at themselves, or what they make teammates better at
+  const lift = (c) => (knows(L, m, c) ? ATTRS.reduce((x, k) => (c.gives[k] === ui.sort ? x * multiplier(c[k]) : x), 1) : 0), rank = (c) => (ui.by === 'lift' ? lift(c) : c[ui.sort]);
   const fits = (c) => (free && cannotTake(L, m, c) ? 1 : 0);   // signing a free agent: the ones you can afford come first
-  const list = L.board.filter((c) => c.kind === ui.kind).sort((a, b) => fits(a) - fits(b) || (ui.kind === 'athlete' ? b[ui.sort] - a[ui.sort] : a.name.localeCompare(b.name))).slice(0, 40);
+  const list = L.board.filter((c) => c.kind === ui.kind).sort((a, b) => fits(a) - fits(b) || (ui.kind === 'athlete' ? rank(b) - rank(a) : a.name.localeCompare(b.name))).slice(0, 40);
   const pct = Math.min(100, Math.round((ui.clock / (L.shared ? 75 : PICK_SECONDS)) * 100));
   return `<div class="top"><b>${free ? 'Free agents' : 'Draft'}</b><span>${free ? 'Sign anyone who fits under your cap' : `Season ${L.season} · pick ${L.draft.pick + 1}<br>${mine ? 'You are up' : t ? esc(t.name) + ' is picking' : ''}`}</span></div>
   <div class="card" style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center">
@@ -160,14 +162,14 @@ function draftScreen() {
   <div class="dim sm-t" style="margin:-4px 2px 10px">${looksLeft(L, m)} private look${looksLeft(L, m) === 1 ? '' : 's'} left. Open a rookie to use one.</div>
   ${mine ? '' : `<div class="card"><div class="tick">${L.log.slice(-2).map(esc).join('<br>')}</div>${isHost() ? '<button class="btn line sm" data-act="skip" style="margin-top:8px">Skip to my pick</button>' : `<div class="dim sm-t" style="margin-top:6px">${t ? esc(ownerOf(t)) + ' is choosing.' : ''}</div>`}</div>`}
   <div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches'], ['rule', 'Rules']].map(([k, n]) => `<button class="${ui.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>
-  ${ui.kind === 'athlete' ? `<div class="chips" style="margin-bottom:11px">${ATTRS.map((k) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--${k})" data-act="sort" data-v="${k}">${W[k]}</button>`).join('')}</div>` : ''}
+  ${ui.kind === 'athlete' ? `<div class="seg" style="margin-bottom:8px"><button class="${ui.by === 'lift' ? '' : 'on'}" data-act="by" data-v="own">Good at</button><button class="${ui.by === 'lift' ? 'on' : ''}" data-act="by" data-v="lift">Helps teammates</button></div><div class="chips" style="margin-bottom:11px">${ATTRS.map((k) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--${k})" data-act="sort" data-v="${k}">${W[k]}</button>`).join('')}</div>` : ''}
   ${ui.kind === 'region' ? (() => { const all = [...L.board.filter((c) => c.kind === 'region'), ...L.teams.map((t) => t.region).filter(Boolean)], gone = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t.name]));
     const sel = all.find((g) => g.name === ui.region) || L.board.find((c) => c.kind === 'region') || all[0]; if (!sel) return ''; const no = cannotTake(L, m, sel);
     return mapView(all, sel.name, gone) + regionCard(sel, gone[sel.name] ? `<span class="chip">${esc(gone[sel.name])}</span>` : `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, sel))}</div><button class="btn sm" data-act="pick" data-v="${sel.id}" ${mine && !no ? '' : 'disabled'}>Pick</button>`); })() : ''}
-  <div class="card" ${ui.kind === 'region' ? 'hidden' : ''}>${ui.kind === 'athlete' ? `<div class="eye"><span>Sorted by ${W[ui.sort]}</span><span>overall · price</span></div>` : ''}
+  <div class="card" ${ui.kind === 'region' ? 'hidden' : ''}>${ui.kind === 'athlete' ? `<div class="eye"><span>${ui.by === 'lift' ? `Helps teammates' ${W[ui.sort]} most` : `Sorted by ${W[ui.sort]}`}</span><span>tap for more</span></div>` : ''}
   ${list.map((c) => { const no = cannotTake(L, m, c), b = `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>${free ? 'Sign' : 'Pick'}</button>`;
     const kn = ui.kind !== 'athlete' || knows(L, m, c), v = kn ? c : mid(c);
-    return ui.kind === 'athlete' ? `<div class="r" style="grid-template-columns:1fr auto 30px 34px auto"><button class="r" style="border:0;padding:0;grid-template-columns:auto 1fr" data-act="athlete" data-v="${c.id}">${face(c)}<div><b>${esc(c.name)}</b><small>${kindOf(c)} · ${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}${kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small></div></button><div style="${kn ? '' : 'opacity:.45'}">${eq(v)}</div><b class="num rt">${kn ? '' : '~'}${overall(v)}</b><span class="num dim rt">${one(priceOf(L, c))}</span>${b}</div>`
+    return ui.kind === 'athlete' ? `<div class="r dr"><button class="dl" data-act="athlete" data-v="${c.id}">${face(c, 52)}<div><b>${esc(c.name)}</b><small>${kindOf(c)} · ${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}${kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small><div class="dm" style="${kn ? '' : 'opacity:.5'}">${eq(v)}<span><b class="num">${kn ? '' : '~'}${overall(v)}</b> overall</span><span><b class="num">${one(priceOf(L, c))}</b> price</span>${ui.by === 'lift' ? `<span class="${lift(c) > 1.004 ? 'up' : lift(c) && lift(c) < 0.996 ? 'down' : ''}">${lift(c) ? '×' + lift(c).toFixed(2) : '?'}</span>` : ''}</div></div></button>${b}</div>`
       : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || '<div class="dim c">None left.</div>'}</div>`;
 }
 
@@ -452,7 +454,7 @@ const acts = {
   leave() { SH = null; localStorage.removeItem(SHARED_KEY); L = null; try { L = JSON.parse(localStorage.getItem(KEY)); } catch {} ui.tab = 'League'; },
   startdraft() { L.phase = 'draft'; L.draft.since = Date.now(); ui.tab = 'Draft'; draftTick(); },
   found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
-  tab(v) { ui.tab = v; ui.region = null; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
+  tab(v) { ui.tab = v; ui.region = null; }, by(v) { ui.by = v; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES } from '../src/hoops/league.mjs';
+import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -121,4 +121,15 @@ test('every athlete has a face of their own at the start, and rookies take faces
   const all = [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')];
   assert.ok(all.every((a) => a.face != null)); const seen = {}; for (const a of all) seen[a.face] = (seen[a.face] || 0) + 1;
   assert.equal(Math.max(...Object.values(seen)), 1, 'nobody shares a face after the first rookie class');
+});
+
+test('the founding draft snakes; later drafts keep the lottery order every round', () => {
+  const league = foundLeague(41), n = 12, first = league.draft.order[0], last = league.draft.order[n - 1];
+  const seq = []; for (let i = 0; i < 2 * n; i++) { const t = onClock(league); seq.push(t.id); autoPick(league, t.id); }
+  assert.equal(seq[0], first); assert.equal(seq[n - 1], last); assert.equal(seq[n], last); assert.equal(seq[2 * n - 1], first);
+  autoDraft(league); for (let i = 0; i < 3; i++) playStretch(league, i);
+  for (const t of league.teams) { t.athletes[0].seasons = 1; t.athletes[0].age = 40; t.athletes[1].seasons = 1; t.athletes[1].age = 40; }
+  endSeason(league, playoffs(league)); assert.equal(league.draft.snake, false);
+  const order = [...league.draft.order], later = []; for (let i = 0; i < 2 * n; i++) { const t = onClock(league); later.push(t.id); autoPick(league, t.id); }
+  assert.deepEqual(later.slice(0, n), order); assert.deepEqual(later.slice(n), order);
 });
