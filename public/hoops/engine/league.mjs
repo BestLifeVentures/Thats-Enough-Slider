@@ -17,7 +17,7 @@ export function newAthlete(r, id, { rookie = false } = {}) {
   a.age = rookie ? 19 + Math.floor(r() * 3) : 22 + Math.floor(r() * 11);
   a.rookie = rookie;
   if (rookie) for (const k of ATTRS) a[k] = Math.max(45, a[k] - 8);
-  a.potential = Math.min(96, overall(a) + (a.age < 25 ? 3 + Math.floor(r() * 12) : 0));
+  a.potential = Math.min(96, overall(a) + (a.age < 25 ? 3 + Math.floor(r() * 12) : a.age < 29 ? (a.scoring + a.iq + a.age) % 4 : 0));   // an athlete in their prime may still have a little left
   const roll = r(); a.longevity = roll < 0.25 ? 'early' : roll < 0.75 ? 'steady' : 'late';
   a.known = !rookie;   // a rookie's true numbers and targets are hidden until a season is played or a manager looks
   a.kind = 'athlete'; a.shifted = 0; return a;
@@ -98,7 +98,10 @@ export function take(league, teamId, cardId, seasons = 2) {
 export function autoPick(league, teamId) {
   const team = league.teams.find((t) => t.id === teamId), need = needs(team);
   const kind = need.region ? 'region' : need.athlete > 3 ? 'athlete' : need.coach ? 'coach' : need.athlete ? 'athlete' : 'rule';
-  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.strength : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
+  // The computer spends the cap it has: an athlete's price only counts against them above this team's share per open athlete slot,
+  // so a team that took a cheap region uses the room on better athletes.
+  const other = need.region * floorCost.region + need.coach * floorCost.coach + need.rule * floorCost.rule, share = need.athlete ? (capOf(league) - spent(team) - other) / need.athlete : 0;
+  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.strength : c.kind === 'region' ? c.price : 1);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
   if (!best) {   // nothing this team can take: move on, and end the draft when nobody can take anything (it must never wait forever)
@@ -274,6 +277,7 @@ const STAT_WORD = { pts: 'points', ast: 'assists', reb: 'rebounds', stl: 'steals
  * above what they can reach, and nobody moves more than two points up in a stretch. `focus` is { teamId: [{ id, attr }] }:
  * that athlete's success in that attribute counts double. Returns every change with its reason.
  */
+const GAINS_A_STRETCH = 3;
 export function growAfterStretch(league, fromRound, toRound, focus = {}) {
   const r = rng(league.seed * 131 + league.season * 17 + toRound), games = league.games.filter((g) => g.round >= fromRound && g.round < toRound), line = {};
   for (const g of games) g.fives.forEach((five) => { for (const id of five) { const st = g.stat?.[id]; if (!st) continue; const x = (line[id] ||= { g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); x.g++; for (const k of Object.keys(STAT_WORD)) x[k] += st[k]; } });
@@ -287,11 +291,14 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
       const stage = stageOf(p.a), foc = (focus[p.t.id] || []).some((f) => f.id === p.a.id && f.attr === attr);
       let diff = zs(per(p)) - za(p.a[attr]); if (foc && diff > 0) diff *= 2;
       const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.08 : 0)));
-      const down = stage === 'slowing' ? Math.max(0, Math.min(0.6, 0.22 - 0.15 * diff)) : stage === 'prime' && diff < -1.2 ? 0.08 : 0;
+      const down = stage === 'slowing' ? Math.max(0, Math.min(0.6, 0.22 - 0.15 * diff)) : stage === 'prime' && diff < -0.7 ? 0.1 : 0;
       const roll = r(), gained = (p.up || 0);
       const said = `${(p.s[st] / p.s.g).toFixed(1)} ${STAT_WORD[st]} a game`;
-      if (roll < up && gained < 2 && overall(p.a) < p.a.potential && p.a[attr] < 99) { p.a[attr]++; p.up = gained + 1; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: p.a[attr] - 1, to: p.a[attr], why: `${said}${diff > 0.4 && p.s[st] > 0 && st !== 'to' ? ', better than their number' : diff > 0.4 && st === 'to' ? ', careful with the ball' : stage === 'growing' ? ' · still growing' : ''}${foc ? ' · your Focus' : ''}` }); }
-      else if (roll > 1 - down && p.a[attr] > 40) { p.a[attr]--; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: p.a[attr] + 1, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
+      // How far one change goes: a strong showing moves more. Growing athletes jump furthest; an athlete slowing with age can drop fast.
+      const size = (most) => Math.max(1, Math.min(most, 1 + Math.floor(r() * most * 0.75 + Math.max(0, Math.abs(diff) - 0.5))));
+      if (roll < up && gained < GAINS_A_STRETCH && overall(p.a) < p.a.potential && p.a[attr] < 99) { const was = p.a[attr]; p.a[attr] = Math.min(99, was + size(stage === 'growing' ? 4 : 2)); while (overall(p.a) > p.a.potential && p.a[attr] > was + 1) p.a[attr]--;   // never past what they can reach
+        p.up = gained + 1; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${diff > 0.4 && p.s[st] > 0 && st !== 'to' ? ', better than their number' : diff > 0.4 && st === 'to' ? ', careful with the ball' : stage === 'growing' ? ' · still growing' : ''}${foc ? ' · your Focus' : ''}` }); }
+      else if (roll > 1 - down && p.a[attr] > 40) { const was = p.a[attr]; p.a[attr] = Math.max(40, was - size(stage === 'slowing' ? 3 : 1)); changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
     }
   }
   league.growth = { round: toRound, changes }; return changes;

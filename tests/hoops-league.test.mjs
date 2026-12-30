@@ -139,9 +139,10 @@ test('athletes grow during the season from results: by chance, within reason, ne
   assert.ok(league.teams.every((t) => t.coach.system && t.coach.strength >= 1 && t.coach.strength <= 3));
   let from = 0, ups = 0, downs = 0; const me = league.teams[0], young = me.athletes.find((a) => stageOf(a) === 'growing') || me.athletes[0];
   for (let i = 0; i < 3; i++) { playStretch(league, i); const ch = growAfterStretch(league, from, league.round, { [me.id]: [{ id: young.id, attr: 'scoring' }] }); from = league.round;
-    for (const c of ch) { assert.equal(Math.abs(c.to - c.from), 1); assert.ok(c.why); c.to > c.from ? ups++ : downs++; }
-    const per = {}; for (const c of ch) if (c.to > c.from) per[c.id] = (per[c.id] || 0) + 1; assert.ok(Math.max(0, ...Object.values(per)) <= 2); }
-  assert.ok(ups > 20 && downs > 3, `ups ${ups} downs ${downs}`); assert.equal(league.growth.round, 22);
+    for (const c of ch) { assert.ok(Math.abs(c.to - c.from) >= 1 && Math.abs(c.to - c.from) <= 4); assert.ok(c.why); c.to > c.from ? ups++ : downs++; }
+    const per = {}; for (const c of ch) if (c.to > c.from) per[c.id] = (per[c.id] || 0) + 1; assert.ok(Math.max(0, ...Object.values(per)) <= 3); }
+  assert.ok(ups > 20 && downs > 3, `ups ${ups} downs ${downs}`);
+  const moved = all().map((a) => overall(a) - overall(start[a.id])); assert.ok(Math.max(...moved) >= 2 && Math.max(...moved) <= 6 && Math.min(...moved) >= -4, `a season moves an Overall by more than 1, within reason: ${Math.min(...moved)} to ${Math.max(...moved)}`); assert.equal(league.growth.round, 22);
   for (const a of all()) { assert.ok(overall(a) <= Math.max(a.potential, overall(start[a.id])), a.name); if (stageOf(start[a.id]) === 'growing') assert.ok(ATTRS_SUM(a) >= ATTRS_SUM(start[a.id]), 'a growing athlete does not shrink'); }
 });
 const ATTRS_SUM = (a) => a.scoring + a.playmaking + a.defense + a.rebounding + a.athleticism + a.iq;
