@@ -23,7 +23,7 @@ export function newAthlete(r, id, { rookie = false } = {}) {
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
 /** A head coach: one line, the one attribute that counts more for their five. */
-const newCoach = (r, i) => { const lifts = ATTRS[i % 6], boost = 2 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, name: COACH[i % COACH.length], lifts, boost, line: `${WORD[lifts]} counts ${boost} more for their five.`, price: boost + 1 }; };
+const newCoach = (r, i) => { const lifts = ATTRS[i % 6], boost = 2 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], lifts, boost, line: `${WORD[lifts]} counts ${boost} more for their five.`, price: boost + 1 }; };
 
 /** A league and its founding board: every kind of card on one board. */
 export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' } = {}) {

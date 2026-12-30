@@ -15,3 +15,7 @@ export const colorOf = (t) => t?.color || (t?.region ? TEAM_COLORS[plusOf(t.regi
 export const faceOf = (a) => (a.face != null ? a.face : [...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 5) % KINDS.length);
 export const kindOf = (a) => KINDS[faceOf(a)];
 export const faceUrl = (a, px, color) => { const f = faceOf(a), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Athletes/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
+// Head coaches: two sheets of twelve older animals in a polo with a whistle. The polo is the same magenta, so a coach wears the team color too.
+export const COACH_KINDS = 'Tortoise,Owl,Walrus,Silver fox,Wolf,Elephant,Lion,Eagle,Goat,Bulldog,Heron,Bear,Crane,Badger,Basset hound,Rhino,Raven,Orangutan,Ram,Stork,Camel,Hippo,Rooster,Sea turtle'.split(',');
+export const coachFace = (c) => (c.face != null ? c.face : [...c.id].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 9) % COACH_KINDS.length);
+export const coachUrl = (c, px, color) => { const f = coachFace(c), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Coaches/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
