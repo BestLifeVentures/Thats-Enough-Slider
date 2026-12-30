@@ -148,6 +148,7 @@ function start() {
   <button class="btn hot" data-act="found" ${ui.manager ? '' : 'disabled'}>Start the league</button>
   <p class="dim sm-t c" style="margin-top:12px">Twelve franchises. The computer runs the other eleven.</p>
   ${localStorage.getItem(KEY) ? '<button class="btn line" data-act="backsolo" style="margin-top:10px">Back to my own league</button>' : ''}
+  ${inRoom ? '' : `<a class="card online" href="https://bubble.bestlifeventures.com/play?game=hoops" target="_blank" rel="noopener"><div><b>Play online</b><small>Not in the same room? Open a Bubble room to see and hear each other while you play. Up to 8.</small></div><span class="btn sm">Start a room</span></a>`}
   <div class="card" style="margin-top:14px"><div class="eye"><span>With other people</span><span>${blv ? esc(blv.name) : 'needs a BLV ID'}</span></div>
   ${blv ? `<button class="btn" data-act="sharednew" ${ui.manager ? '' : 'disabled'}>Start a league for friends</button>
     <div style="display:flex;gap:8px;margin-top:10px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode || '')}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="sharedjoin" ${ui.manager ? '' : 'disabled'} style="padding:0 18px">Join</button></div>
