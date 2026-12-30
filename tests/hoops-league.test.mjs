@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -46,4 +46,24 @@ test('letting an athlete go early: the contract is still paid under the cap unti
   autoDraft(league); for (let i = 0; i < 3; i++) playStretch(league, i);
   endSeason(league, playoffs(league)); assert.equal(t.dead.length, 0);
   t.athletes.length = 5; assert.throws(() => release(league, t.id, t.athletes[0].id), /five athletes/);
+});
+
+test('scouting: a rookie is a range until a manager looks or a season is played; looks are counted', () => {
+  const league = foundLeague(8), t = league.teams[0], rookie = league.board.find((c) => c.rookie);
+  assert.equal(knows(league, t, rookie), false);
+  const [lo, hi] = rangeOf(rookie, 'scoring'); assert.equal(hi - lo, 10); assert.ok(rookie.scoring >= lo && rookie.scoring <= hi);
+  assert.deepEqual(rangeOf(rookie, 'scoring'), [lo, hi]);
+  assert.equal(looksLeft(league, t), 4); look(league, t.id, rookie.id);
+  assert.equal(knows(league, t, rookie), true); assert.equal(knows(league, league.teams[1], rookie), false); assert.equal(looksLeft(league, t), 3);
+  for (let i = 0; i < 3; i++) look(league, t.id, 'x' + i); assert.throws(() => look(league, t.id, 'y'), /No looks/);
+  assert.ok(Object.keys(LONGEVITY).includes(rookie.longevity));
+});
+test('abilities grow a point a season and do their jobs', () => {
+  const league = autoDraft(foundLeague(9, { you: 0 })), me = league.teams[0];
+  assert.deepEqual(abilities(me), { scouting: 2, dealing: 2, plan: 2, development: 2 }); assert.equal(planSees(me), 0); assert.equal(workSlots(me), 1);
+  for (let i = 0; i < 3; i++) playStretch(league, i);
+  const a = me.athletes.find((x) => x.seasons > 1), before = a.iq;
+  endSeason(league, playoffs(league), { work: [{ id: a.id, attr: 'iq' }, { id: me.athletes[1].id, attr: 'iq' }] });
+  assert.ok(a.iq >= before + 2); assert.equal(abilities(me).plan, 3); assert.equal(planSees(me), 1);
+  assert.ok(me.athletes.every((x) => x.known === true));
 });

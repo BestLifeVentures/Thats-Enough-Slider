@@ -15,6 +15,8 @@ export function newAthlete(r, id, { rookie = false } = {}) {
   a.rookie = rookie;
   if (rookie) for (const k of ATTRS) a[k] = Math.max(45, a[k] - 8);
   a.potential = Math.min(96, overall(a) + (a.age < 25 ? 3 + Math.floor(r() * 12) : 0));
+  const roll = r(); a.longevity = roll < 0.25 ? 'early' : roll < 0.75 ? 'steady' : 'late';
+  a.known = !rookie;   // a rookie's true numbers and targets are hidden until a season is played or a manager looks
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
 /** A head coach: one line, the one attribute that counts more for their five. */
@@ -107,12 +109,32 @@ export function release(league, teamId, athleteId) {
   return a;
 }
 
+/** Longevity, three kinds: until what age an athlete still grows, and from what age they fall. */
+export const LONGEVITY = { early: { grow: 24, fall: 28, word: 'Early' }, steady: { grow: 25, fall: 30, word: 'Steady' }, late: { grow: 28, fall: 33, word: 'Late' } };
+
+/** The manager's four abilities, 0 to 10. Each gains 1 for every season managed. */
+export const abilities = (team) => (team.manager ||= { scouting: 2, dealing: 2, plan: 2, development: 2 });
+export const looksLeft = (league, team) => 3 + Math.floor(abilities(team).scouting / 2) - (league.looks?.[team.id]?.length || 0);
+export const planSees = (team) => { const n = abilities(team).plan; return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
+export const workSlots = (team) => { const n = abilities(team).development; return n >= 9 ? 3 : n >= 5 ? 2 : n >= 1 ? 1 : 0; };
+/** Does this franchise know the athlete's true numbers and targets? Veterans: everyone does. Rookies: only after a look. */
+export const knows = (league, team, a) => a.known !== false || !!league.looks?.[team.id]?.includes(a.id);
+/** What everyone sees of a number that is not known yet: a range ten wide with the true number somewhere inside. */
+export function rangeOf(a, k) { let h = 0; for (const c of a.id + k) h = (h * 31 + c.charCodeAt(0)) >>> 0; const lo = Math.max(40, a[k] - (h % 11)); return [lo, lo + 10]; }
+/** Spend one private look on one athlete. */
+export function look(league, teamId, athleteId) {
+  const team = league.teams.find((t) => t.id === teamId);
+  if (looksLeft(league, team) < 1) throw new Error('No looks left before this draft.');
+  ((league.looks ||= {})[teamId] ||= []).push(athleteId); return true;
+}
+
 /** One athlete's change over a summer, with the reason in plain words. */
 export function develop(r, a, trains) {
   const before = overall(a), notes = [];
-  if (a.age < 25) { for (const k of ATTRS) if (overall(a) < a.potential) a[k] = Math.min(99, a[k] + Math.floor(r() * 4) + (k === trains ? 2 : 0)); if (overall(a) > before) notes.push('still growing'); }
-  else if (a.age >= 30) { a.athleticism = Math.max(40, a.athleticism - 1 - Math.floor(r() * 3)); if (a.age >= 32) a.scoring = Math.max(40, a.scoring - 1 - Math.floor(r() * 3)); notes.push('slowing with age'); }
-  a.age++; a.shifted = 0;
+  const life = LONGEVITY[a.longevity] || LONGEVITY.steady;
+  if (a.age < life.grow) { for (const k of ATTRS) if (overall(a) < a.potential) a[k] = Math.min(99, a[k] + Math.floor(r() * 4) + (k === trains ? 2 : 0)); if (overall(a) > before) notes.push('still growing'); }
+  else if (a.age >= life.fall) { a.athleticism = Math.max(40, a.athleticism - 1 - Math.floor(r() * 3)); if (a.age >= life.fall + 2) a.scoring = Math.max(40, a.scoring - 1 - Math.floor(r() * 3)); notes.push('slowing with age'); }
+  a.age++; a.shifted = 0; a.known = true;
   return { id: a.id, name: a.name, from: before, to: overall(a), why: notes[0] || 'in their prime' };
 }
 
@@ -120,17 +142,18 @@ export function develop(r, a, trains) {
  * The summer after the playoffs: everyone ages and changes, contracts run down, the oldest retire, a rookie class arrives,
  * and the draft order is set by the lottery. keep(team, card) says whether a franchise re-signs an expiring card (at its price tag).
  */
-export function endSeason(league, result, { keep } = {}) {
+export function endSeason(league, result, { keep, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
+    if (t.you) for (const w of work.slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { a[w.attr] = Math.min(99, a[w.attr] + 2); const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = 'worked with you'; } } }
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
     const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
     for (const c of cards) {
       c.seasons--;
       if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
       const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
-      const tag = c.kind === 'athlete' ? price(c) : c.price;
+      const tag = (c.kind === 'athlete' ? price(c) : c.price) * (1 - 0.02 * abilities(t).dealing);
       const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= CAP);
       if (stay) { c.paid = tag; c.seasons = 2; continue; }
       if (c.kind === 'athlete') t.athletes.splice(t.athletes.indexOf(c), 1); else if (c.kind === 'region') t.region = null; else if (c.kind === 'coach') t.coach = null; else t.rules.splice(t.rules.indexOf(c), 1);
@@ -138,7 +161,9 @@ export function endSeason(league, result, { keep } = {}) {
       league.log.push(retiring ? `${c.name} retired.` : `${t.name} let ${c.name} go.`);
     }
   }
-  league.board = league.board.filter((c) => c.kind !== 'athlete' || (develop(r, c), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
+  for (const t of league.teams) { const m = abilities(t); for (const k of Object.keys(m)) m[k] = Math.min(10, m[k] + 1); }
+  league.looks = {};
+  league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
   for (let i = 0; i < ROOKIES_A_SEASON; i++) league.board.push(newAthlete(r, 'a' + league.next++, { rookie: true }));
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
   for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
