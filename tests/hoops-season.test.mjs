@@ -25,6 +25,6 @@ test('a season, the playoffs and the lottery play through', () => {
   const order = lottery(p.out, 3);
   assert.equal(order.length, 12); assert.equal(new Set(order).size, 12);
   let first = 0; for (let s = 1; s <= 400; s++) if (lottery(p.out, s)[0] === p.out[0]) first++;
-  assert.ok(first > 30 && first < 110, 'first out wins the first pick about 15% of the time, got ' + first);
+  assert.ok(first > 30 && first < 110, 'first out wins the first pick about 22% of the time, got ' + first);
   assert.deepEqual(lottery(p.out, 3, 0), p.out);
 });

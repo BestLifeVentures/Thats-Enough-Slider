@@ -87,11 +87,12 @@ export function playoffs(league, { choose, fives } = {}) {
 }
 
 /**
- * The draft lottery. Every franchise is in it; the earlier it went out, the more chances (first out the most, champion one).
+ * The draft lottery. Every franchise is in it; the earlier it went out, the more chances, and steeply: chances are the square of
+ * how many went out after you plus one (first out of twelve 144, champion 1), so the worst team lands a top-3 pick most years.
  * The first three picks are drawn; the rest go worst to best. `out` is the playoffs' order of going out.
  */
 export function lottery(out, seed = 1, drawn = 3) {
-  const r = rng(seed), pool = out.map((t, i) => ({ t, chances: out.length - i })), order = [];
+  const r = rng(seed), pool = out.map((t, i) => ({ t, chances: (out.length - i) ** 2 })), order = [];
   for (let k = 0; k < drawn && pool.length; k++) {
     let x = r() * pool.reduce((s, p) => s + p.chances, 0), i = 0;
     for (; i < pool.length - 1; i++) { x -= pool[i].chances; if (x <= 0) break; }

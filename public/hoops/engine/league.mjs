@@ -1,5 +1,5 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice, pickFive } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
@@ -19,14 +19,22 @@ export function newAthlete(r, id, { rookie = false, used = null } = {}) {
   const a = makeAthlete(r, { id, name: first + ' ' + last });
   a.age = rookie ? 19 + Math.floor(r() * 3) : 22 + Math.floor(r() * 11);
   a.rookie = rookie;
-  if (rookie) for (const k of ATTRS) a[k] = Math.max(45, a[k] - 8);
-  a.potential = Math.min(96, overall(a) + (a.age < 25 ? 3 + Math.floor(r() * 12) : a.age < 29 ? (a.scoring + a.iq + a.age) % 4 : 0));   // an athlete in their prime may still have a little left
+  // Talent (Miles 2026-12-30: "a little bit more gap between really good players and not really good players"): 1 athlete in 20 is
+  // well above the rest, 3 in 20 above, 4 in 20 below and 2 in 20 well below. Read off the athlete's own numbers, so no extra roll.
+  const h = (a.scoring * 7 + a.iq * 13 + a.defense * 3 + a.rebounding * 5) % 20, lift = h === 0 ? 7 : h <= 3 ? 4 : h <= 13 ? 0 : h <= 17 ? -4 : -7;
+  for (const k of ATTRS) a[k] = Math.max(40, Math.min(99, a[k] + lift - (rookie ? 8 : 0)));
+  if (rookie) { const over = overall(a) - 75; if (over > 0) for (const k of ATTRS) a[k] = Math.max(40, a[k] - over); }   // a rookie starts at 75 at most
+  // What they can reach is its own roll, apart from where they start: 1 young athlete in 20 is a star who can reach 92 to 99; 3 in 10 have
+  // almost nothing left (1 to 4 more); most have 5 to 10; 1 in 5 has 11 to 16. A 75 may be capped at 77, a 62 may reach 95.
+  if (a.age < 25) { const u = r(); a.potential = u < 0.05 ? 92 + Math.floor(u * 160) : Math.max(overall(a), Math.min(91, overall(a) + (u < 0.35 ? 1 + Math.floor(((u - 0.05) / 0.3) * 4) : u < 0.8 ? 5 + Math.floor(((u - 0.35) / 0.45) * 6) : 11 + Math.floor(((u - 0.8) / 0.2) * 6)))); }
+  else a.potential = Math.min(96, overall(a) + (a.age < 29 ? (a.scoring + a.iq + a.age) % 4 : 0));   // an athlete in their prime may still have a little left
   const roll = r(); a.longevity = roll < 0.25 ? 'early' : roll < 0.75 ? 'steady' : 'late';
   a.known = !rookie;   // a rookie's true numbers and targets are hidden until a season is played or a manager looks
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
 /** A head coach: one line, the one attribute that counts more for their five. */
-const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, strength ${strength}. ${SYSTEMS[system].line}`, price: 2 + strength }; };
+/** A head coach has a system and a level, 1 to 3: how hard the system works. (The field is still called strength.) */
+const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, level ${strength} of 3. ${SYSTEMS[system].line}`, price: 2 + strength }; };
 
 /** A league and its founding board: every kind of card on one board. */
 /** League settings chosen before the draft: the cap, seconds a pick (0 = no limit), and whether the first draft turns around each round. */
@@ -152,6 +160,40 @@ export function release(league, teamId, athleteId) {
   delete a.paid; delete a.seasons; a.unsigned = 0; league.board.push(a);
   league.log.push(`${team.name} let ${a.name} go and keeps paying the contract.`);
   return a;
+}
+
+/**
+ * Where a franchise's Shift points would do the most good: one move at a time, the move that lifts the best five's six totals most
+ * (weighed by its own house rules and coach), until the points run out or nothing helps. Returns [{ id, name, from, to }]; changes nothing.
+ */
+export function planShift(league, teamId, most = Infinity) {
+  const team = league.teams.find((t) => t.id === teamId); if (!team || team.athletes.length < 5 || !team.region) return [];
+  const rules = team.home ? { [team.home[0]]: true, [team.home[1]]: true } : {}, w = weights(rules, team.coach), floor = team.region.floor;
+  const ids = pickFive(team.athletes, { floor, rules, coach: team.coach }).map((a) => a.id), five = team.athletes.filter((a) => ids.includes(a.id)).map((a) => ({ ...a }));
+  const score = () => totals(five, { floor }).reduce((x, t) => x + ATTRS.reduce((y, k) => y + t[k] * (w[k] ?? 1), 0), 0);
+  const used = Object.fromEntries(five.map((a) => [a.id, a.shifted || 0])), moves = [];
+  for (let n = Math.min(most, team.shift); n > 0; n--) { const now = score(); let best = null;
+    for (const a of five) { if (used[a.id] >= SHIFT_MOST) continue; for (const from of ATTRS) for (const to of ATTRS) { if (from === to || a[from] <= 40 || a[to] >= 99) continue; a[from]--; a[to]++; const gain = score() - now; a[from]++; a[to]--; if (gain > 0.05 && (!best || gain > best.gain)) best = { a, from, to, gain }; } }
+    if (!best) break; best.a[best.from]--; best.a[best.to]++; used[best.a.id]++; moves.push({ id: best.a.id, name: best.a.name, from: best.from, to: best.to }); }
+  return moves;
+}
+/** Spend them that way. Used for every franchise the computer runs when the regular season ends, and by a person who accepts the preview. */
+export function autoShift(league, teamId, moves = planShift(league, teamId)) { let n = 0; for (const m of moves) { try { spendShift(league, teamId, m.id, m.from, m.to); n++; } catch { break; } } return n; }
+
+/**
+ * Develop your region over a summer (Miles 2026-12-30: "alter your current city... and develop it"). One change a summer, paid in cap
+ * for as long as you hold the region: a louder crowd (quiet → loud → fierce, 2 cap a step) or a new thing its training room grows (1 cap).
+ */
+export const CROWDS = ['quiet', 'loud', 'fierce'];
+export function developRegion(league, teamId, { crowd = false, trains = null } = {}) {
+  const team = league.teams.find((t) => t.id === teamId), g = team?.region; if (!g) throw new Error('No region to develop.');
+  if (g.developed === league.season) throw new Error('One change to your region a summer.');
+  const cost = crowd ? 2 : 1;
+  if (crowd && CROWDS.indexOf(g.crowd) >= 2) throw new Error('The crowd is already as loud as it gets.');
+  if (!crowd && (!ATTRS.includes(trains) || trains === g.trains)) throw new Error('Choose something new to train.');
+  if (spent(team) + cost > capOf(league)) throw new Error(`That needs ${cost} cap and you have ${Math.max(0, capOf(league) - spent(team))}.`);
+  if (crowd) { g.crowd = CROWDS[CROWDS.indexOf(g.crowd) + 1]; g.price += 2; } else g.trains = trains;
+  g.paid = (g.paid ?? 0) + cost; g.developed = league.season; league.log.push(`${team.name} developed ${g.name}.`); return g;
 }
 
 /** Longevity, three kinds: until what age an athlete still grows, and from what age they fall. */
@@ -325,9 +367,9 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
   for (const attr of ATTRS) {
     const st = STAT_OF[attr], per = (p) => (st === 'to' ? -1 : 1) * p.s[st] / p.s.g, zs = z(played.map(per)), za = z(played.map((p) => p.a[attr]));
     for (const p of played) {
-      const stage = stageOf(p.a), foc = (focus[p.t.id] || []).some((f) => f.id === p.a.id && f.attr === attr);
+      const stage = stageOf(p.a), foc = (focus[p.t.id] || []).some((f) => f.id === p.a.id && f.attr === attr), room = p.a.potential - overall(p.a);
       let diff = zs(per(p)) - za(p.a[attr]); if (foc && diff > 0) diff *= 2;
-      const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.08 : 0)));
+      const up = Math.max(0, Math.min(0.75, { growing: 0.3, prime: 0.1, slowing: 0.02 }[stage] + 0.2 * diff + (p.t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.08 : 0) + (stage === 'growing' ? Math.min(0.2, Math.max(0, room - 6) * 0.015) : 0)));   // far below what they can reach: they close the gap faster
       const down = stage === 'slowing' ? Math.max(0, Math.min(0.6, 0.22 - 0.15 * diff)) : stage === 'prime' && diff < -0.7 ? 0.1 : 0;
       const roll = r(), gained = (p.up || 0);
       const said = `${(p.s[st] / p.s.g).toFixed(1)} ${STAT_WORD[st]} a game`;
@@ -338,6 +380,18 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
       else if (roll > 1 - down && p.a[attr] > 40) { const was = p.a[attr]; p.a[attr] = Math.max(40, was - size(stage === 'slowing' ? 3 : 1)); changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
     }
   }
+  // The bench grows too, in practice (Miles 2026-12-30: no energy system; the bench is "for developmental purposes"). A young athlete
+  // who hardly played still gains, more slowly than one who plays: one or two points, at most twice a stretch.
+  const did = new Set(played.map((p) => p.a.id));
+  for (const t of league.teams) for (const a of t.athletes) { if (did.has(a.id) || stageOf(a) !== 'growing') continue; let got = 0;
+    for (const attr of ATTRS) { const room = a.potential - overall(a); if (room <= 0 || got >= 2 || a[attr] >= 99) break;
+      const foc = (focus[t.id] || []).some((f) => f.id === a.id && f.attr === attr);
+      if (r() < 0.1 + Math.min(0.2, Math.max(0, room - 6) * 0.015) + (t.region?.trains === attr ? 0.08 : 0) + (foc ? 0.1 : 0)) { const was = a[attr]; a[attr] = Math.min(99, was + 1 + (r() < 0.4 ? 1 : 0)); while (overall(a) > a.potential && a[attr] > was + 1) a[attr]--; got++; changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `in practice${foc ? ' · your Focus' : ''}` }); } } }
+  // An athlete still far below what they can reach closes the gap every stretch, playing or not: 2 to 4 points in what they do best.
+  // This is what lets a rare star who starts at 68 become a 95 by their late twenties (measured 2026-12-30).
+  for (const t of league.teams) for (const a of t.athletes) { const room = a.potential - overall(a); if (stageOf(a) !== 'growing' || room < 8) continue;
+    const foc = (focus[t.id] || []).find((f) => f.id === a.id && ATTRS.includes(f.attr)), attr = foc && a[foc.attr] < 96 ? foc.attr : [...ATTRS].filter((k) => a[k] < 96).sort((x, y) => a[y] - a[x])[0]; if (!attr) continue;
+    const was = a[attr]; a[attr] = Math.min(99, was + Math.min(4, Math.floor(room / 4))); changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `growing into what they can be${foc && attr === foc.attr ? ' · your Focus' : ''}` }); }
   league.growth = { round: toRound, changes }; return changes;
 }
 

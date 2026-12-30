@@ -140,9 +140,9 @@ test('athletes grow during the season from results: by chance, within reason, ne
   let from = 0, ups = 0, downs = 0; const me = league.teams[0], young = me.athletes.find((a) => stageOf(a) === 'growing') || me.athletes[0];
   for (let i = 0; i < 3; i++) { playStretch(league, i); const ch = growAfterStretch(league, from, league.round, { [me.id]: [{ id: young.id, attr: 'scoring' }] }); from = league.round;
     for (const c of ch) { assert.ok(Math.abs(c.to - c.from) >= 1 && Math.abs(c.to - c.from) <= 4); assert.ok(c.why); c.to > c.from ? ups++ : downs++; }
-    const per = {}; for (const c of ch) if (c.to > c.from) per[c.id] = (per[c.id] || 0) + 1; assert.ok(Math.max(0, ...Object.values(per)) <= 3); }
+    const per = {}; for (const c of ch) if (c.to > c.from) per[c.id] = (per[c.id] || 0) + 1; assert.ok(Math.max(0, ...Object.values(per)) <= 4); }   // three from results, one more for an athlete far below what they can reach
   assert.ok(ups > 20 && downs > 3, `ups ${ups} downs ${downs}`);
-  const moved = all().map((a) => overall(a) - overall(start[a.id])); assert.ok(Math.max(...moved) >= 2 && Math.max(...moved) <= 6 && Math.min(...moved) >= -4, `a season moves an Overall by more than 1, within reason: ${Math.min(...moved)} to ${Math.max(...moved)}`); assert.equal(league.growth.round, 22);
+  const moved = all().map((a) => overall(a) - overall(start[a.id])); assert.ok(Math.max(...moved) >= 2 && Math.max(...moved) <= 8 && Math.min(...moved) >= -4, `a season moves an Overall by more than 1, within reason: ${Math.min(...moved)} to ${Math.max(...moved)}`); assert.equal(league.growth.round, 22);
   for (const a of all()) { assert.ok(overall(a) <= Math.max(a.potential, overall(start[a.id])), a.name); if (stageOf(start[a.id]) === 'growing') assert.ok(ATTRS_SUM(a) >= ATTRS_SUM(start[a.id]), 'a growing athlete does not shrink'); }
 });
 const ATTRS_SUM = (a) => a.scoring + a.playmaking + a.defense + a.rebounding + a.athleticism + a.iq;
@@ -171,4 +171,16 @@ test('first names are unique, old leagues are repaired, the trading board and su
   const [a, b] = all(); b.name = a.name.split(' ')[0] + ' Twin'; assert.equal(dedupeNames(league), 1); assert.equal(firstNames(league).size, all().length); assert.ok(b.name.endsWith(' Twin'));
   const cpu = league.teams[3], listed = blockOf(league, cpu); assert.ok(listed.length >= 2); assert.ok(listed.every((id) => [...cpu.athletes, cpu.coach].some((c) => c && c.id === id)));
   league.block = { [league.teams[0].id]: [league.teams[0].athletes[0].id, 'not-held'] }; assert.deepEqual(blockOf(league, league.teams[0]), [league.teams[0].athletes[0].id]);
+});
+
+test('rookies start at 75 or under and a few can become stars; Shift plans and region development keep their limits', async () => {
+  const { planShift, autoShift, developRegion } = await import('../src/hoops/league.mjs');
+  let rookies = 0, stars = 0; for (const seed of [1, 2, 3, 4, 5, 6]) for (const c of foundLeague(seed).board) if (c.kind === 'athlete') { if (c.rookie) { rookies++; assert.ok(overall(c) <= 75, c.name); } assert.ok(c.potential >= overall(c) && c.potential <= 99); if (c.potential >= 92 && c.age < 25) stars++; }
+  assert.ok(rookies > 60 && stars >= 1 && stars < 40, `stars ${stars}`);
+  const league = autoDraft(foundLeague(91)), t = league.teams[2], sum = (a) => ATTRS_SUM(a), before = Object.fromEntries(t.athletes.map((a) => [a.id, sum(a)]));
+  t.shift = 9; const plan = planShift(league, t.id); assert.ok(plan.length <= 9); const snap = JSON.stringify(t.athletes); planShift(league, t.id); assert.equal(JSON.stringify(t.athletes), snap, 'a plan changes nothing');
+  const used = autoShift(league, t.id, plan); assert.equal(used, plan.length); assert.equal(t.shift, 9 - used); for (const a of t.athletes) { assert.equal(sum(a), before[a.id]); assert.ok((a.shifted || 0) <= 5); }
+  const g = t.region, paid = g.paid, was = g.crowd; t.athletes.slice(5).forEach((a) => { a.paid = 0; });
+  if (was !== 'fierce') { developRegion(league, t.id, { crowd: true }); assert.notEqual(g.crowd, was); assert.equal(g.paid, paid + 2); assert.throws(() => developRegion(league, t.id, { trains: 'iq' }), /One change/); }
+  else { developRegion(league, t.id, { trains: g.trains === 'iq' ? 'scoring' : 'iq' }); assert.equal(g.paid, paid + 1); assert.throws(() => developRegion(league, t.id, { crowd: true }), /One change/); }
 });
