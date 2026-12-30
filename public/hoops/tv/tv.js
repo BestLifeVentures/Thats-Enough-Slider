@@ -3,7 +3,7 @@
 import { standings, coached } from '../engine/season.mjs';
 import { seasonStats, onClock } from '../engine/league.mjs';
 import { RULES, overall, playGame } from '../engine/game.mjs';
-import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT } from '../looks.js';
+import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT, TEAM_COLORS } from '../looks.js';
 
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const code = (new URLSearchParams(location.search).get('league') || '').toUpperCase();
@@ -30,12 +30,31 @@ async function load() {
 // ---------- moments and the live game (Miles 2026-12-30: the TV is the broadcast) ----------
 // The TV compares each look at the league with the one before. One new pick, a trade going through or a title takes over the
 // screen for a few seconds; one new round of games plays the game a person is in, on the court, before the scores show.
-let seen = null, LIVE = null, momentT = null;
+let seen = null, LIVE = null, momentT = null, loading = null;
 const holding = (c) => L.teams.flatMap((x) => [...x.athletes, x.coach, x.region, ...x.rules]).find((y) => y && y.id === c);
 function moment(kicker, title, sub, img = '', color = '131a2b') {
   const el = $('#moment'); el.innerHTML = `<div class="mo" style="--c:#${color}">${img}<div class="k">${esc(kicker)}</div><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
   el.hidden = false; el.firstChild.style.animation = 'none'; void el.offsetWidth; el.firstChild.style.animation = '';
   clearTimeout(momentT); momentT = setTimeout(() => { el.hidden = true; }, 6500);
+}
+// An athlete picked (Miles 2026-12-30: "a cool player visual animation when picked"): the pick number slams in, the card
+// flips over under a sweep of light, the name rises a letter at a time and the six numbers fill. A rookie nobody has looked at
+// shows no numbers: those are private until a season is played.
+const WORDS = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
+function pickReveal(c, t, n) {
+  const el = $('#moment'), col = colorOf(t), kn = c.known !== false, parts = c.name.split(' '), first = parts.slice(0, -1).join(' '), last = parts[parts.length - 1];
+  let k = 0; const rise = (w) => [...w].map((ch) => `<i style="animation-delay:${1150 + k++ * 38}ms">${ch === ' ' ? '&nbsp;' : esc(ch)}</i>`).join('');
+  el.innerHTML = `<div class="pk" style="--c:#${col}"><div class="pk-rays"></div><div class="pk-flash"></div>
+    ${Array.from({ length: 16 }, (_, i) => `<u class="pk-dot" style="--a:${(i * 22.5 + 8) % 360}deg;--d:${520 + (i % 4) * 110}px;animation-delay:${900 + (i % 5) * 40}ms"></u>`).join('')}
+    <div class="pk-no"><small>Pick</small><b>${n}</b></div>
+    <div class="pk-card"><div class="pk-face"><img src="${faceUrl(c, 346, col)}" alt=""><div class="pk-shine"></div></div><div class="pk-team"><b>${esc(t.name)}</b>${isHuman(t) ? `<span>${esc(owner(t))}</span>` : ''}</div></div>
+    <div class="pk-info"><div class="pk-k">${esc(kindOf(c))} · age ${c.age}${c.rookie ? ' <em>Rookie</em>' : ''}</div>
+      <h2>${first ? `<span>${rise(first)}</span>` : ''}<span class="l">${rise(last)}</span></h2>
+      ${kn ? `<div class="pk-ovr"><b class="num" data-to="${overall(c)}">0</b><span>overall</span></div><div class="pk-bars">${Object.keys(WORDS).map((a, i) => `<div style="--a:#${TEAM_COLORS[a]}"><span>${WORDS[a]}</span><s><u style="width:${Math.max(6, Math.min(100, (c[a] - 40) / 0.6))}%;animation-delay:${1900 + i * 90}ms"></u></s><b class="num">${c[a]}</b></div>`).join('')}</div>`
+        : '<div class="pk-hid">Not scouted yet. The numbers show after a season.</div>'}</div></div>`;
+  el.hidden = false;
+  const o = el.querySelector('[data-to]'); if (o) { const to = +o.dataset.to, t0 = performance.now() + 1700; const step = (now) => { const p = Math.max(0, Math.min(1, (now - t0) / 900)); o.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1 && !el.hidden) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+  clearTimeout(momentT); momentT = setTimeout(() => { el.firstChild?.classList.add('out'); momentT = setTimeout(() => { el.hidden = true; }, 450); }, 8200);
 }
 function notice() {
   if (!L) return;
@@ -48,7 +67,8 @@ function notice() {
   if (now.champ && now.champ !== was.champ) { const t = team(now.champ); if (t) return moment('Champions · season ' + L.season, t.name, isHuman(t) ? owner(t) : '', t.region ? `<img class="wide" src="${art(t.region.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   if (now.done > was.done) { const o = [...L.offers].reverse().find((x) => x.status === 'done'), A = team(o.from), B = team(o.to); if (A && B) return moment('Trade', `${A.name} ↔ ${B.name}`, `${A.name} gives ${(o.giveNames || []).join(', ') || 'nothing'} · ${B.name} gives ${(o.getNames || []).join(', ') || 'nothing'}`); }
   const picks = now.taken - was.taken;
-  if (picks > 0 && picks <= 2) { const x = L.taken[now.taken - 1], c = holding(x.id), t = team(x.team); if (c && t) return moment(`Pick ${now.taken} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
+  if (picks > 0 && picks <= 12) { const x = [...L.taken.slice(was.taken)].reverse().find((y) => { const T = team(y.team); return T && isHuman(T); }), c = x && holding(x.id), t = x && team(x.team);   // a real manager's pick takes the screen; a computer franchise's shows in Last picks and on the board
+    if (c && t && c.kind === 'athlete') return pickReveal(c, t, L.taken.indexOf(x) + 1); if (c && t) return moment(`Pick ${L.taken.indexOf(x) + 1} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   const fresh = now.games - was.games;
   if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) { const games = L.games.slice(-fresh), onAir = startLive(games), up = upsetIn(games, onAir);
     if (up) { if (LIVE) LIVE.after = up; else up(); } }
@@ -166,7 +186,8 @@ const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft'
   playoffs: [['Playoffs', playoffPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], summer: [['The season', awardsPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], lottery: [['The season', awardsPanel], ['Next draft', orderPanel]] };
 
 function draw() {
-  if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; $('#panel').innerHTML = `<div class="wait">${esc(problem || 'Loading…')}</div>`; return; }
+  if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
+    if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
   if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · game ${L.round} of 22</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   const i = L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
@@ -174,4 +195,4 @@ function draw() {
   if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; }
   $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="dots">${set.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</span>`;
 }
-load(); setInterval(load, code ? 5000 : 2000); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);
+loading = setInterval(load, code ? 5000 : 2000); load(); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);

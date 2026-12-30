@@ -244,7 +244,19 @@ function start() {
   ${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}`;
 }
 // The league screen for a TV. A league with a code opens on any screen; one kept on this device only shows on this device.
-const tvBtn = () => `<a class="btn line" style="margin-bottom:6px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Put it on a TV</a><div class="dim sm-t c" style="margin-bottom:12px">${L.shared ? `On the TV's browser open jivelife.bestlifeventures.com/hoops/tv and add ?league=${SH.code}, or open it here and cast this screen.` : 'This league lives on this device, so the TV screen opens here: cast or plug this device in. Get an invite code to open it on any screen.'}</div>`;
+const tvBtn = () => `<button class="btn line" style="margin-bottom:12px" data-act="tvopen">Put it on a TV</button>`;
+// Miles 2026-12-30: "be clear with the directions... This is tv or this is phone?" One question, then the steps for that answer.
+function tvSheet() {
+  const who = ui.tvWho, link = 'tv/' + (L.shared ? '?league=' + SH.code : ''), step = (n, t) => `<div class="r" style="grid-template-columns:30px 1fr;align-items:start"><span class="rank" style="background:var(--ink);color:#fff">${n}</span><div class="sm-t" style="font-size:14.5px;line-height:1.4">${t}</div></div>`;
+  return `<button class="close" data-act="close">×</button><div class="top"><b>Put it on a TV</b></div>
+  <div class="cap" style="margin-bottom:6px">What are you holding right now?</div>
+  <div class="seg"><button class="${who === 'tv' ? 'on' : ''}" data-act="tvwho" data-v="tv">This is the TV</button><button class="${who === 'phone' ? 'on' : ''}" data-act="tvwho" data-v="phone">This is my phone</button></div>
+  ${!who ? '<div class="card dim c">The TV screen only shows the league. Everyone still plays on their own phone.</div>' : ''}
+  ${who === 'tv' ? `<div class="card"><div class="eye"><span>On the TV or a laptop plugged into it</span></div>${L.shared ? step(1, 'Tap the button below. The league screen opens here and fills the screen.') + step(2, 'Leave it open. It follows the league by itself.') : step(1, 'Tap the button below. The league screen opens here.') + step(2, 'Keep playing in another tab on this same device. This league is not shared yet, so only this device can show it.')}<a class="btn hot" style="margin-top:12px;text-decoration:none" href="${link}" target="_blank" rel="noopener">Open the league screen here</a></div>` : ''}
+  ${who === 'phone' ? (L.shared ? `<div class="card"><div class="eye"><span>With the TV's own browser</span><span>best</span></div>${step(1, 'On the TV, open its web browser and go to <b>jivelife.bestlifeventures.com/hoops/tv</b>')}${step(2, `Type this code with the remote: <b style="font-size:22px;letter-spacing:.14em">${SH.code}</b>`)}${step(3, 'Keep playing here on your phone. The TV follows along.')}</div>
+    <div class="card"><div class="eye"><span>Or mirror this phone</span></div>${step(1, 'Tap the button below. The league screen opens on your phone.')}${step(2, 'Turn on screen mirroring: AirPlay on an iPhone, Cast on Android. Pick your TV.')}${step(3, 'Your phone is now the TV screen, so you would play on another device.')}<a class="btn line" style="margin-top:12px;text-decoration:none" href="${link}" target="_blank" rel="noopener">Open the league screen on this phone</a></div>`
+    : `<div class="card"><div class="eye"><span>This league lives on this phone</span></div>${step(1, 'Get an invite code. That puts the league online, so a TV can open it.')}${step(2, 'Then come back here for the address and the code to type on the TV.')}<button class="btn hot" style="margin-top:12px" data-act="invite">${blv ? 'Get an invite code' : 'Sign in to get a code'}</button><div class="dim sm-t c" style="margin-top:8px">Friends can use the same code to join, but nobody has to.</div></div>`) : ''}`;
+}
 // How to play, on the League page (Miles 2026-12-30). One row until it is tapped open.
 const HOW = [['The draft', 'Everyone takes turns picking until each franchise has eight athletes, a region, a head coach and three house rules. Each card costs cap, and you cannot go over the cap.'],
   ['Your five', 'Five of your eight play. Athletes make each other better or worse, so the five that fits beats the five with the biggest numbers. Change it on Team before the next games.'],
@@ -781,7 +793,7 @@ function draw() {
   let land = $('#landed'); if (!land) { land = document.createElement('div'); land.id = 'landed'; document.body.appendChild(land); }
   land.hidden = !ui.landed; if (ui.landed && land.dataset.at !== String(ui.landed.at)) { land.dataset.at = ui.landed.at; land.innerHTML = `<div class="lcard">${ui.landed.img ? `<img src="${ui.landed.img}" alt="">` : ''}<div class="cap" style="color:rgba(255,255,255,.7)">${L.phase === 'draft' || !L ? 'You picked' : 'Signed'}</div><b>${esc(ui.landed.name)}</b><span>${esc(ui.landed.kind)}</span></div>`; }
   const sh = $('#sheet'), keep = ui.sheet && ui.sheetKey === String(ui.sheet) ? sh.querySelector('.in')?.scrollTop || 0 : 0;   // adding to a trade must not jump back to the top
-  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet, rules: () => '<button class="close" data-act="close">×</button>' + rulesScreen() }[ui.sheet[0]](ui.sheet[1])}</div>`;
+  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet, rules: () => '<button class="close" data-act="close">×</button>' + rulesScreen(), tv: tvSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
   if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   if (keep) { const box = sh.querySelector('.in'); if (box) box.scrollTop = keep; }
   if (ui.sheet?.[0] === 'game' && ui.gameView === 'Watch') watchRun(); else clearTimeout(WATCH.t);
@@ -836,7 +848,7 @@ const acts = {
   copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },
-  pool(v) { ui.pool = v; }, bkind(v) { ui.bkind = v; }, rulesopen() { ui.sheet = ['rules', 0]; }, book(v) { ui.bookOpen = ui.bookOpen === +v ? null : +v; },
+  pool(v) { ui.pool = v; }, bkind(v) { ui.bkind = v; }, rulesopen() { ui.sheet = ['rules', 0]; }, tvopen() { ui.tvWho = null; ui.sheet = ['tv', 0]; }, tvwho(v) { ui.tvWho = v; }, book(v) { ui.bookOpen = ui.bookOpen === +v ? null : +v; },
   block(v) { const m = me(), list = ((L.block ||= {})[m.id] ||= []); list.includes(v) ? list.splice(list.indexOf(v), 1) : list.push(v); },
   tradeget(v) { const T = L.teams.find((t) => !t.you && assetsOf(L, t).some((c) => c.id === v)); if (!T) return; ui.sheet = ['trade', T.id]; ui.back = null; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
   cyc(v) { const c = ui.cycle || [], i = c.indexOf(ui.sheet[1]); if (i >= 0) ui.sheet = ['athlete', c[(i + +v + c.length) % c.length]]; },
