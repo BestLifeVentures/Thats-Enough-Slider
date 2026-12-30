@@ -32,6 +32,25 @@ const SCENE = {
   'New England': SKY('#f6e3c4') + '<circle cx="13" cy="36" r="10" fill="#e4572e"/><circle cx="26" cy="30" r="9" fill="#d99a00"/><path d="M13 58V40M26 58V34" stroke="#5b3a1c" stroke-width="3"/><path d="M36 58V38l7-7 7 7v20Z" fill="#fff"/><path d="M43 31V20" stroke="#fff" stroke-width="2.5"/><path d="M0 58h54v8H0Z" fill="#8a5a2b"/>',
   Appalachia: SKY('#cfe3ee') + '<path d="M0 36q14-14 27-4t27-6v40H0Z" fill="#8fb3c9"/><path d="M0 46q14-12 27-2t27-8v30H0Z" fill="#4f86a3"/><path d="M0 56q14-10 27-2t27-6v18H0Z" fill="#27506b"/>',
 };
+// The country, cut into the twelve regions. Tap one and it rises out of the floor.
+const MAP = {
+  'Pacific Northwest': [[5, 6], [26, 6], [26, 20], [7, 22]], 'Golden Coast': [[7, 22], [18, 21], [22, 42], [10, 36]],
+  'Desert Southwest': [[18, 21], [26, 20], [36, 24], [36, 44], [22, 42]], 'Rocky Mountain': [[26, 6], [42, 6], [42, 24], [36, 24], [26, 20]],
+  'Great Plains': [[42, 6], [58, 6], [58, 28], [42, 28]], 'Lone Star': [[36, 24], [42, 24], [42, 28], [54, 28], [56, 46], [52, 57], [44, 47], [36, 44]],
+  'Gulf Coast': [[54, 28], [58, 28], [66, 32], [70, 46], [56, 46]], 'Deep South': [[66, 32], [80, 34], [82, 42], [85, 57], [78, 47], [70, 46]],
+  'Great Lakes': [[58, 6], [62, 6], [66, 11], [76, 9], [78, 20], [58, 22]], Appalachia: [[58, 22], [78, 20], [80, 34], [66, 32], [58, 28]],
+  'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
+};
+const REGION_ART = {};
+const plusOf = (g) => Object.keys(g.floor).find((k) => g.floor[k] > 0);
+function mapView(regions, picked, note = {}) {
+  const draw = (g, on) => { const pts = MAP[g.name]; if (!pts) return ''; const p = pts.map((q) => q.join(',')).join(' '), cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length, w = g.name.split(/[ -]/);
+    return `<g class="rg ${on ? 'on' : ''} ${note[g.name] ? 'gone' : ''}" style="--c:var(--${plusOf(g)})" data-act="region" data-v="${esc(g.name)}"><polygon class="wall" points="${p}"/><polygon class="lid" points="${p}"/><text class="lid" x="${cx.toFixed(1)}" y="${(cy - (w.length - 1) * 1.3).toFixed(1)}">${w.map((t, i) => `<tspan x="${cx.toFixed(1)}" dy="${i ? 2.7 : 0}">${esc(t)}</tspan>`).join('')}</text></g>`; };
+  return `<div class="mapbox"><svg viewBox="0 0 102 64" class="map"><polygon class="floor" points="2,3 100,1 96,22 90,36 88,62 80,52 60,50 52,62 42,50 20,46 6,40"/>${regions.filter((g) => g.name !== picked).map((g) => draw(g, false)).join('')}${regions.filter((g) => g.name === picked).map((g) => draw(g, true)).join('')}</svg></div>`;
+}
+const wordmark = (g) => `<div class="wm" style="--c:var(--${plusOf(g)})">${REGION_ART[g.name] ? `<img src="${REGION_ART[g.name]}" alt="${esc(g.name)}" loading="lazy">` : `<span>${esc(g.name)}</span>`}</div>`;
+const regionCard = (g, right = '') => `<div class="card rcard">${wordmark(g)}<div class="chips" style="margin:10px 0 6px">${floorChips(g)}</div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="sm-t dim">${g.crowd[0].toUpperCase() + g.crowd.slice(1)} crowd · trains ${W[g.trains]}<br>The floor changes both fives.</div><div class="rt">${right}</div></div></div>`;
+
 const emblem = (c) => {
   if (c.kind === 'region') return `<div class="em"><svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg></div>`;
   if (c.kind === 'coach') return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="13" y="14" width="28" height="38" rx="4" fill="#f6f3ec"/><rect x="21" y="10" width="12" height="8" rx="3" fill="#e4572e"/><path d="M19 28h16M19 35h16M19 42h9" stroke="var(--${c.lifts})" stroke-width="3" stroke-linecap="round"/></svg></div>`;
@@ -71,7 +90,10 @@ function draftScreen() {
   ${mine ? '' : `<div class="card"><div class="tick">${L.log.slice(-2).map(esc).join('<br>')}</div><button class="btn line sm" data-act="skip" style="margin-top:8px">Skip to my pick</button></div>`}
   <div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches'], ['rule', 'Rules']].map(([k, n]) => `<button class="${ui.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>
   ${ui.kind === 'athlete' ? `<div class="chips" style="margin-bottom:11px">${ATTRS.map((k) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--${k})" data-act="sort" data-v="${k}">${W[k]}</button>`).join('')}</div>` : ''}
-  <div class="card">${ui.kind === 'athlete' ? `<div class="eye"><span>Sorted by ${W[ui.sort]}</span><span>overall · price</span></div>` : ''}
+  ${ui.kind === 'region' ? (() => { const all = [...L.board.filter((c) => c.kind === 'region'), ...L.teams.map((t) => t.region).filter(Boolean)], gone = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t.name]));
+    const sel = all.find((g) => g.name === ui.region) || L.board.find((c) => c.kind === 'region') || all[0]; if (!sel) return ''; const no = cannotTake(L, m, sel);
+    return mapView(all, sel.name, gone) + regionCard(sel, gone[sel.name] ? `<span class="chip">${esc(gone[sel.name])}</span>` : `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, sel))}</div><button class="btn sm" data-act="pick" data-v="${sel.id}" ${mine && !no ? '' : 'disabled'}>Pick</button>`); })() : ''}
+  <div class="card" ${ui.kind === 'region' ? 'hidden' : ''}>${ui.kind === 'athlete' ? `<div class="eye"><span>Sorted by ${W[ui.sort]}</span><span>overall · price</span></div>` : ''}
   ${list.map((c) => { const no = cannotTake(L, m, c), b = `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>Pick</button>`;
     return ui.kind === 'athlete' ? `<div class="r" style="grid-template-columns:1fr auto 26px 34px auto"><button class="r" style="border:0;padding:0;grid-template-columns:1fr" data-act="athlete" data-v="${c.id}"><div><b>${esc(c.name)}</b><small>${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}</small></div></button>${eq(c)}<b class="num rt">${overall(c)}</b><span class="num dim rt">${one(priceOf(L, c))}</span>${b}</div>`
       : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || '<div class="dim c">None left.</div>'}</div>`;
@@ -114,7 +136,8 @@ function teamScreen() {
 function rulesScreen() {
   const m = me(); if (!m.region) return `<div class="top"><b>Rules</b></div><div class="card dim">Your region, coach and house rules come from the draft.</div>`;
   return `<div class="top"><b>Rules</b><span>What a game is played under</span></div>
-  <div class="card"><div class="eye"><span>Your region</span><span>${m.region.seasons} season${m.region.seasons > 1 ? 's' : ''} left</span></div>${kindCard(m.region)}<div class="dim sm-t" style="margin-top:9px">The floor changes both fives. The crowd helps only you.</div></div>
+  ${(() => { const all = L.teams.map((t) => t.region).filter(Boolean), sel = all.find((g) => g.name === ui.region) || m.region, owner = L.teams.find((t) => t.region?.name === sel.name);
+    return mapView(all, sel.name) + regionCard(sel, `<span class="chip ${owner?.you ? 'f' : ''}" style="--c:var(--hot)">${owner?.you ? 'Yours' : esc(owner?.name || '')}</span>`); })()}
   ${m.coach ? `<div class="card"><div class="eye"><span>Head coach</span><span>${m.coach.seasons} left</span></div>${kindCard(m.coach)}</div>` : ''}
   <div class="card"><div class="eye"><span>House rules · two at home, one away</span></div>
   ${m.rules.map((c) => `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<button class="chip ${m.away === c.rule ? 'f' : ''}" style="--c:var(--ink)" data-act="away" data-v="${c.rule}">${m.away === c.rule ? 'Away' : 'Home'}</button>`)}</div>`).join('')}
@@ -253,7 +276,7 @@ function draftTick() {
 }
 const acts = {
   found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
-  tab(v) { ui.tab = v; }, stop(v) { ui.stop = +v; },
+  tab(v) { ui.tab = v; ui.region = null; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },

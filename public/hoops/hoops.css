@@ -68,3 +68,21 @@ select{font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line
 @keyframes bob{from{transform:translate(0,0)}to{transform:translate(var(--dx),var(--dy))}}
 .slot{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.slot:first-child{border:0}
 .slot.new{animation:rise .35s ease-out}
+/* the map */
+.mapbox{background:var(--ink);border-radius:18px;padding:14px 8px 8px;margin-bottom:11px;overflow:hidden}
+.map{display:block;width:100%;overflow:visible}
+.map .floor{fill:#1d2740;stroke:#2b3957;stroke-width:.6;stroke-linejoin:round}
+.rg{cursor:pointer}.rg polygon{stroke-linejoin:round}
+.rg .wall{fill:color-mix(in srgb,var(--c) 55%,#000);stroke:color-mix(in srgb,var(--c) 55%,#000);stroke-width:.5;transform:translateY(1.2px)}
+.rg .lid{transition:transform .45s cubic-bezier(.2,1.6,.35,1)}
+.rg polygon.lid{fill:var(--c);stroke:#131a2b;stroke-width:.45}
+.rg text{font-size:2.35px;font-weight:800;fill:#fff;text-anchor:middle;pointer-events:none;letter-spacing:.02em;text-transform:uppercase}
+.rg.on .lid{transform:translateY(-4.2px)}
+.rg.on polygon.lid{stroke:#fff;stroke-width:.7;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
+.rg.on .wall{transform:translateY(.4px);stroke-width:3.4;stroke:color-mix(in srgb,var(--c) 55%,#000);clip-path:none}
+.rg.gone polygon.lid{fill:color-mix(in srgb,var(--c) 35%,#27364f)}.rg.gone text{opacity:.6}
+.wm{border-radius:14px;background:color-mix(in srgb,var(--c) 14%,#fff);display:grid;place-items:center;min-height:86px;overflow:hidden}
+.wm span{font-size:27px;font-weight:900;letter-spacing:-.02em;text-transform:uppercase;color:var(--c);text-align:center;line-height:.95;padding:14px}
+.wm img{width:100%;display:block;aspect-ratio:3/2;object-fit:cover}
+.rcard{animation:rise .3s ease-out}
+.kc small{display:block;font-size:12px;color:var(--dim)}
