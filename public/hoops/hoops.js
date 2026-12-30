@@ -444,7 +444,7 @@ function draftScreen() {
   ${held ? '' : `<div class="dim sm-t" style="margin:-4px 2px 10px">${looksLeft(L, m)} private look${looksLeft(L, m) === 1 ? '' : 's'} left. Open a rookie to use one.</div>`}
   ${!free && L.draft.pick === 0 && L.season === 1 && !ui.introDone ? `<div class="card dark"><b style="font-size:16px">How the draft works</b><div class="dim sm-t" style="margin-top:6px">Take 8 athletes, 1 region, 1 head coach and 3 house rules. Each kind has its own tab below. ${L.draft.snake ? 'The order turns around each round.' : 'The order is the same every round.'} ${noLimit() ? 'There is no clock.' : `You have ${secs()} seconds a pick, then the game picks for you.`}</div><button class="btn sm" style="margin-top:10px;background:#fff;color:var(--ink)" data-act="intro">Got it</button></div>` : ''}
   ${free ? '' : `<button class="btn sm ${m.auto ? '' : 'line'}" data-act="auto" style="margin:0 0 12px">${m.auto ? 'Auto-draft is on. Tap to pick myself' : 'Auto-draft my picks'}</button>` + myTeamCard() + picksCard()}
-  ${mine || free || waiting ? '' : `<div class="card c"><b>${t ? esc(t.name) + ' is picking' : ''}</b><div class="dim sm-t" style="margin:4px 0 8px">${t ? esc(ownerOf(t)) : ''}</div>${isHost() ? '<button class="btn line sm" data-act="skip">Skip to my pick</button>' : ''}</div>`}
+  ${mine || free || waiting ? '' : `<div class="card c"><b>${t ? esc(t.name) + ' is picking' : ''}</b><div class="dim sm-t" style="margin:4px 0 8px">${t ? esc(ownerOf(t)) : ''}</div></div>`}
   <div class="seg">${pools.map(([k, n]) => `<button class="${pool === k ? 'on' : ''}" data-act="pool" data-v="${k}">${n}</button>`).join('')}</div>
   ${pool === 'board' ? `<div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches'], ['rule', 'Rules']].map(([k, n]) => `<button class="${ui.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>` : ''}
   ${pool === 'block' ? `<div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches']].map(([k, n]) => `<button class="${bk === k ? 'on' : ''}" data-act="bkind" data-v="${k}">${n}</button>`).join('')}</div>` : ''}
@@ -820,14 +820,22 @@ function draw() {
   if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   if (keep) { const box = sh.querySelector('.in'); if (box) box.scrollTop = keep; }
   if (ui.sheet?.[0] === 'game' && ui.gameView === 'Watch') watchRun(); else clearTimeout(WATCH.t);
-  ui.sheetKey = ui.sheet ? String(ui.sheet) : null; fillQr();
+  ui.sheetKey = ui.sheet ? String(ui.sheet) : null; fillQr(); draftBar();
 }
 let timer = null;
 // The countdown changes only the clock and its ring. Redrawing the whole screen every second made the bars and faces jump.
-function tickClock(full) { const c = $('#clock'), ring = $('#ring'); if (!c || !ring) return; const mine = onClockNow()?.you; c.textContent = mine && noLimit() ? '∞' : mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'; ring.style.background = `conic-gradient(var(--hot) ${mine ? Math.min(100, Math.round((ui.clock / full) * 100)) : 0}%,#e6e2d7 0)`; }
+// The draft clock on every screen (Miles 2026-12-30): a strip above the tabs says who is picking and how long is left, wherever
+// you are. Tap it to go to the draft. On the Draft tab itself the big clock is already there, so the strip stays away.
+function draftBar() {
+  let el = $('#dbar'); if (!el) { el = document.createElement('button'); el.id = 'dbar'; el.dataset.act = 'tab'; el.dataset.v = 'Draft'; document.body.insertBefore(el, $('#tabs')); }
+  const on = L && L.phase === 'draft' && L.draft.started !== false && ui.tab !== 'Draft', t = on ? onClockNow() : null; el.hidden = !t; if (!t) return;
+  const mine = !!t.you && !t.auto, time = (mine || L.shared) && !noLimit() && (t.you || t.human) ? Math.floor(ui.clock / 60) + ':' + String(Math.max(0, ui.clock % 60)).padStart(2, '0') : '';
+  el.className = mine ? 'me' : ''; el.innerHTML = `<span>${mine ? 'You are up' : esc(t.name) + ' is picking'}</span>${time ? `<b class="num ${ui.clock <= 10 ? 'low' : ''}">${time}</b>` : ''}<i>${mine ? 'Pick now' : 'Draft'} ›</i>`;
+}
+function tickClock(full) { draftBar(); const c = $('#clock'), ring = $('#ring'); if (!c || !ring) return; const mine = onClockNow()?.you; c.textContent = mine && noLimit() ? '∞' : mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'; ring.style.background = `conic-gradient(var(--hot) ${mine ? Math.min(100, Math.round((ui.clock / full) * 100)) : 0}%,#e6e2d7 0)`; }
 const onClockNow = () => (L?.phase === 'draft' ? onClock(L) : null);
 function draftTick() {
-  clearTimeout(timer); if (!L || L.phase !== 'draft') return;
+  clearTimeout(timer); draftBar(); if (!L || L.phase !== 'draft') return;
   if (L.draft.started === false) return;   // the order is on screen; nobody picks until Start (Miles 2026-12-30)
   const t = onClock(L); if (!t) { L.phase = 'season'; L.picks = {}; ui.tab = 'League'; save(); return render(); }
   if (L.shared && L.phase === 'draft') {   // turns across phones: the host's phone picks for the computer, and for a person whose time ran out
