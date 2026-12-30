@@ -2,8 +2,8 @@
 import { ATTRS, RULES, REGIONS, CAP, makeAthlete, overall, price, rng } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
-/** Athlete pictures: 120 faces, each a different kind of animal, on ten sheets of twelve. A face is a number 0 to 119. */
-export const FACES = 120;
+/** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
+export const FACES = 144;
 export function nextFace(league, r) { const used = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.face).filter((f) => f != null)); const start = Math.floor(r() * FACES); for (let i = 0; i < FACES; i++) { const f = (start + i * 7) % FACES; if (!used.has(f)) return f; } return start; }
 export const ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
 const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox'];

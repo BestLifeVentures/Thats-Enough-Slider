@@ -115,10 +115,10 @@ test('awards come from results; nobody plays short; the deadline closes trades; 
 
 test('every athlete has a face of their own at the start, and rookies take faces nobody is wearing', () => {
   const league = foundLeague(31), faces = league.board.filter((c) => c.kind === 'athlete').map((a) => a.face);
-  assert.equal(faces.length, 120); assert.equal(new Set(faces).size, FACES); assert.ok(faces.every((f) => f >= 0 && f < FACES));
+  assert.equal(faces.length, 120); assert.equal(FACES, 144); assert.equal(new Set(faces).size, 120); assert.ok(faces.every((f) => f >= 0 && f < FACES));
   autoDraft(league); for (let i = 0; i < 3; i++) playStretch(league, i);
   endSeason(league, playoffs(league));
   const all = [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')];
   assert.ok(all.every((a) => a.face != null)); const seen = {}; for (const a of all) seen[a.face] = (seen[a.face] || 0) + 1;
-  assert.ok(Math.max(...Object.values(seen)) <= 2, 'no face on more than two athletes');
+  assert.equal(Math.max(...Object.values(seen)), 1, 'nobody shares a face after the first rookie class');
 });
