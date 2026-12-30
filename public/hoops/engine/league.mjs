@@ -247,7 +247,11 @@ export function autoShift(league, teamId, moves = planShift(league, teamId)) { l
  * Develop your region over a summer (Miles 2026-12-30: "alter your current city... and develop it"). One change a summer, paid in cap
  * for as long as you hold the region: a louder crowd (quiet → loud → fierce, 2 cap a step) or a new thing its training room grows (1 cap).
  */
-export const CROWDS = ['quiet', 'loud', 'fierce'], TRAIN_BOOST = [0.08, 0.14, 0.2], FLOOR_MOST = 6, REGION_UPGRADES = 3;
+export const CROWDS = ['quiet', 'loud', 'fierce'], TRAIN_BOOST = [0.08, 0.14, 0.2], FLOOR_MOST = 6, REGION_UPGRADES = 3, REROLL_COST = 3;
+/** What an upgrade costs (Miles 2026-12-30): the region's first is 1 cap, its second 2, its third 3; a training room step is always 1. It joins the region's price for good. */
+export const upgradeCost = (g, track) => (track === 'training' ? 1 : Math.min(3, (g.upgrades || 0) + 1));
+/** The three things a region can reroll: a new attribute at random, 3 cap for the coming season only, and the change stays. */
+export const REROLLS = ['plus', 'minus', 'trains'];
 /** A region has three upgrades in it, across all its tracks, so no two end up the same. */
 export const upgradesLeft = (g) => REGION_UPGRADES - (g.upgrades || 0);
 export const trainLevel = (g) => Math.min(3, Math.max(1, g?.trainLevel || 1)), trainBoost = (g) => TRAIN_BOOST[trainLevel(g) - 1];
@@ -256,8 +260,8 @@ const plusKey = (g) => Object.keys(g.floor).find((k) => g.floor[k] > 0);
 export function regionTracks(g) {
   const c = CROWDS.indexOf(g.crowd), pk = plusKey(g), tl = trainLevel(g);
   return [
-    { id: 'crowd', name: 'Crowd', now: `${g.crowd}: +${c + 1} to every number at home`, next: c < 2 ? `${CROWDS[c + 1]}: +${c + 2} to every number at home` : null, cost: 2, step: c + 1, of: 3 },
-    { id: 'floor', name: 'Floor', now: `${WORD[pk]} +${g.floor[pk]} for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} +${g.floor[pk] + 1} for both fives` : null, cost: 2, step: g.floor[pk] - 3, of: 3 },
+    { id: 'crowd', name: 'Crowd', now: `${g.crowd}: +${c + 1} to every number at home`, next: c < 2 ? `${CROWDS[c + 1]}: +${c + 2} to every number at home` : null, cost: upgradeCost(g, 'crowd'), step: c + 1, of: 3 },
+    { id: 'floor', name: 'Floor', now: `${WORD[pk]} +${g.floor[pk]} for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} +${g.floor[pk] + 1} for both fives` : null, cost: upgradeCost(g, 'floor'), step: g.floor[pk] - 3, of: 3 },
     { id: 'training', name: 'Training room', now: `${WORD[g.trains]}: +${Math.round(trainBoost(g) * 100)}% chance to grow`, next: tl < 3 ? `+${Math.round(TRAIN_BOOST[tl] * 100)}% chance to grow` : null, cost: 1, step: tl, of: 3 },
   ];
 }
@@ -266,18 +270,24 @@ export function regionTracks(g) {
  * training room) or 'trains' with a new attribute (what the room grows; its level stays). The cost is paid in cap for as long as the
  * region is held, and all but 'trains' raise its price for good.
  */
-export function developRegion(league, teamId, { track, trains = null } = {}) {
+export function developRegion(league, teamId, { track } = {}) {
   const team = league.teams.find((t) => t.id === teamId), g = team?.region; if (!g) throw new Error('No region to develop.');
   if (g.developed === league.season) throw new Error('One change to your region a summer.');
-  const t = regionTracks(g).find((x) => x.id === track), cost = track === 'trains' ? 1 : t?.cost;
-  if (track === 'trains') { if (!ATTRS.includes(trains) || trains === g.trains) throw new Error('Choose something new to train.'); }
-  else if (!t) throw new Error('Choose what to develop.'); else if (!t.next) throw new Error(`${t.name} is already as far as it goes.`); else if (upgradesLeft(g) < 1) throw new Error(`${g.name} has used its ${REGION_UPGRADES} upgrades.`);
+  const reroll = REROLLS.includes(track), t = regionTracks(g).find((x) => x.id === track), cost = reroll ? REROLL_COST : t?.cost;
+  if (!reroll) { if (!t) throw new Error('Choose what to develop.'); if (!t.next) throw new Error(`${t.name} is already as far as it goes.`); if (upgradesLeft(g) < 1) throw new Error(`${g.name} has used its ${REGION_UPGRADES} upgrades.`); }
   if (spent(team) + cost > capOf(league)) throw new Error(`That needs ${cost} cap and you have ${Math.max(0, capOf(league) - spent(team))}.`);
-  if (track === 'crowd') g.crowd = CROWDS[CROWDS.indexOf(g.crowd) + 1];
-  else if (track === 'floor') { g.floor = { ...g.floor }; g.floor[plusKey(g)]++; }   // its own copy: the twelve regions share one floor object until then
-  else if (track === 'training') g.trainLevel = trainLevel(g) + 1; else g.trains = trains;
-  if (track !== 'trains') { g.price += cost; g.upgrades = (g.upgrades || 0) + 1; }
-  g.paid = (g.paid ?? 0) + cost; g.developed = league.season; league.log.push(`${team.name} developed ${g.name}.`); return g;
+  if (reroll) {   // a new attribute at random; the floor's plus and minus are never the same one
+    const pk = plusKey(g), mk = Object.keys(g.floor).find((k) => g.floor[k] < 0), r = rng(league.seed * 71 + league.season * 13 + league.teams.indexOf(team) * 7 + REROLLS.indexOf(track) + 1);
+    const open = ATTRS.filter((k) => (track === 'trains' ? k !== g.trains : k !== pk && k !== mk)), to = open[Math.floor(r() * open.length)];
+    if (track === 'trains') g.trains = to; else { const from = track === 'plus' ? pk : mk, f = { ...g.floor }; f[to] = f[from]; delete f[from]; g.floor = f; }
+    (team.dead ||= []).push({ name: `${g.name} reroll`, paid: cost, seasons: 1 });   // paid for the coming season only
+  } else {
+    if (track === 'crowd') g.crowd = CROWDS[CROWDS.indexOf(g.crowd) + 1];
+    else if (track === 'floor') { g.floor = { ...g.floor }; g.floor[plusKey(g)]++; }   // its own copy: the twelve regions share one floor object until then
+    else g.trainLevel = trainLevel(g) + 1;
+    g.price += cost; g.upgrades = (g.upgrades || 0) + 1; g.paid = (g.paid ?? 0) + cost;
+  }
+  g.developed = league.season; league.log.push(`${team.name} ${reroll ? 'changed' : 'developed'} ${g.name}.`); return g;
 }
 /** A franchise the computer runs develops too: with 6 or more cap free it takes the next step on one of its region's tracks (three upgrades a region); with 5 more it sends its coach to a clinic. */
 export function computerSummer(league, team) {

@@ -182,8 +182,8 @@ test('rookies start at 75 or under and a few can become stars; Shift plans and r
   t.shift = 9; const plan = planShift(league, t.id); assert.ok(plan.length <= 9); const snap = JSON.stringify(t.athletes); planShift(league, t.id); assert.equal(JSON.stringify(t.athletes), snap, 'a plan changes nothing');
   const used = autoShift(league, t.id, plan); assert.equal(used, plan.length); assert.equal(t.shift, 9 - used); for (const a of t.athletes) { assert.equal(sum(a), before[a.id]); assert.ok((a.shifted || 0) <= 5); }
   const g = t.region, paid = g.paid, was = g.crowd; t.athletes.slice(5).forEach((a) => { a.paid = 0; });
-  if (was !== 'fierce') { developRegion(league, t.id, { track: 'crowd' }); assert.notEqual(g.crowd, was); assert.equal(g.paid, paid + 2); assert.throws(() => developRegion(league, t.id, { track: 'training' }), /One change/); }
-  else { developRegion(league, t.id, { track: 'trains', trains: g.trains === 'iq' ? 'scoring' : 'iq' }); assert.equal(g.paid, paid + 1); assert.throws(() => developRegion(league, t.id, { track: 'floor' }), /One change/); }
+  if (was !== 'fierce') { developRegion(league, t.id, { track: 'crowd' }); assert.notEqual(g.crowd, was); assert.equal(g.paid, paid + 1, 'the first upgrade is 1 cap'); assert.throws(() => developRegion(league, t.id, { track: 'training' }), /One change/); }
+  else { const tr = g.trains; developRegion(league, t.id, { track: 'trains' }); assert.notEqual(g.trains, tr); assert.equal(g.paid, paid, 'a reroll is not in the price'); assert.throws(() => developRegion(league, t.id, { track: 'floor' }), /One change/); }
 });
 
 test('coaches develop and never run out; a region has three tracks; the waiver wire holds an athlete three seasons', async () => {
@@ -202,7 +202,11 @@ test('coaches develop and never run out; a region has three tracks; the waiver w
   const old = { kind: 'coach', id: 'cOld', system: 'press', favors: 'defense', strength: 3, most: 3, xp: 4, name: 'Old Hand' }; league.board.push(old); assert.equal(coachFix(league), 1); assert.ok(old.cat && old.conf === 75 && old.most === undefined);
   const cp = league.teams[5]; cp.shift = 4; cp.coach.moved = 0; const tot = Object.values(cp.coach.cat).reduce((x, y) => x + y, 0); autoCoachShift(league, cp.id); assert.equal(Object.values(cp.coach.cat).reduce((x, y) => x + y, 0), tot, 'moves never add points');
   const g = t.region, plus = Object.keys(g.floor).find((k) => g.floor[k] > 0), other = league.teams[2].region; assert.equal(regionTracks(g).length, 3);
-  developRegion(league, t.id, { track: 'floor' }); assert.equal(g.floor[plus], 5); assert.ok(Object.values(other.floor).every((v) => v <= 4), 'one region growing leaves the others alone');
+  const gp = g.paid, sp = spent(t); assert.equal(regionTracks(g).find((x) => x.id === 'floor').cost, 1); developRegion(league, t.id, { track: 'floor' }); assert.equal(g.floor[plus], 5); assert.equal(g.paid, gp + 1); assert.ok(Object.values(other.floor).every((v) => v <= 4), 'one region growing leaves the others alone');
+  assert.deepEqual(['crowd', 'floor', 'training'].map((id) => regionTracks(g).find((x) => x.id === id).cost), [2, 2, 1], 'the second upgrade is 2 cap, the training room always 1');
+  g.developed = -1; const minus = Object.keys(g.floor).find((k) => g.floor[k] < 0), price = g.price; developRegion(league, t.id, { track: 'plus' }); const np = Object.keys(g.floor).find((k) => g.floor[k] > 0);
+  assert.ok(np !== plus && np !== minus && g.floor[np] === 5 && g.floor[minus] < 0 && Object.keys(g.floor).length === 2, 'a reroll moves the plus to a new attribute and keeps its size');
+  assert.equal(g.price, price); assert.equal(g.paid, gp + 1); assert.equal(spent(t), sp + 1 + 3, '3 cap, held apart from the region'); assert.equal(t.dead.at(-1).seasons, 1, 'for one season');
   const cpu = league.teams[4]; cpu.athletes.forEach((a) => { a.paid = 1; }); cpu.coach.conf = 20; const did = computerSummer(league, cpu); assert.ok(did.length >= 1, 'a computer franchise with room develops');
   const stray = league.board.find((x) => x.kind === 'athlete' && x.age < 28); let gone = 0;
   for (let s = 1; s <= 4 && league.board.includes(stray); s++) { for (let i = 0; i < 3; i++) playStretch(league, i); endSeason(league, playoffs(league)); gone = s; }
