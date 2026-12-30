@@ -33,7 +33,7 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' }
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
-export const spent = (t) => [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean).reduce((s, c) => s + (c.paid ?? 0), 0);
+export const spent = (t) => [...t.athletes, ...t.rules, t.region, t.coach, ...(t.dead || [])].filter(Boolean).reduce((s, c) => s + (c.paid ?? 0), 0);
 export const needs = (t) => ({ athlete: ROSTER - t.athletes.length, region: t.region ? 0 : 1, coach: t.coach ? 0 : 1, rule: RULE_CARDS - t.rules.length });
 const needCount = (t) => Object.values(needs(t)).reduce((a, b) => a + b, 0);
 const floorCost = { athlete: 2, region: 4, coach: 3, rule: 1 };
@@ -92,6 +92,21 @@ export function spendShift(league, teamId, athleteId, from, to) {
   a[from]--; a[to]++; a.shifted = (a.shifted || 0) + 1; team.shift--; return a;
 }
 
+/**
+ * Let an athlete go before the contract ends. The franchise keeps paying the contract until it runs out
+ * (it still counts under the cap), and the athlete joins the board for anyone to take.
+ */
+export function release(league, teamId, athleteId) {
+  const team = league.teams.find((t) => t.id === teamId), a = team?.athletes.find((x) => x.id === athleteId);
+  if (!a) throw new Error('No such athlete on this team.');
+  if (team.athletes.length <= 5) throw new Error('A franchise needs five athletes to play.');
+  (team.dead ||= []).push({ name: a.name, paid: a.paid, seasons: a.seasons });
+  team.athletes.splice(team.athletes.indexOf(a), 1);
+  delete a.paid; delete a.seasons; a.unsigned = 0; league.board.push(a);
+  league.log.push(`${team.name} let ${a.name} go and keeps paying the contract.`);
+  return a;
+}
+
 /** One athlete's change over a summer, with the reason in plain words. */
 export function develop(r, a, trains) {
   const before = overall(a), notes = [];
@@ -109,6 +124,7 @@ export function endSeason(league, result, { keep } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
+    t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
     const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
     for (const c of cards) {
       c.seasons--;

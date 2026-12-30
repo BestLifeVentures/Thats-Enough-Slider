@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -35,4 +35,15 @@ test('three seasons play through: games, playoffs, the summer, a new draft', () 
     autoDraft(league);
     for (const t of league.teams) { assert.equal(t.athletes.length, 8, `${t.name} season ${s + 1}`); assert.ok(t.region && t.coach && t.rules.length === 3); assert.ok(spent(t) <= CAP); assert.ok(t.athletes.every((x) => x.age < 35 && overall(x) > 40)); }
   }
+});
+
+test('letting an athlete go early: the contract is still paid under the cap until it runs out, and the athlete joins the board', () => {
+  const league = autoDraft(foundLeague(6)), t = league.teams[0], a = t.athletes[0], before = spent(t), paid = a.paid;
+  a.seasons = 2; release(league, t.id, a.id);
+  assert.equal(t.athletes.length, 7); assert.equal(spent(t), before); assert.ok(league.board.includes(a)); assert.equal(needs(t).athlete, 1);
+  for (let i = 0; i < 3; i++) playStretch(league, i);
+  endSeason(league, playoffs(league)); assert.equal(t.dead.length, 1); assert.equal(t.dead[0].paid, paid);
+  autoDraft(league); for (let i = 0; i < 3; i++) playStretch(league, i);
+  endSeason(league, playoffs(league)); assert.equal(t.dead.length, 0);
+  t.athletes.length = 5; assert.throws(() => release(league, t.id, t.athletes[0].id), /five athletes/);
 });

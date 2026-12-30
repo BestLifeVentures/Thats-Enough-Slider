@@ -1,8 +1,8 @@
 // Draft Hoops — the screens. One league on this device: you and eleven franchises the computer runs.
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, overall, price, totals, pickFive, playGame, winChance, impact, multiplier } from './engine/game.mjs';
-import { playStretch, STRETCHES, standings, settingOf, playMatch, coached } from './engine/season.mjs';
-import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason } from './engine/league.mjs';
+import { playStretch, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
+import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
 const W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
@@ -17,9 +17,23 @@ const one = (n) => (Math.round(n * 10) / 10).toString();
 const eq = (a) => `<div class="eq">${ATTRS.map((k) => `<i style="--c:var(--${k});height:${Math.max(4, Math.min(30, (a[k] - 45) * 0.6))}px"></i>`).join('')}</div>`;
 const chip = (k, text, cls = 'f') => `<span class="chip ${cls}" style="--c:var(--${k})">${text}</span>`;
 const floorChips = (g) => Object.entries(g.floor).map(([k, v]) => chip(k, `${W[k]} ${v > 0 ? '+' : '−'}${Math.abs(v)}`, v > 0 ? 'f' : 'o')).join('');
-const SCENE = ['<path d="M0 66 22 30 34 46 54 16 66 40V66Z" fill="#3b4c6b"/><path d="M54 16 60 27 54 25 48 27Z" fill="#fff"/>', '<circle cx="40" cy="22" r="10" fill="#e4572e"/><path d="M0 46q14-8 27 0t27 0v20H0Z" fill="#2f6fde"/><path d="M0 54q14-8 27 0t27 0v12H0Z" fill="#0f9aa8"/>', '<circle cx="16" cy="18" r="8" fill="#d99a00"/><path d="M0 50h54v16H0Z" fill="#3b4c6b"/><path d="M36 50V30m0 8h-7v-7m7 12h7v-8" stroke="#1f8a5b" stroke-width="4" fill="none" stroke-linecap="round"/>', '<path d="M0 44q27-14 54 0v22H0Z" fill="#1f8a5b"/><path d="M0 54q27-12 54 0v12H0Z" fill="#3b4c6b"/><circle cx="42" cy="16" r="7" fill="#fff" opacity=".8"/>'];
+const SKY = (c) => `<rect width="54" height="66" fill="${c}"/>`;
+const SCENE = {
+  'Pacific Northwest': SKY('#27364f') + '<ellipse cx="38" cy="14" rx="12" ry="5" fill="#8d97ab"/><path d="M8 58 16 30l8 28ZM22 58 32 22l10 36ZM38 58 45 34l7 24Z" fill="#1f8a5b"/><path d="M0 56h54v10H0Z" fill="#17624a"/>',
+  'Golden Coast': SKY('#f0a64a') + '<circle cx="38" cy="22" r="10" fill="#fff3c4"/><path d="M0 44q14-8 27 0t27 0v22H0Z" fill="#2f6fde"/><path d="M0 54q14-8 27 0t27 0v12H0Z" fill="#0f9aa8"/>',
+  'Desert Southwest': SKY('#e4572e') + '<circle cx="14" cy="16" r="8" fill="#ffd27a"/><path d="M0 50h54v16H0Z" fill="#b8742f"/><path d="M36 52V28m0 10h-7v-8m7 13h7v-9" stroke="#1f8a5b" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
+  'Rocky Mountain': SKY('#27364f') + '<path d="M0 66 20 28 32 46 46 14 54 30V66Z" fill="#55688c"/><path d="M46 14 52 26 46 23 41 26ZM20 28 25 37 20 35 16 37Z" fill="#fff"/>',
+  'Great Plains': SKY('#9fd0ea') + '<circle cx="42" cy="18" r="7" fill="#fff8d6"/><path d="M0 42q27-8 54 0v24H0Z" fill="#d99a00"/><path d="M0 52q27-8 54 0v14H0Z" fill="#b97f00"/><path d="M12 40v-9M18 41v-11M24 40v-8" stroke="#8a6200" stroke-width="2" stroke-linecap="round"/>',
+  'Lone Star': SKY('#3a2f5b') + '<path d="M27 8l3 8h8l-6.5 5 2.5 8-7-5-7 5 2.5-8L16 16h8Z" fill="#ffd27a"/><path d="M0 50h14v-8h18v8h22v16H0Z" fill="#c4622d"/>',
+  'Gulf Coast': SKY('#7fd3d0') + '<path d="M0 48q14-6 27 0t27 0v18H0Z" fill="#0f9aa8"/><path d="M20 52q2-18-2-30" stroke="#7a4b1f" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M18 22q-12-6-16 4M18 22q-4-12-14-8M18 22q10-10 18-2M18 22q12-2 14 8" stroke="#1f8a5b" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+  'Deep South': SKY('#1d2740') + '<circle cx="42" cy="14" r="7" fill="#f6f3ec"/><path d="M22 60V34" stroke="#5b3a1c" stroke-width="5" stroke-linecap="round"/><ellipse cx="22" cy="28" rx="18" ry="11" fill="#2a6b4a"/><path d="M8 30v10M14 34v9M30 34v10M36 30v9" stroke="#6f9a7f" stroke-width="2" stroke-linecap="round"/><path d="M0 58h54v8H0Z" fill="#17402e"/>',
+  'Great Lakes': SKY('#b9d7ef') + '<path d="M0 46q14-6 27 0t27 0v20H0Z" fill="#2f6fde"/><path d="M30 46 32 18h8l2 28Z" fill="#fff"/><path d="M31 28h10v6H31Z" fill="#e4572e"/><path d="M31 18h10l-5-7Z" fill="#131a2b"/><circle cx="36" cy="16" r="2.5" fill="#ffd27a"/>',
+  'Mid-Atlantic': SKY('#f3b9a0') + '<path d="M4 66V34h9v32ZM15 66V22h10v44ZM27 66V40h8v26ZM37 66V16h7v50ZM46 66V36h6v30Z" fill="#27364f"/><path d="M18 28h4M18 36h4M39 24h3M39 32h3M39 40h3" stroke="#ffd27a" stroke-width="2"/>',
+  'New England': SKY('#f6e3c4') + '<circle cx="13" cy="36" r="10" fill="#e4572e"/><circle cx="26" cy="30" r="9" fill="#d99a00"/><path d="M13 58V40M26 58V34" stroke="#5b3a1c" stroke-width="3"/><path d="M36 58V38l7-7 7 7v20Z" fill="#fff"/><path d="M43 31V20" stroke="#fff" stroke-width="2.5"/><path d="M0 58h54v8H0Z" fill="#8a5a2b"/>',
+  Appalachia: SKY('#cfe3ee') + '<path d="M0 36q14-14 27-4t27-6v40H0Z" fill="#8fb3c9"/><path d="M0 46q14-12 27-2t27-8v30H0Z" fill="#4f86a3"/><path d="M0 56q14-10 27-2t27-6v18H0Z" fill="#27506b"/>',
+};
 const emblem = (c) => {
-  if (c.kind === 'region') return `<div class="em"><svg viewBox="0 0 54 66">${SCENE[(c.name.length + c.name.charCodeAt(0)) % 4]}</svg></div>`;
+  if (c.kind === 'region') return `<div class="em"><svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg></div>`;
   if (c.kind === 'coach') return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="13" y="14" width="28" height="38" rx="4" fill="#f6f3ec"/><rect x="21" y="10" width="12" height="8" rx="3" fill="#e4572e"/><path d="M19 28h16M19 35h16M19 42h9" stroke="var(--${c.lifts})" stroke-width="3" stroke-linecap="round"/></svg></div>`;
   return `<div class="em rule" style="--c:var(--${c.favors})"><svg viewBox="0 0 54 66"><rect x="8" y="8" width="38" height="50" rx="6" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55"/><circle cx="27" cy="33" r="11" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 33h22M27 22v22" stroke="#fff" stroke-width="2" opacity=".7"/></svg></div>`;
 };
@@ -81,14 +95,19 @@ function leagueScreen() {
 
 function teamScreen() {
   const m = me(); if (!m.region) return `<div class="top"><b>${esc(m.name)}</b></div><div class="card dim">Your franchise takes shape in the draft.</div>`;
-  const setting = { floor: m.region.floor, crowd: m.region.crowd, rules: { [m.home[0]]: true, [m.home[1]]: true } };
+  const si = stretchNow(), rounds = si >= 0 ? schedule(L.teams.map((t) => t.id)).slice(L.round, L.round + STRETCHES[si]) : [];
+  const stops = rounds.map((r) => r.find((g) => g.includes(m.id))).filter(Boolean).map(([h, a]) => ({ home: h === m.id, other: team(h === m.id ? a : h), setting: settingOf(team(h), team(a)), host: team(h) }));
+  const stop = stops[Math.min(ui.stop, stops.length - 1)];
+  const setting = stop ? stop.setting : { floor: m.region.floor, crowd: m.region.crowd, rules: { [m.home[0]]: true, [m.home[1]]: true } };
   const five = pickFive(coached(m, m.athletes), setting), ids = five.map((a) => a.id), tot = totals(five, { floor: setting.floor });
+  const stopBar = stops.length ? `<div class="chips" style="flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:11px">${stops.map((s, n) => `<button class="chip ${n === Math.min(ui.stop, stops.length - 1) ? 'f' : ''}" style="--c:var(--ink)" data-act="stop" data-v="${n}">${s.home ? 'vs' : 'at'} ${esc(s.other.name)}</button>`).join('')}</div><div class="card"><div class="eye"><span>This game · at ${esc(stop.host.region.name)}</span></div><div class="chips">${floorChips(stop.host.region)}${Object.keys(setting.rules).map((r) => `<span class="chip">${esc(RULES[r].name)}</span>`).join('')}</div></div>` : '';
   const row = (a, t) => `<button class="r" style="grid-template-columns:1fr auto 30px" data-act="athlete" data-v="${a.id}"><div><b>${esc(a.name)}</b><small>${a.age} · ${a.seasons} season${a.seasons > 1 ? 's' : ''} left</small></div>${eq(t || a)}<b class="num rt">${overall(a)}</b></button>`;
   return `<div class="top"><b>${esc(m.name)}</b><span>${esc(m.region.name)} · ${m.region.crowd} crowd</span></div>
   <div class="card" style="padding:12px 14px"><div class="eye" style="margin-bottom:6px"><span>Cap</span><span class="num">${one(spent(m))} of ${CAP}</span></div><div class="meter"><i style="width:${Math.round((spent(m) / CAP) * 100)}%"></i></div></div>
-  <div class="card"><div class="eye"><span>Playing at home · picked for you</span><span>overall</span></div>${five.map((a, i) => row(m.athletes.find((x) => x.id === a.id), tot[i])).join('')}
+  ${stopBar}<div class="card"><div class="eye"><span>Playing · picked for this game</span><span>overall</span></div>${five.map((a, i) => row(m.athletes.find((x) => x.id === a.id), tot[i])).join('')}
     <div class="dim sm-t" style="margin-top:9px">Bars show each athlete with teammates counted in.</div></div>
-  <div class="card" style="opacity:.7"><div class="eye"><span>Sitting at home</span></div>${m.athletes.filter((a) => !ids.includes(a.id)).map((a) => row(a)).join('') || '<div class="dim">Nobody.</div>'}</div>
+  <div class="card" style="opacity:.7"><div class="eye"><span>Sitting this one</span></div>${m.athletes.filter((a) => !ids.includes(a.id)).map((a) => row(a)).join('') || '<div class="dim">Nobody.</div>'}</div>
+  ${m.dead?.length ? `<div class="card"><div class="eye"><span>Still paying</span></div>${m.dead.map((d) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(d.name)}</b><small>let go · ${d.seasons} season${d.seasons > 1 ? 's' : ''} left</small></div><b class="num">${one(d.paid)}</b></div>`).join('')}</div>` : ''}
   <div class="chips">${ATTRS.map((k) => chip(k, W[k], 'o')).join('')}</div>`;
 }
 
@@ -125,7 +144,8 @@ function athleteSheet(id) {
   <div class="card"><div class="eye"><span>What ${esc(a.name.split(' ')[0])} gives teammates</span></div><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px">
   ${ATTRS.map((k) => { const x = multiplier(a[k]); return `<div class="gv">${chip(k, W[k].slice(0, 3))}→${chip(a.gives[k], W[a.gives[k]].slice(0, 3), 'o')}<span class="x ${x > 1.004 ? 'up' : x < 0.996 ? 'down' : 'dim'}">×${x.toFixed(2)}</span></div>`; }).join('')}</div></div>
   ${own ? `<div class="card"><div class="eye"><span>Shift points</span><span>${m.shift} left · ${5 - (a.shifted || 0)} moves on this athlete</span></div>
-    ${canShift ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Move 1 from <select id="sf">${ATTRS.map((k) => `<option value="${k}">${W[k]}</option>`).join('')}</select> to <select id="st">${ATTRS.map((k, i) => `<option value="${k}" ${i === 1 ? 'selected' : ''}>${W[k]}</option>`).join('')}</select><button class="btn sm" data-act="shift" data-v="${a.id}">Move</button></div>` : `<div class="dim sm-t">${m.shift < 1 ? 'Win by 5 or more to earn Shift points.' : 'Shift points are spent when the regular season ends.'}</div>`}</div>` : ''}`;
+    ${canShift ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Move 1 from <select id="sf">${ATTRS.map((k) => `<option value="${k}">${W[k]}</option>`).join('')}</select> to <select id="st">${ATTRS.map((k, i) => `<option value="${k}" ${i === 1 ? 'selected' : ''}>${W[k]}</option>`).join('')}</select><button class="btn sm" data-act="shift" data-v="${a.id}">Move</button></div>` : `<div class="dim sm-t">${m.shift < 1 ? 'Win by 5 or more to earn Shift points.' : 'Shift points are spent when the regular season ends.'}</div>`}</div>
+  <button class="btn line" data-act="release" data-v="${a.id}">Let ${esc(a.name.split(' ')[0])} go</button><div class="dim sm-t c" style="margin-top:8px">You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.</div>` : ''}`;
 }
 
 function gameSheet(idx) {
@@ -233,11 +253,12 @@ function draftTick() {
 }
 const acts = {
   found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
-  tab(v) { ui.tab = v; }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
+  tab(v) { ui.tab = v; }, stop(v) { ui.stop = +v; },
+  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
   pick(v) { const c = L.board.find((x) => x.id === v); take(L, me().id, v, c.kind === 'athlete' && c.age < 25 ? 3 : 2); ui.clock = PICK_SECONDS; if (L.phase !== 'draft') ui.tab = 'League'; draftTick(); },
-  play() { playStretch(L, stretchNow()); },
+  play() { playStretch(L, stretchNow()); ui.stop = 0; },
   playoffs() { startPlayoffs(); }, ponext() { stepPlayoffs(); }, opp(v) { stepPlayoffs(v); },
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
   five() { ui.five = ui.sel; ui.sel = null; stepPlayoffs(); if (ui.lastPlayoff) { ui.sheet = ['game', -1]; ui.gameView = 'Impact'; } },
