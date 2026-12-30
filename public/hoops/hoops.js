@@ -438,7 +438,7 @@ function teamExtra(m) {
       return `<div class="eye" style="margin-top:12px"><span>What ${esc(g.name)} does</span><span>four things</span></div>` + row('ink', `Crowd · ${g.crowd}`, 'Your five only, at your home games', `+${{ quiet: 1, loud: 2, fierce: 3 }[g.crowd]} every number`, 'up')
         + Object.entries(g.floor).sort((x, y) => y[1] - x[1]).map(([k, n]) => row(k, `Floor ${n > 0 ? 'plus' : 'minus'} · ${W[k]}`, 'Both fives, at your home games', `${W[k]} ${n > 0 ? '+' : '−'}${Math.abs(n)}`, n > 0 ? 'up' : 'down')).join('')
         + row(g.trains, `Training room · ${W[g.trains]}`, `Only ${W[g.trains]}, for your athletes, after each stretch`, `+${Math.round(trainBoost(g) * 100)}% to grow`, 'up'); })()}${regionGrowth(m.region)}<div class="dim sm-t" style="margin-top:8px">One change a summer, on the Summer screen. A region holds three upgrades: the first costs 1 cap, the second 2, the third 3, and a training room step is always 1. That cap joins the region's cost every year. Or reroll the floor plus, the floor minus or the training room to a new attribute at random: 3 cap for one season, and it stays. Computer teams develop theirs too.</div>${blockBtn(m.region)}</div>` : none('No region yet.');
-  if (ui.teamView === 'Coach') return m.coach ? `<div class="card"><div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="104" height="104" alt=""><div><div class="eye" style="margin-bottom:4px"><span>Head coach</span><span>${m.coach.seasons ? m.coach.seasons + ' left' : ''}</span></div><b style="font-size:19px">${esc(m.coach.name)}</b>${coachLine(m.coach)}</div></div>${coachGrowth(m.coach, m)}${blockBtn(m.coach)}</div>` : none('No head coach yet.');
+  if (ui.teamView === 'Coach') return m.coach ? `${strategyCard(m)}<div class="card"><div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="104" height="104" alt=""><div><div class="eye" style="margin-bottom:4px"><span>Head coach</span><span>${m.coach.seasons ? m.coach.seasons + ' left' : ''}</span></div><b style="font-size:19px">${esc(m.coach.name)}</b>${coachLine(m.coach)}</div></div>${coachGrowth(m.coach, m)}${blockBtn(m.coach)}</div>` : none('No head coach yet.');
   return '';
 }
 function draftScreen() {
@@ -534,6 +534,42 @@ function projectedCard() {
   return `<div class="card"><div class="eye"><span>Projected · before the first game</span><span>best five on its own floor</span></div>${rows.map(([t, x], n) => `<button class="r ${t.you ? 'mine' : ''}" style="grid-template-columns:22px 1fr auto" data-act="team" data-v="${t.id}"><span class="rank">${n + 1}</span><div><b>${esc(t.name)}</b><small>${was(t) || esc(t.region.name)}</small></div><b class="num">${Math.round(x.all)}</b></button>`).join('')}<div class="dim sm-t" style="margin-top:8px">A guess from each team's best five, with teammates, coach and floor counted in. ${last ? 'Tap a season in the League book for last season in full.' : ''}</div></div>`;
 }
 // What kind of team you have: each number of your best five, and where it ranks among the twelve.
+// Strategy, on the Coach page (Miles 2026-12-30: "says where they are vulnerable and strong and gives recommendations"). Nothing
+// here is an opinion: every line is read off numbers the game already holds: each team's six numbers against the league, ages,
+// floors, house rules and the schedule. The chances are the game played many times over, kept until the team or the round changes.
+function strategyCard(m) {
+  const all = L.teams.map((t) => [t, strengthOf(t)]).filter(([, x]) => x), mine = all.find(([t]) => t.id === m.id)?.[1]; if (!mine || all.length < 2 || !m.region) return '';
+  const place = (k) => all.filter(([, x]) => x.by[k] > mine.by[k]).length + 1, ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th'), n = all.length;
+  const by = [...ATTRS].sort((a, b) => place(a) - place(b)), strong = by.filter((k) => place(k) <= Math.ceil(n / 3)).slice(0, 2), weak = by.filter((k) => place(k) > n - Math.ceil(n / 3)).slice(-2).reverse(), rank = all.filter(([, x]) => x.all > mine.all).length + 1;
+  const home = { floor: m.region.floor, rules: m.home ? { [m.home[0]]: true, [m.home[1]]: true } : {}, coach: m.coach }, ids = lineupOf(m) || pickFive(coached(m, m.athletes), home).map((a) => a.id), five = ids.map((id) => m.athletes.find((a) => a.id === id)).filter(Boolean);
+  const old = five.filter((a) => stageOf(a) === 'slowing'), kids = m.athletes.filter((a) => stageOf(a) === 'growing' && !ids.includes(a.id) && knows(L, m, a) && a.potential - overall(a) >= 4);
+  // the games left this stretch, each played many times
+  const key = [L.season, L.round, ids.join(), m.athletes.length, m.coach?.id, m.away].join('|');
+  if (ui.strat?.key !== key) { const out = []; if (L.phase === 'season') { const rounds = schedule(L.teams.map((t) => t.id)).slice(L.round, Math.min(22, L.round + 7));
+      for (const r of rounds) { const g = r.find((x) => x.includes(m.id)); if (!g) continue; const host = team(g[0]), away = team(g[1]), opp = host.id === m.id ? away : host; if (!host.region || opp.athletes.length < 5) continue;
+        const st = settingOf(host, away), a = fiveOf(m, ids), o = pickFive(coached(opp, opp.athletes), st), p = host.id === m.id ? winChance(a, o, st, 7, 120) : 1 - winChance(o, a, st, 7, 120);
+        out.push({ opp, host, atHome: host.id === m.id, p: Math.round(p * 100) }); } }
+    ui.strat = { key, games: out }; }
+  const games = ui.strat.games, hard = [...games].sort((a, b) => a.p - b.p)[0], easy = [...games].sort((a, b) => b.p - a.p)[0];
+  const hurt = (g) => Object.entries(g.host.region.floor).filter(([k, v]) => (v < 0 && strong.includes(k)) || (v > 0 && weak.includes(k)) ).map(([k, v]) => `${W[k]} ${v > 0 ? '+' : '−'}${Math.abs(v)}`);
+  // what to do about it
+  const tips = [], held = m.rules.map((c) => c.rule), onBoard = (L.board || []).filter((c) => c.kind === 'rule');
+  if (old.length >= 2) tips.push([`${old.length} of your five are slowing with age`, `${old.map((a) => esc(a.name.split(' ')[0]) + ' ' + a.age).join(', ')}. Their numbers can drop after any game. A younger athlete or a trade would steady it.`]);
+  if (kids.length) tips.push([`${esc(kids[0].name)} is growing and sitting`, `${kids[0].age} years old, ${overall(kids[0])} now, can reach ${kids[0].potential}. Athletes who play change faster. Put them in on Lineup.`]);
+  if (hard && hard.p < 45) { const why = hurt(hard); tips.push([`Hardest game ahead: ${hard.atHome ? 'vs' : 'at'} ${esc(hard.opp.name)}`, `You win about ${hard.p} of 100${hard.atHome ? '' : ` at ${esc(hard.host.region.name)}`}.${why.length ? ` That floor works against you: ${why.join(', ')}.` : ''}`]); }
+  const fit = onBoard.find((c) => strong.includes(c.favors) && !held.includes(c.rule)), lean = m.rules.find((c) => weak.includes(c.favors));
+  if (fit) tips.push([`A house rule that suits you: ${esc(RULES[fit.rule]?.name || fit.name)}`, `It leans on ${W[fit.favors]}, where you are ${ord(place(fit.favors))}. ${esc(RULES[fit.rule]?.suits || '')}${lean ? ` Your ${esc(RULES[lean.rule]?.name || lean.name)} leans on ${W[lean.favors]}, your weak side.` : ''}`]);
+  const night = rank <= Math.ceil(n / 3) ? 'steadyNights' : rank > n - Math.ceil(n / 3) ? 'wildNights' : null;
+  if (night && !held.includes(night) && onBoard.some((c) => c.rule === night)) tips.push([`${RULES[night].name} would help`, rank <= Math.ceil(n / 3) ? `You are ${ord(rank)} of ${n} on paper. With no good or bad nights, the better five wins more often.` : `You are ${ord(rank)} of ${n} on paper. Bigger swings mean more upsets, and you are the one who needs them.`]);
+  if (m.coach?.cat) { const top = [...ATTRS].sort((a, b) => m.coach.cat[b] - m.coach.cat[a])[0]; if (strong.length && !strong.includes(top) && m.coach.cat[top] - m.coach.cat[strong[0]] >= 3) tips.push([`Your coach is pointed at ${W[top]}`, `${m.coach.cat[top]} points there, ${m.coach.cat[strong[0]]} in ${W[strong[0]]}, which is what your five wins with. Moving points over (Shift, after game 22) multiplies your strength.`]); }
+  return `<div class="card"><div class="eye"><span>Strategy</span><span>${ord(rank)} of ${n} on paper</span></div>
+    <div class="r" style="grid-template-columns:1fr;padding-top:0"><div><b class="up">Strong</b><small style="white-space:normal">${strong.length ? strong.map((k) => `${W[k]} · ${ord(place(k))}`).join(' &nbsp;·&nbsp; ') : 'Nothing in the top third of the league yet.'}</small></div></div>
+    <div class="r" style="grid-template-columns:1fr"><div><b class="down">Vulnerable</b><small style="white-space:normal">${weak.length ? weak.map((k) => `${W[k]} · ${ord(place(k))}`).join(' &nbsp;·&nbsp; ') : 'Nothing in the bottom third of the league.'}</small></div></div>
+    ${games.length ? `<div class="r" style="grid-template-columns:1fr"><div><b>Next ${games.length} game${games.length > 1 ? 's' : ''}</b><div class="chips" style="margin-top:6px">${games.map((g) => `<span class="chip ${g.p >= 60 ? 'f' : g.p < 45 ? 'o' : ''}" style="--c:var(--${g.p >= 60 ? 'up' : g.p < 45 ? 'down' : 'ink'})">${g.atHome ? 'vs' : 'at'} ${esc(g.opp.name)} · ${g.p}</span>`).join('')}</div><small style="white-space:normal;display:block;margin-top:6px">Your chance of 100, with the five that plays now.${easy && easy !== hard ? ` Best: ${esc(easy.opp.name)}.` : ''}</small></div></div>` : ''}
+    <div class="eye" style="margin-top:12px"><span>What the numbers suggest</span></div>
+    ${tips.slice(0, 4).map(([t, s]) => `<div class="r" style="grid-template-columns:1fr"><div><b>${t}</b><small style="white-space:normal">${s}</small></div></div>`).join('') || '<div class="dim sm-t">Nothing stands out. Your five, your floor and your rules fit each other.</div>'}
+    <div class="dim sm-t" style="margin-top:9px">Read off the league's numbers, not an opinion. It changes as teams do.</div></div>`;
+}
 function shapeCard(m) {
   const all = L.teams.map((t) => [t, strengthOf(t)]).filter(([, x]) => x), mine = all.find(([t]) => t.id === m.id)?.[1]; if (!mine || all.length < 2) return '';
   const place = (k) => all.filter(([, x]) => x.by[k] > mine.by[k]).length + 1, ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th');
