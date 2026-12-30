@@ -26,7 +26,10 @@ export function newAthlete(r, id, { rookie = false } = {}) {
 const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, strength ${strength}. ${SYSTEMS[system].line}`, price: 2 + strength }; };
 
 /** A league and its founding board: every kind of card on one board. */
-export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' } = {}) {
+/** League settings chosen before the draft: the cap, seconds a pick (0 = no limit), and whether the first draft turns around each round. */
+export const SETTINGS = { cap: [100, 120, 140], seconds: [30, 60, 90, 0], order: ['snake', 'straight'] };
+export const capOf = (league) => league?.set?.cap ?? CAP;
+export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', set = {} } = {}) {
   const r = rng(seed), board = [];
   const faces = Array.from({ length: FACES }, (_, i) => i); for (let i = FACES - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
   for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2 }); a.face = faces[i % FACES]; board.push(a); }
@@ -35,7 +38,7 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' }
   for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: 1 });
   const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: true }, phase: 'draft', log: [] };
+  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake' }, phase: 'draft', log: [] };
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
@@ -66,13 +69,13 @@ export function minimumFor(league, team, card) {
   if (league.phase === 'draft' && league.board.some((c) => c.kind === 'athlete' && fits(league, team, c))) return false;
   return league.board.filter((c) => c.kind === 'athlete').sort((a, b) => overall(a) - overall(b)).slice(0, 3).includes(card);
 }
-const fits = (league, team, card) => { const need = needs(team); let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k]; return spent(team) + priceOf(league, card) + reserve <= CAP; };
+const fits = (league, team, card) => { const need = needs(team); let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k]; return spent(team) + priceOf(league, card) + reserve <= capOf(league); };
 /** Why a card cannot be taken, or null when it can. */
 export function cannotTake(league, team, card) {
   const need = needs(team);
   if (!need[card.kind]) return `No room for another ${card.kind}.`;
   let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k];
-  if (spent(team) + priceOf(league, card) + reserve > CAP) return minimumFor(league, team, card) ? null : 'That would leave too little under the cap to fill the rest.';
+  if (spent(team) + priceOf(league, card) + reserve > capOf(league)) return minimumFor(league, team, card) ? null : 'That would leave too little under the cap to fill the rest.';
   return null;
 }
 /** Take one card for one to three seasons. */
@@ -158,7 +161,7 @@ export function cannotPlay(league) {
 /** Franchises the computer runs sign the best free agents they can afford until they are full. */
 export function fillRosters(league) {
   for (const t of league.teams) if (!(t.human || t.you)) for (let guard = 0; t.athletes.length < ROSTER && guard < ROSTER; guard++) {
-    const free = league.board.filter((x) => x.kind === 'athlete'), fit = free.filter((x) => spent(t) + price(x) <= CAP).sort((x, y) => overall(y) - overall(x))[0];
+    const free = league.board.filter((x) => x.kind === 'athlete'), fit = free.filter((x) => spent(t) + price(x) <= capOf(league)).sort((x, y) => overall(y) - overall(x))[0];
     const c = fit || free.sort((x, y) => overall(x) - overall(y))[0]; if (!c) break;   // nothing fits: the minimum contract
     c.paid = fit ? price(c) : 1; c.seasons = 1; c.rookie = false; league.board.splice(league.board.indexOf(c), 1); t.athletes.push(c);
   }
@@ -226,13 +229,13 @@ export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0
     const athletes = T.athletes.length - n(out, 'athlete') + n(inn, 'athlete');
     if (athletes > ROSTER) return `${T.name} would have ${athletes} athletes. A franchise holds at most eight.`;
     if (athletes < ROSTER) {   // a short roster must be fillable: enough free agents it could still afford
-      const room = CAP - (spent(T) - sum(out) + sum(inn)), cheapest = league.board.filter((c) => c.kind === 'athlete').map((c) => price(c)).sort((x, y) => x - y).slice(0, ROSTER - athletes);
+      const room = capOf(league) - (spent(T) - sum(out) + sum(inn)), cheapest = league.board.filter((c) => c.kind === 'athlete').map((c) => price(c)).sort((x, y) => x - y).slice(0, ROSTER - athletes);
       if (cheapest.length < ROSTER - athletes || cheapest.reduce((x, y) => x + y, 0) > room) return `${T.name} would be short and could not afford free agents to fill the roster.`;
     }
     if ((T.region ? 1 : 0) - n(out, 'region') + n(inn, 'region') !== 1) return `${T.name} must end with one region. Trade a region for a region.`;
     if ((T.coach ? 1 : 0) - n(out, 'coach') + n(inn, 'coach') > 1) return `${T.name} would have two head coaches.`;
     if (T.rules.length - n(out, 'rule') + n(inn, 'rule') > RULE_CARDS) return `${T.name} would hold more than three house rules.`;
-    if (spent(T) - sum(out) + sum(inn) > CAP) return `${T.name} would be over the cap.`;
+    if (spent(T) - sum(out) + sum(inn) > capOf(league)) return `${T.name} would be over the cap.`;
   }
   return null;
 }
@@ -319,7 +322,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
       if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
       const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
       const tag = (c.kind === 'athlete' ? price(c) : c.price) * (1 - 0.02 * abilities(t).dealing);
-      const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= CAP);
+      const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= capOf(league));
       if (stay) { c.paid = tag; c.seasons = 2; continue; }
       if (c.kind === 'athlete') t.athletes.splice(t.athletes.indexOf(c), 1); else if (c.kind === 'region') t.region = null; else if (c.kind === 'coach') t.coach = null; else t.rules.splice(t.rules.indexOf(c), 1);
       delete c.paid; if (!retiring) { c.unsigned = 0; league.board.push(c); }

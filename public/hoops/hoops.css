@@ -124,3 +124,4 @@ path.play[stroke-dasharray="3 3"]{stroke-dasharray:3 3;stroke-dashoffset:0;opaci
 .picks>div{font-size:11px;min-width:0}.picks span{display:block;margin-top:4px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.picks span b{color:var(--ink)}.picks small{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .picks .mine span b{color:var(--hot)}.pp{display:block;width:30px;height:30px;border-radius:8px;background:#e3e0d8}
 .picks .empty{opacity:.55}.picks .empty .pp{border:1.5px dashed #b9b4a6;background:none}.picks.mineall>div[data-act]{cursor:pointer}
+.setrow{display:grid;grid-template-columns:1fr;gap:5px;margin-bottom:4px}.setrow>span{font-size:12.5px;font-weight:700;color:var(--dim)}

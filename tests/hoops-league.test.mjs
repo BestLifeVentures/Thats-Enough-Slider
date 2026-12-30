@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf } from '../src/hoops/league.mjs';
+import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf, capOf } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -151,4 +151,13 @@ test('a draft never waits forever: a team short of cap finishes its eight on a m
     while (league.phase === 'draft' && ++steps < 400) { const t = onClock(league); if (t.id !== me.id) { autoPick(league, t.id); continue; }
       take(league, me.id, league.board.filter((c) => !cannotTake(league, me, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0].id, 3); }
     assert.equal(league.phase, 'season', `seed ${seed} ended`); assert.ok(league.teams.every((t) => t.athletes.length === 8)); }
+});
+
+test('league settings: the cap and the draft order are chosen before the draft and the rules follow them', () => {
+  const small = autoDraft(foundLeague(7, { set: { cap: 100, order: 'straight', seconds: 90 } }));
+  assert.equal(capOf(small), 100); assert.equal(small.set.seconds, 90); assert.ok(small.teams.every((t) => spent(t) <= 100 + 8 && t.athletes.length === 8));
+  const straight = foundLeague(7, { set: { order: 'straight' } }), snake = foundLeague(7), n = 12, seq = (L) => { const out = []; for (let i = 0; i < 2 * n; i++) { const t = onClock(L); out.push(t.id); autoPick(L, t.id); } return out; };
+  const a = seq(straight), b = seq(snake);
+  assert.deepEqual(a.slice(n), a.slice(0, n)); assert.deepEqual(b.slice(n), b.slice(0, n).reverse());
+  assert.equal(capOf(foundLeague(7, { set: { cap: 999 } })), 120);
 });
