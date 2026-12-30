@@ -64,7 +64,7 @@ function pickReveal(c, t, n) {
 }
 function notice() {
   if (!L) return;
-  const champ = L.po?.champion ? (typeof L.po.champion === 'object' ? L.po.champion.id : L.po.champion) : '';
+  const fin = L.po?.champion && (L.po.history?.[L.po.history.length - 1] || [])[0], champ = L.po?.champion && !(fin && hidPair(fin.home, fin.away)) ? (typeof L.po.champion === 'object' ? L.po.champion.id : L.po.champion) : '';   // no champion on screen before the final has been shown
   const now = { key: code + ':' + (L.name || ''), season: L.season, phase: L.phase, book: (L.book || []).length, taken: (L.taken || []).length, done: (L.offers || []).filter((o) => o.status === 'done').length, games: (L.games || []).length, champ };
   const was = seen; seen = now; if (!was || was.key !== now.key) { seenPo = new Set(Object.values(L.po?.games || {}).flat().filter((g) => g.po).map((g) => g.po.round + '|' + g.po.pair)); return; }
   if (L.phase !== 'playoffs') seenPo = new Set();
@@ -109,26 +109,39 @@ function startLive(g) {
   } catch { LIVE = null; return null; }
 }
 // Watched together: the organizer taps through a playoff game on their phone, and this screen shows the same possession.
-let TOG = null, togSeen = '', togDone = '', sound = false; const tvAudio = new Audio();
+let TOG = null, togSeen = '', togDone = '', sound = false, tvDone = new Set();
+// Held back until shown: in a league with a code, the round just played keeps a real manager's score off this screen until the organizer has played it to the end.
+const hidPair = (home, away) => { if (!code || L?.phase !== 'playoffs') return false; const all = Object.values(L.po?.games || {}).flat().filter((g) => g.po); if (!all.length) return false; const r = Math.max(...all.map((g) => g.po.round)), g = all.filter((x) => x.po.round === r && x.po.pair === home + ':' + away).sort((x, y) => y.po.game - x.po.game)[0]; return !!g && !tvDone.has(g.seed + ':' + g.home); }; const tvAudio = new Audio();
 // A browser only plays sound after someone has pressed something on the page: the Sound button is that press.
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-sound]')) return; sound = !sound; if (sound) { tvAudio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; tvAudio.play().catch(() => {}); } shown = ''; draw(); });
-async function tvSay(sig) { if (!sound) return; for (let n = 0; n < 6; n++) { try { const r = await fetch('/api/hoops/say?code=' + code + '&sig=' + encodeURIComponent(sig)); if (r.ok) { if (togSeen !== sig) return; tvAudio.src = URL.createObjectURL(await r.blob()); tvAudio.play().catch(() => {}); return; } } catch { /* not ready yet */ } await new Promise((ok) => setTimeout(ok, 450)); } }
+async function tvSay(sig, still = () => togSeen === sig) { if (!sound) return; for (let n = 0; n < 6; n++) { try { const r = await fetch('/api/hoops/say?code=' + code + '&sig=' + encodeURIComponent(sig)); if (r.ok) { if (!still()) return; tvAudio.src = URL.createObjectURL(await r.blob()); tvAudio.play().catch(() => {}); return; } } catch { /* not ready yet */ } await new Promise((ok) => setTimeout(ok, 450)); } }
 async function togPoll() {
   if (!code || !L || L.phase !== 'playoffs') { if (TOG) { TOG = null; shown = ''; draw(); } return; }
-  try { const d = await (await fetch('/api/hoops/live?code=' + code)).json(), cur = d.cur; if (!cur?.key) return;
-    const sig = cur.key + ':' + cur.k; if (sig === togSeen) { if (TOG && (d.age ?? 0) > 180000 && TOG.k < TOG.list.length) { TOG = null; shown = ''; draw(); } return; }
+  try { const d = await (await fetch('/api/hoops/live?code=' + code)).json(), cur = d.cur; const n0 = tvDone.size; for (const k of d.done || []) tvDone.add(k); if (tvDone.size !== n0 && !TOG) { shown = ''; notice(); draw(); } if (!cur?.key) return;
+    const sig = cur.key + ':' + cur.k + (cur.s ? ':s' : ''); if (sig === togSeen) { if (TOG && (d.age ?? 0) > 180000 && TOG.k < TOG.list.length) { TOG = null; shown = ''; draw(); } return; }
     const first = !togSeen; togSeen = sig; if ((first && (d.age ?? 0) > 180000) || togDone === cur.key) return;
     if (!TOG || TOG.key !== cur.key) { const g = Object.values(L.po?.games || {}).flat().find((x) => x.seed + ':' + x.home === cur.key); if (!g) return;
       const h = team(g.home), a = team(g.away), five = (T, ids) => coached(T, ids.map((id) => T.athletes.find((x) => x.id === id)).filter(Boolean)), full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true });
       const poss = []; for (const p of full.plays) (poss[p.pos - 1] ||= { pos: p.pos, side: p.side, ev: [] }).ev.push(p);
       const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
-      TOG = { key: cur.key, h, a, list: poss.filter(Boolean), k: 0, faces, po: g.po }; }
-    TOG.k = Math.min(cur.k, TOG.list.length); LIVE = null; draw(); if (cur.v === 'tv' && cur.k > 0) tvSay(sig);
+      TOG = { key: cur.key, h, a, list: poss.filter(Boolean), k: 0, faces, po: g.po, fives: [five(h, g.fives[0]), five(a, g.fives[1])], intro: 0 }; }
+    // the starters: the same six seconds a team as on the phones, run from when the organizer started it
+    if (cur.s && !TOG.intro && (d.age ?? 0) < 12000) { const key = TOG.key; TOG.intro = Date.now() - (d.age ?? 0); const left = (ms) => Math.max(0, ms - (d.age ?? 0));
+      setTimeout(() => { if (TOG?.key === key && TOG.intro) draw(); }, left(6530)); setTimeout(() => { if (TOG?.key === key) { TOG.intro = 0; draw(); } }, left(13060));
+      if (cur.v === 'tv') { tvSay(key + ':s1', () => !!TOG?.intro); setTimeout(() => tvSay(key + ':s0', () => !!TOG?.intro), left(6500)); } }
+    if (!cur.s) TOG.intro = 0;
+    TOG.k = Math.min(cur.k, TOG.list.length); LIVE = null; draw(); if (cur.v === 'tv' && cur.k > 0 && !cur.s) tvSay(sig);
     if (TOG.k >= TOG.list.length) { const key = TOG.key; setTimeout(() => { if (TOG?.key === key) { togDone = key; TOG = null; shown = ''; draw(); } }, 12000); }
   } catch { /* try again in a moment */ }
 }
 setInterval(togPoll, 900);
+function startersPanel() {
+  const el = Date.now() - TOG.intro, n = el < 6500 ? 1 : 0, at = el - (n ? 0 : 6500), T = [TOG.h, TOG.a][n], col = colorOf(T);
+  return `<div class="stv" style="--c:#${col}"><div class="stv-rays"></div><div class="stv-k" style="animation-delay:${-at}ms">${n ? 'Visiting' : 'At home'} · the starters</div><b class="stv-n" style="animation-delay:${100 - at}ms">${esc(T.name)}</b>${isHuman(T) ? `<div class="stv-o" style="animation-delay:${250 - at}ms">${esc(owner(T))}</div>` : ''}
+    <div class="stv-c">${TOG.fives[n].map((x, i) => `<div style="animation-delay:${600 + i * 520 - at}ms"><img src="${faceUrl(x, 346, col)}" alt=""><b>${esc(x.name)}</b><small>${kindOf(x)} · age ${x.age}</small><em class="num">${overall(x)}</em></div>`).join('')}</div></div>`;
+}
 function togPanel() {
+  if (TOG.intro && Date.now() - TOG.intro < 13000) return startersPanel();
   const { h, a, list, k, faces } = TOG, cur = list[k - 1], prev = list[k - 2], sc = cur ? cur.ev[cur.ev.length - 1].score : [0, 0], was = prev ? prev.ev[prev.ev.length - 1].score : [0, 0], cols = [colorOf(h), colorOf(a)], T = [h, a], done = k >= list.length;
   const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score' }[p.ev] || '', small = p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '', good = ['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side;
     return `<div class="tl">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : '<i></i>'}<div><div class="lk" style="color:#${cols[good]}">${kick}</div><div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[p.side]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}</div></div>`; };
@@ -205,7 +218,7 @@ function playoffPanel() {
   const po = L.po, h = po.history || [], names = ['Round 1', 'Round 2', 'Semis', 'Final'], sizes = [4, 4, 2, 1];
   const mark = (t) => (t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_180,c_limit')}" alt="">` : '<span></span>');
   const line = (t, score, win) => `<div class="${win ? 'w' : ''}">${mark(t)}<span>${esc(t.name)}</span><b class="num">${score ?? ''}</b></div>`;
-  const played = (g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)]; return `<div class="bgame">${line(T[w], g.score[w], true)}${line(T[1 - w], g.score[1 - w], false)}</div>`; };
+  const played = (g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)]; if (hidPair(g.home, g.away)) return `<div class="bgame">${line(T[0], '?', false)}${line(T[1], '?', false)}</div>`; return `<div class="bgame">${line(T[w], g.score[w], true)}${line(T[1 - w], g.score[1 - w], false)}</div>`; };
   const cols = names.map((nm, n) => { let body = '';
     if (n < h.length) body = h[n].map(played).join('');
     else if (n === h.length && !po.champion) { const pairs = po.left ? po.pairs : [], done = po.left ? po.results : [];
@@ -234,7 +247,7 @@ const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft'
 function draw() {
   if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
     if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
-  if (TOG) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(TOG.a.name)} at ${esc(TOG.h.name)}</h1><div class="at">Season ${L.season} · ${TOG.po?.final ? 'The final' : 'Playoffs'}${TOG.po?.game > 1 ? ' · game ' + TOG.po.game : ''}</div>`; const box = $('#panel'), old = box.querySelector('.tpop')?.dataset.k; box.innerHTML = togPanel(); if (old && box.querySelector('.tpop')?.dataset.k === old) box.querySelector('.tpop').style.animation = 'none'; shown = 'tog'; return; }
+  if (TOG) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(TOG.a.name)} at ${esc(TOG.h.name)}</h1><div class="at">Season ${L.season} · ${TOG.po?.final ? 'The final' : 'Playoffs'}${TOG.po?.game > 1 ? ' · game ' + TOG.po.game : ''}</div>`; const box = $('#panel'), old = box.querySelector('.tpop')?.dataset.k; box.classList.remove('still'); box.innerHTML = togPanel(); if (old && box.querySelector('.tpop')?.dataset.k === old) box.querySelector('.tpop').style.animation = 'none'; shown = 'tog'; return; }
   if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · ${LIVE.po ? 'Playoffs · round ' + (LIVE.po.round + 1) + (LIVE.po.game > 1 ? ' · game ' + LIVE.po.game : '') : `game ${L.round} of 22`}</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   if (pin != null && (pin >= set.length || pinPhase !== L.phase)) pin = null;   // a new part of the season: back to turning

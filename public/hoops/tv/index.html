@@ -146,6 +146,18 @@ footer{display:flex;justify-content:space-between;margin-top:22px;font-size:20px
 .tk{font-size:22px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);text-align:center;margin-bottom:6px}
 .tl{display:grid;grid-template-columns:120px 1fr;gap:26px;align-items:center;margin-top:16px}.tl img,.tl i{width:120px;height:120px;border-radius:24px;object-fit:cover;background:#f1ede2;display:block}
 .snd{font:inherit;font-size:19px;font-weight:700;color:var(--dim);background:transparent;border:2px solid var(--line);border-radius:14px;padding:6px 14px;cursor:pointer}.snd.on{background:var(--up);border-color:var(--up);color:#fff}
+/* the starters, before the final */
+.stv{position:relative;height:100%;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--c) 60%,#131a2b) 0,#131a2b 70%)}
+.stv-rays{position:absolute;left:50%;top:50%;width:2600px;height:2600px;margin:-1300px;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.06) 0 6deg,transparent 6deg 18deg);animation:pkspin 40s linear infinite;-webkit-mask:radial-gradient(circle,#000 0,transparent 60%);mask:radial-gradient(circle,#000 0,transparent 60%)}
+.stv-k{position:relative;font-size:26px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.75);animation:in .4s both}
+.stv-n{position:relative;font-size:120px;font-weight:900;letter-spacing:-.04em;line-height:1;animation:pkslam .55s both cubic-bezier(.2,1.5,.4,1)}
+.stv-o{position:relative;font-size:32px;font-weight:700;color:rgba(255,255,255,.8);animation:in .4s both}
+.stv-c{position:relative;display:grid;grid-template-columns:repeat(5,300px);gap:26px;margin-top:34px}
+.stv-c>div{position:relative;background:#fff;color:var(--ink);border-radius:30px;padding:16px 16px 20px;text-align:center;box-shadow:0 0 0 6px var(--c),0 30px 70px rgba(0,0,0,.45);animation:stvflip .7s both cubic-bezier(.2,.9,.3,1.15)}
+.stv-c img{width:100%;aspect-ratio:1;border-radius:22px;object-fit:cover;background:#f1ede2;display:block}
+.stv-c b{display:block;font-size:30px;letter-spacing:-.01em;line-height:1.1;margin-top:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stv-c small{display:block;font-size:20px;color:var(--dim);margin-top:4px}
+.stv-c em{position:absolute;top:-22px;right:-16px;font-style:normal;font-size:38px;font-weight:900;color:#fff;background:var(--c);border-radius:24px;padding:4px 18px;box-shadow:0 0 0 6px #fff}
+@keyframes stvflip{0%{opacity:0;transform:perspective(1400px) rotateY(-100deg) translateY(60px) scale(.7)}55%{opacity:1}100%{opacity:1;transform:none}}
 </style></head><body>
 <div id="stage"><header id="head"></header><main id="panel"></main><footer id="foot"></footer><div id="moment" hidden></div></div>
 <script type="module" src="tv.js"></script>
