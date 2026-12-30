@@ -87,6 +87,8 @@ export function take(league, teamId, cardId, seasons = 2) {
   const cheap = !fits(league, team, card) && minimumFor(league, team, card);
   card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
   league.board.splice(league.board.indexOf(card), 1);
+  // when it was taken, for its card: a draft pick (season, round, pick) or signed as a free agent
+  card.got = league.phase === 'draft' ? { season: league.season, pick: league.draft.pick + 1, round: Math.floor(league.draft.pick / league.teams.length) + 1, by: team.id } : { season: league.season, signed: true, by: team.id };
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
   league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);

@@ -41,7 +41,10 @@ export function totals(five, { floor = {}, crowd = 0 } = {}) {
     for (const k of ATTRS) {
       let m = 1;
       five.forEach((b, j) => { if (j !== i) for (const from of ATTRS) if (b.gives[from] === k) m *= multiplier(b[from]); });
-      t[k] = (a[k] + (floor[k] || 0) + crowd) * m * (a.teamwork ?? 1);
+      // crowd is a number here. A whole game setting carries the crowd as a word ('loud'); added as a word it made every total NaN,
+      // so pickFive scored nothing and returned the first five on the roster (found 2026-12-29). A word counts as 0: the crowd's
+      // lift is given to the home side only, in playGame.
+      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1);
     }
     return t;
   });

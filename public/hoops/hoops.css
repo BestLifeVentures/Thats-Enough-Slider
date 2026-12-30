@@ -132,3 +132,5 @@ a.online{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center
 .cz{display:flex;align-items:center;gap:8px;margin:4px 0 3px}.pips{display:inline-flex;gap:3px}.pips i{width:9px;height:9px;border-radius:50%;background:#dcd8cc}.pips i.on{background:var(--ink)}
 
 .r.mine{background:#fff1ea;border-radius:12px;padding:9px 8px;box-shadow:inset 4px 0 0 var(--hot);border-top-color:transparent}.r.mine + .r{border-top-color:transparent}.r .yours{color:var(--hot);font-size:12px}
+
+#tabs button.off{opacity:.35}
