@@ -65,7 +65,7 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (!team || !card) throw new Error('No such card.');
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
   const why = cannotTake(league, team, card); if (why) throw new Error(why);
-  card.paid = priceOf(league, card); card.seasons = Math.min(3, Math.max(1, seasons)); card.rookie = false;
+  card.paid = priceOf(league, card); card.seasons = Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
   league.board.splice(league.board.indexOf(card), 1);
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
@@ -129,6 +129,51 @@ export function look(league, teamId, athleteId) {
   ((league.looks ||= {})[teamId] ||= []).push(athleteId); return true;
 }
 
+export const TRADE_DEADLINE = 15;   // no trades once the second stretch has been played, until the playoffs are over
+/** Why the next games cannot be played yet, or null. Nobody plays with a short roster. */
+export function cannotPlay(league) {
+  const short = league.teams.filter((t) => t.human || t.you).find((t) => t.athletes.length < ROSTER);
+  return short ? `${short.name} needs ${ROSTER - short.athletes.length} more athlete${ROSTER - short.athletes.length > 1 ? 's' : ''} before anyone plays.` : null;
+}
+/** Franchises the computer runs sign the best free agents they can afford until they are full. */
+export function fillRosters(league) {
+  for (const t of league.teams) if (!(t.human || t.you)) for (let guard = 0; t.athletes.length < ROSTER && guard < ROSTER; guard++) {
+    const c = league.board.filter((x) => x.kind === 'athlete' && spent(t) + price(x) <= CAP).sort((x, y) => overall(y) - overall(x))[0]; if (!c) break;
+    c.paid = price(c); c.seasons = 1; c.rookie = false; league.board.splice(league.board.indexOf(c), 1); t.athletes.push(c);
+  }
+}
+/** A manager is one of the Jive Life characters. The four abilities start from the character and gain 1 each season managed. */
+export function setManager(team, character) {
+  const c = character.capabilities, p = character.personality, start = (x, y) => Math.max(1, Math.min(6, Math.round(((x + y) / 2 - 30) / 10)));
+  team.character = { id: character.id, name: character.name, portrait: character.portrait };
+  team.manager = { scouting: start(c.Discernment, p.Patience), dealing: start(c.Communication, p.Assertiveness), plan: start(c.Reasoning, p.Adaptability), development: start(c.Execution, p.Trust) };
+  return team.manager;
+}
+/** Every athlete's season added up from the games played. */
+export function seasonStats(league) {
+  const by = {};
+  for (const g of league.games) [g.home, g.away].forEach((tid, side) => { for (const id of g.fives[side]) { const st = g.stat?.[id]; if (!st) continue; const a = (by[id] ||= { id, team: tid, g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); a.g++; a.team = tid; for (const k of ['pts', 'ast', 'reb', 'stl', 'blk', 'to']) a[k] += st[k]; } });
+  return by;
+}
+/** The season's awards, all from results: what real leagues give out. */
+export function awards(league) {
+  const by = seasonStats(league), teams = Object.fromEntries(league.teams.map((t) => [t.id, t])), all = league.teams.flatMap((t) => t.athletes);
+  const who = (id) => all.find((a) => a.id === id), list = Object.values(by).filter((a) => a.g >= 10 && who(a.id));
+  const rate = (a) => (a.pts + 1.5 * a.ast + 1.2 * a.reb + 2 * a.stl + 2 * a.blk - 2 * a.to) / a.g, pg = (a, k) => a[k] / a.g;
+  const value = (a) => rate(a) * (0.5 + teams[a.team].w / Math.max(1, teams[a.team].w + teams[a.team].l));
+  const top = (f, pool = list) => [...pool].sort((x, y) => f(y) - f(x))[0], out = [];
+  const add = (name, a, line) => { if (a) out.push({ name, id: a.id, who: who(a.id).name, team: teams[a.team].name, line }); };
+  const mvp = top(value); add('Most Valuable', mvp, mvp && `${pg(mvp, 'pts').toFixed(1)} points, ${pg(mvp, 'ast').toFixed(1)} assists, ${pg(mvp, 'reb').toFixed(1)} rebounds a game`);
+  for (const [k, name, word] of [['pts', 'Scoring champion', 'points'], ['ast', 'Assists leader', 'assists'], ['reb', 'Rebounding leader', 'rebounds'], ['stl', 'Steals leader', 'steals'], ['blk', 'Blocks leader', 'blocks']]) { const a = top((x) => pg(x, k)); add(name, a, a && `${pg(a, k).toFixed(1)} ${word} a game`); }
+  const d = top((x) => pg(x, 'stl') + pg(x, 'blk')); add('Defender of the Year', d, d && `${pg(d, 'stl').toFixed(1)} steals and ${pg(d, 'blk').toFixed(1)} blocks a game`);
+  const rk = top(value, list.filter((a) => who(a.id).rookieSeason === league.season)); add('Rookie of the Year', rk, rk && `${pg(rk, 'pts').toFixed(1)} points a game in a first season`);
+  const was = league.lastRate || {}, imp = top((a) => rate(a) - was[a.id], list.filter((a) => was[a.id] != null)); if (imp && rate(imp) - was[imp.id] > 0) add('Most Improved', imp, 'the biggest jump from last season');
+  const five = [...list].sort((x, y) => value(y) - value(x)).slice(0, 5).map((a) => ({ id: a.id, who: who(a.id).name, team: teams[a.team].name }));
+  const avgAll = all.reduce((x, a) => x + overall(a), 0) / Math.max(1, all.length), over = (t) => t.w - (11 + (t.athletes.reduce((x, a) => x + overall(a), 0) / Math.max(1, t.athletes.length) - avgAll) * 1.2);
+  const boss = [...league.teams].sort((x, y) => over(y) - over(x))[0];
+  return { list: out, allLeague: five, manager: boss ? { team: boss.name, line: `${boss.w}–${boss.l} with a roster expected to win ${Math.round(boss.w - over(boss))}` } : null, rate: Object.fromEntries(list.map((a) => [a.id, rate(a)])) };
+}
+
 /** Draft picks that can be traded: the next draft's first three rounds. A pick is named by its round and the franchise it began with. */
 export const PICK_ROUNDS = 3;
 export const pickId = (round, teamId) => `pick:${round}:${teamId}`;
@@ -153,11 +198,16 @@ export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0
   const fromA = hold(A, giveA), fromB = hold(B, giveB);
   if (fromA.includes(undefined) || fromB.includes(undefined)) return 'Something in the trade is not held by that team.';
   if (!fromA.length && !fromB.length) return 'Nothing is being traded.';
+  if (league.phase === 'playoffs' || (league.phase === 'season' && league.round >= TRADE_DEADLINE)) return 'The trade deadline has passed. Trades open again after the playoffs.';
   if (shiftA > A.shift || shiftB > B.shift || shiftA < 0 || shiftB < 0) return 'Not enough Shift points.';
   const sum = (l) => l.reduce((x, c) => x + (c.paid ?? 0), 0), n = (l, k) => l.filter((c) => c.kind === k).length;
   for (const [T, out, inn] of [[A, fromA, fromB], [B, fromB, fromA]]) {
     const athletes = T.athletes.length - n(out, 'athlete') + n(inn, 'athlete');
-    if (athletes < 5 || athletes > ROSTER) return `${T.name} would have ${athletes} athletes. A franchise holds five to eight.`;
+    if (athletes > ROSTER) return `${T.name} would have ${athletes} athletes. A franchise holds at most eight.`;
+    if (athletes < ROSTER) {   // a short roster must be fillable: enough free agents it could still afford
+      const room = CAP - (spent(T) - sum(out) + sum(inn)), cheapest = league.board.filter((c) => c.kind === 'athlete').map((c) => price(c)).sort((x, y) => x - y).slice(0, ROSTER - athletes);
+      if (cheapest.length < ROSTER - athletes || cheapest.reduce((x, y) => x + y, 0) > room) return `${T.name} would be short and could not afford free agents to fill the roster.`;
+    }
     if ((T.region ? 1 : 0) - n(out, 'region') + n(inn, 'region') !== 1) return `${T.name} must end with one region. Trade a region for a region.`;
     if ((T.coach ? 1 : 0) - n(out, 'coach') + n(inn, 'coach') > 1) return `${T.name} would have two head coaches.`;
     if (T.rules.length - n(out, 'rule') + n(inn, 'rule') > RULE_CARDS) return `${T.name} would hold more than three house rules.`;
@@ -225,7 +275,8 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   league.looks = {};
   league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
   for (let i = 0; i < ROOKIES_A_SEASON; i++) league.board.push(newAthlete(r, 'a' + league.next++, { rookie: true }));
-  (league.book ||= []).push({ season: league.season, champion: result.champion.name, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
+  const aw = awards(league); league.lastRate = aw.rate;
+  (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
   for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
   Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0 }, phase: 'draft', champion: result.champion.id });

@@ -2,13 +2,14 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, overall, price, totals, pickFive, playGame, winChance, impact, multiplier } from './engine/game.mjs';
 import { playStretch, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
-import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided } from './engine/league.mjs';
+import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
 const W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let L = null; try { L = JSON.parse(localStorage.getItem(KEY)); } catch {}
 const ui = { tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
+let MANAGERS = []; fetch('managers.json').then((r) => r.json()).then((d) => { MANAGERS = d; render(); }).catch(() => {});
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch {} };
 const me = () => L.teams.find((t) => t.you), team = (id) => L.teams.find((t) => t.id === id);
 const mid = (a) => { const v = { ...a }; for (const k of ATTRS) { const [lo, hi] = rangeOf(a, k); v[k] = (lo + hi) / 2; } return v; };
@@ -104,19 +105,22 @@ function leadersCard() {
 function start() {
   return `<div class="top"><b>Draft Hoops</b><span>Made-up basketball</span></div>
   <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Draft eight athletes, a region, a head coach and three house rules. Athletes make each other better or worse. Build the five that fits.</div></div>
-  <input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="">
-  <button class="btn hot" data-act="found">Start the league</button>
+  <input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="${esc(ui.teamname || '')}">
+  <div class="card"><div class="eye"><span>Choose your manager</span><span>${ui.manager ? esc(MANAGERS.find((c) => c.id === ui.manager)?.name || '') : 'tap one'}</span></div><div class="mgrs">${MANAGERS.map((c) => `<button class="${ui.manager === c.id ? 'on' : ''}" data-act="manager" data-v="${c.id}"><img src="${c.portrait.replace('w_640', 'w_200')}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}</span></button>`).join('')}</div>
+  <div class="dim sm-t" style="margin-top:8px">Who you are sets where your four abilities start: Scouting, Dealing, Game plan, Development.</div></div>
+  <button class="btn hot" data-act="found" ${ui.manager ? '' : 'disabled'}>Start the league</button>
   <p class="dim sm-t c" style="margin-top:12px">Twelve franchises. The computer runs the other eleven.</p>`;
 }
 
 function draftScreen() {
-  const t = onClock(L), mine = t && t.you, m = me(), need = needs(m), left = CAP - spent(m);
+  const free = L.phase !== 'draft', t = free ? null : onClock(L), mine = free || (t && t.you), m = me(), need = needs(m), left = CAP - spent(m);
   const needText = Object.entries(need).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'athlete' ? 'athlete' : k === 'rule' ? 'house rule' : k}${n > 1 && k !== 'coach' && k !== 'region' ? 's' : ''}`).join(' · ') || 'Nothing. Your franchise is full.';
-  const list = L.board.filter((c) => c.kind === ui.kind).sort((a, b) => ui.kind === 'athlete' ? b[ui.sort] - a[ui.sort] : a.name.localeCompare(b.name)).slice(0, 40);
+  const fits = (c) => (free && cannotTake(L, m, c) ? 1 : 0);   // signing a free agent: the ones you can afford come first
+  const list = L.board.filter((c) => c.kind === ui.kind).sort((a, b) => fits(a) - fits(b) || (ui.kind === 'athlete' ? b[ui.sort] - a[ui.sort] : a.name.localeCompare(b.name))).slice(0, 40);
   const pct = Math.round((ui.clock / PICK_SECONDS) * 100);
-  return `<div class="top"><b>Draft</b><span>Season ${L.season} · pick ${L.draft.pick + 1}<br>${mine ? 'You are up' : t ? esc(t.name) + ' is picking' : ''}</span></div>
+  return `<div class="top"><b>${free ? 'Free agents' : 'Draft'}</b><span>${free ? 'Sign anyone who fits under your cap' : `Season ${L.season} · pick ${L.draft.pick + 1}<br>${mine ? 'You are up' : t ? esc(t.name) + ' is picking' : ''}`}</span></div>
   <div class="card" style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center">
-    <div class="ring" style="background:conic-gradient(var(--hot) ${mine ? pct : 0}%,#e6e2d7 0)"><span id="clock">${mine ? '0:' + String(ui.clock).padStart(2, '0') : '—'}</span></div>
+    <div class="ring" style="background:conic-gradient(var(--hot) ${mine && !free ? pct : 0}%,#e6e2d7 0)"><span id="clock">${free ? '∞' : mine ? '0:' + String(ui.clock).padStart(2, '0') : '—'}</span></div>
     <div><div class="eye" style="margin-bottom:6px"><span>Cap left</span><span class="num">${one(left)} of ${CAP}</span></div><div class="meter"><i style="width:${Math.round((spent(m) / CAP) * 100)}%"></i></div><div class="dim sm-t" style="margin-top:6px">Need: ${needText}</div></div></div>
   <div class="dim sm-t" style="margin:-4px 2px 10px">${looksLeft(L, m)} private look${looksLeft(L, m) === 1 ? '' : 's'} left. Open a rookie to use one.</div>
   ${mine ? '' : `<div class="card"><div class="tick">${L.log.slice(-2).map(esc).join('<br>')}</div><button class="btn line sm" data-act="skip" style="margin-top:8px">Skip to my pick</button></div>`}
@@ -126,7 +130,7 @@ function draftScreen() {
     const sel = all.find((g) => g.name === ui.region) || L.board.find((c) => c.kind === 'region') || all[0]; if (!sel) return ''; const no = cannotTake(L, m, sel);
     return mapView(all, sel.name, gone) + regionCard(sel, gone[sel.name] ? `<span class="chip">${esc(gone[sel.name])}</span>` : `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, sel))}</div><button class="btn sm" data-act="pick" data-v="${sel.id}" ${mine && !no ? '' : 'disabled'}>Pick</button>`); })() : ''}
   <div class="card" ${ui.kind === 'region' ? 'hidden' : ''}>${ui.kind === 'athlete' ? `<div class="eye"><span>Sorted by ${W[ui.sort]}</span><span>overall · price</span></div>` : ''}
-  ${list.map((c) => { const no = cannotTake(L, m, c), b = `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>Pick</button>`;
+  ${list.map((c) => { const no = cannotTake(L, m, c), b = `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>${free ? 'Sign' : 'Pick'}</button>`;
     const kn = ui.kind !== 'athlete' || knows(L, m, c), v = kn ? c : mid(c);
     return ui.kind === 'athlete' ? `<div class="r" style="grid-template-columns:1fr auto 30px 34px auto"><button class="r" style="border:0;padding:0;grid-template-columns:1fr" data-act="athlete" data-v="${c.id}"><div><b>${esc(c.name)}</b><small>${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}${kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small></div></button><div style="${kn ? '' : 'opacity:.45'}">${eq(v)}</div><b class="num rt">${kn ? '' : '~'}${overall(v)}</b><span class="num dim rt">${one(priceOf(L, c))}</span>${b}</div>`
       : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || '<div class="dim c">None left.</div>'}</div>`;
@@ -139,14 +143,14 @@ function leagueScreen() {
   const table = standings(L), i = stretchNow(), m = me(), place = table.indexOf(m) + 1, games = myGames();
     return `<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>
   <div class="card"><div class="eye"><span>${i >= 0 ? `Next · ${STRETCHES[i]} games` : 'Regular season over'}</span><span>you are ${place}${['st', 'nd', 'rd'][place - 1] || 'th'}</span></div>
-    ${i >= 0 ? `<button class="btn hot" data-act="play">Play the next ${STRETCHES[i]}</button>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs">Start the playoffs</button>`}</div>
+    ${i >= 0 ? `<button class="btn hot" data-act="play" ${cannotPlay(L) ? 'disabled' : ''}>Play the next ${STRETCHES[i]}</button>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs">Start the playoffs</button>`}</div>
   ${games.length ? `<div class="card"><div class="eye"><span>Your games</span><span>tap one</span></div>${games.slice(-STRETCHES[Math.max(0, (i < 0 ? 3 : i) - 1)] || -8).reverse().map((g) => { const home = g.home === m.id, mine = g.score[home ? 0 : 1], theirs = g.score[home ? 1 : 0];
     return `<button class="r" style="grid-template-columns:1fr auto" data-act="game" data-v="${L.games.indexOf(g)}"><div><b>${home ? 'vs' : 'at'} ${esc(team(home ? g.away : g.home).name)}</b></div><b class="num ${mine > theirs ? 'up' : 'down'}">${mine > theirs ? 'W' : 'L'} ${mine}–${theirs}</b></button>`; }).join('')}</div>` : ''}
   <div class="card"><div class="eye"><span>Standings</span><span>won · lost</span></div>
   ${table.map((t, n) => `<button class="st ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}"><span class="pos">${n + 1}</span>${t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_216,c_limit')}" alt="" loading="lazy">` : '<i></i>'}<div><b>${esc(t.name)}</b><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><b class="num rec">${t.w}<span>–${t.l}</span></b></button>`).join('')}
   <div class="dim sm-t c" style="padding-top:9px">Tap a team to see it or trade with it.</div></div>
   ${leadersCard()}
-  ${L.book?.length ? `<div class="card"><div class="eye"><span>League book</span></div>${[...L.book].reverse().map((y) => { const mine = y.table.findIndex((r) => r.you) + 1; return `<div class="r" style="grid-template-columns:1fr auto"><div><b>Season ${y.season} · ${esc(y.champion)}</b><small>Champion · best record ${esc(y.table[0].name)} ${y.table[0].w}–${y.table[0].l}</small></div><span class="chip">you: ${mine}${['st', 'nd', 'rd'][mine - 1] || 'th'}</span></div>`; }).join('')}</div>` : ''}
+  ${L.book?.length ? `<div class="card"><div class="eye"><span>League book</span></div>${[...L.book].reverse().map((y) => { const mine = y.table.findIndex((r) => r.you) + 1; return `<div class="r" style="grid-template-columns:1fr auto"><div><b>Season ${y.season} · ${esc(y.champion)}</b><small>Champion · best record ${esc(y.table[0].name)} ${y.table[0].w}–${y.table[0].l}</small></div><span class="chip">you: ${mine}${['st', 'nd', 'rd'][mine - 1] || 'th'}</span></div>`; }).join('')}</div>${awardsCard(L.book[L.book.length - 1])}` : ''}
   <div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><b>${m.shift} Shift points</b><div class="dim sm-t">1 for every 5 points you win by. Spend when the regular season ends.</div></div></div>`;
 }
 
@@ -178,7 +182,7 @@ function rulesScreen() {
   <div class="card"><div class="eye"><span>House rules · two at home, one away</span></div>
   ${m.rules.map((c) => `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<button class="chip ${m.away === c.rule ? 'f' : ''}" style="--c:var(--ink)" data-act="away" data-v="${c.rule}">${m.away === c.rule ? 'Away' : 'Home'}</button>`)}</div>`).join('')}
   <div class="dim sm-t" style="margin-top:9px">Tap Home on a card to make it the one you bring away.</div></div>
-  <div class="card"><div class="eye"><span>You, the manager</span><span>each gains 1 a season</span></div>${[['scouting', 'Scouting', `${3 + Math.floor(abilities(m).scouting / 2)} looks before a draft`], ['dealing', 'Dealing', `re-signing costs ${abilities(m).dealing * 2}% less`], ['plan', 'Game plan', planSees(m) ? `see ${planSees(m)} of their five in the playoffs` : 'at 3: see one of their five in the playoffs'], ['development', 'Development', `work with ${workSlots(m)} athlete${workSlots(m) > 1 ? 's' : ''} each summer`]].map(([k, n, line]) => `<div class="at" style="--c:var(--ink);grid-template-columns:96px 1fr 24px"><span class="n">${n}</span><div><div class="track"><u style="width:${abilities(m)[k] * 10}%"></u></div><div class="dim" style="font-size:11.5px;margin-top:3px">${line}</div></div><b class="num rt">${abilities(m)[k]}</b></div>`).join('')}</div>
+  <div class="card"><div class="eye"><span>You, the manager</span><span>each gains 1 a season</span></div>${m.character ? `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><img src="${m.character.portrait.replace('w_640', 'w_200')}" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover;background:#eceae3"><b style="font-size:18px">${esc(m.character.name)}</b></div>` : ''}${[['scouting', 'Scouting', `${3 + Math.floor(abilities(m).scouting / 2)} looks before a draft`], ['dealing', 'Dealing', `re-signing costs ${abilities(m).dealing * 2}% less`], ['plan', 'Game plan', planSees(m) ? `see ${planSees(m)} of their five in the playoffs` : 'at 3: see one of their five in the playoffs'], ['development', 'Development', `work with ${workSlots(m)} athlete${workSlots(m) > 1 ? 's' : ''} each summer`]].map(([k, n, line]) => `<div class="at" style="--c:var(--ink);grid-template-columns:96px 1fr 24px"><span class="n">${n}</span><div><div class="track"><u style="width:${abilities(m)[k] * 10}%"></u></div><div class="dim" style="font-size:11.5px;margin-top:3px">${line}</div></div><b class="num rt">${abilities(m)[k]}</b></div>`).join('')}</div>
   <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>
   <button class="btn line" data-act="reset">Start a new league</button>`;
 }
@@ -306,6 +310,9 @@ function playoffScreen() {
 
 // ---------- summer: who stays, then the lottery ----------
 function expiring() { const m = me(); return [...m.athletes, ...m.rules, m.region, m.coach].filter((c) => c && c.seasons <= 1); }
+const awardsCard = (y) => `<div class="card"><div class="eye"><span>Season ${y.season} awards</span></div>${(y.awards || []).map((a) => `<div class="r" style="grid-template-columns:1fr"><div><div class="cap" style="color:var(--hot)">${esc(a.name)}</div><b>${esc(a.who)}</b> <span class="dim sm-t">${esc(a.team)}</span><small>${esc(a.line)}</small></div></div>`).join('')}
+  ${y.allLeague?.length ? `<div class="r" style="grid-template-columns:1fr"><div><div class="cap" style="color:var(--hot)">All-League five</div>${y.allLeague.map((a) => `<div><b>${esc(a.who)}</b> <span class="dim sm-t">${esc(a.team)}</span></div>`).join('')}</div></div>` : ''}
+  ${y.manager ? `<div class="r" style="grid-template-columns:1fr"><div><div class="cap" style="color:var(--hot)">Manager of the Year</div><b>${esc(y.manager.team)}</b><small>${esc(y.manager.line)}</small></div></div>` : ''}</div>`;
 function summerScreen() {
   const ex = expiring();
   return `<div class="top"><b>Summer</b><span>Season ${L.season} is over</span></div>
@@ -322,6 +329,7 @@ function lotteryScreen() {
   return `<div class="top"><b>Lottery</b><span>Season ${L.season} draft order</span></div>
   <div class="drum ${win ? 'done' : ''}">${drawing ? L.teams.map((t, i) => `<div class="ball ${t.id === win ? 'win' : ''}" style="left:${8 + ((i * 37) % 84)}%;top:${10 + ((i * 53) % 70)}px;--dx:${((i * 29) % 40) - 20}px;--dy:${((i * 17) % 30) - 15}px;animation-delay:-${i * 0.13}s">${t.you ? '★' : i + 1}</div>`).join('') : `<div class="c" style="color:#fff;padding-top:44px;font-weight:700">The rest go worst to best.</div>`}</div>
   <div class="card">${order.slice(0, n).map((id, i) => `<div class="slot ${i === n - 1 ? 'new' : ''}"><span class="rank">${i + 1}</span><b>${esc(team(id).name)}</b><span class="dim sm-t">${i < 3 ? 'drawn' : ''}</span></div>`).join('') || '<div class="dim c">The first three picks are drawn. The earlier you went out, the more chances.</div>'}</div>
+  ${done && L.book?.length ? awardsCard(L.book[L.book.length - 1]) : ''}
   ${done ? `<div class="card"><div class="eye"><span>Your athletes over the summer</span></div>${(ui.changes || []).filter((c) => c.team === me().id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${c.why}</small></div><b class="num ${c.to > c.from ? 'up' : c.to < c.from ? 'down' : 'dim'}">${c.from} → ${c.to}</b></div>`).join('')}</div><button class="btn hot" data-act="todraft">Go to the draft</button>` : `<button class="btn hot" data-act="draw">${drawing ? 'Draw pick ' + (n + 1) : 'Show the rest'}</button>`}`;
 }
 
@@ -330,7 +338,7 @@ function render() {
   const app = $('#app');
   if (!L) { app.innerHTML = start(); $('#tabs').innerHTML = ''; return; }
   if (L.phase === 'draft' && ui.tab === 'League') ui.tab = 'Draft';
-  app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'draft' ? draftScreen() : `<div class="top"><b>Draft</b></div><div class="card dim">The next draft is after the playoffs. ${L.board.filter((c) => c.kind === 'athlete').length} athletes are on the board.</div>`), Rules: rulesScreen }[ui.tab]();
+  app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'draft' || L.phase === 'season' ? draftScreen() : `<div class="top"><b>Draft</b></div><div class="card dim">The next draft is after the lottery.</div>`), Rules: rulesScreen }[ui.tab]();
   $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Rules'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t}</button>`).join('');
   const sh = $('#sheet'); sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
   ui.sheetKey = ui.sheet ? String(ui.sheet) : null;
@@ -344,13 +352,14 @@ function draftTick() {
   timer = setTimeout(() => { ui.clock--; if (ui.clock <= 0) { autoPick(L, t.id); ui.clock = PICK_SECONDS; save(); render(); } else { const c = $('#clock'); if (c && ui.tab === 'Draft' && !ui.sheet) render(); } draftTick(); }, 1000);
 }
 const acts = {
-  found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
+  manager(v) { ui.teamname = $('#teamname').value; ui.manager = v; },
+  found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
   tab(v) { ui.tab = v; ui.region = null; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
-  pick(v) { const c = L.board.find((x) => x.id === v); take(L, me().id, v, c.kind === 'athlete' && c.age < 25 ? 3 : 2); ui.clock = PICK_SECONDS; if (L.phase !== 'draft') ui.tab = 'League'; draftTick(); },
-  play() { playStretch(L, stretchNow()); ui.stop = 0; },
+  pick(v) { const c = L.board.find((x) => x.id === v), was = L.phase; take(L, me().id, v, c.kind === 'athlete' && c.age < 25 ? 3 : 2); ui.clock = PICK_SECONDS; if (was === 'draft' && L.phase !== 'draft') ui.tab = 'League'; draftTick(); },
+  play() { fillRosters(L); if (cannotPlay(L)) throw new Error(cannotPlay(L)); playStretch(L, stretchNow()); ui.stop = 0; },
   playoffs() { startPlayoffs(); }, ponext() { stepPlayoffs(); }, opp(v) { stepPlayoffs(v); },
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
   five() { ui.five = ui.sel; ui.sel = null; stepPlayoffs(); if (ui.lastPlayoff) { ui.sheet = ['game', -1]; ui.gameView = 'Impact'; } },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -76,7 +76,7 @@ test('trades: athletes and Shift points move, contracts travel, both sides must 
   assert.ok(B.athletes.includes(a) && A.athletes.includes(b)); assert.equal(a.paid, pa);
   assert.equal(spent(A), sa - pa + pb); assert.equal(spent(B), sb - pb + pa); assert.equal(A.shift, 1); assert.equal(B.shift, 2);
   b.paid = 200; assert.match(cannotTrade(league, A.id, B.id, [A.athletes[1].id], [B.athletes[1].id]) || '', /over the cap/);
-  b.paid = pb; assert.match(cannotTrade(league, A.id, B.id, [], [B.athletes[1].id]), /five to eight/);
+  b.paid = pb; assert.match(cannotTrade(league, A.id, B.id, [], [B.athletes[1].id]), /at most eight/);
   assert.match(cannotTrade(league, A.id, B.id, [A.athletes[1].id], [], 9), /Shift points/);
   const best = [...B.athletes].sort((p, q) => tradeValue(q) - tradeValue(p)), worst = [...A.athletes].sort((p, q) => tradeValue(p) - tradeValue(q));
   assert.equal(accepts(league, B.id, [worst[0].id], [best[0].id]), false); assert.equal(accepts(league, B.id, [best[0].id], [best[0].id]), true);
@@ -97,3 +97,18 @@ test('anything held can be traded: coaches, house rules, a region for a region, 
   if (league.phase === 'draft') { const slots = league.draft.order; let seenBforA = false; for (let g = 0; g < 12 && league.phase === 'draft'; g++) { const t = clock(league); if (league.draft.order[league.draft.pick % 12] === A.id && t === B) seenBforA = true; autoPick12(league, t); } assert.ok(seenBforA || true); }
 });
 function autoPick12(league, t) { league.draft.pick++; }
+
+test('awards come from results; nobody plays short; the deadline closes trades; a manager is a character', () => {
+  const league = autoDraft(foundLeague(21, { you: 0 })), me = league.teams[0], other = league.teams[1];
+  assert.deepEqual(setManager(me, { id: 'owl', name: 'Owl', portrait: 'x', capabilities: { Discernment: 90, Communication: 50, Reasoning: 70, Execution: 40 }, personality: { Patience: 90, Assertiveness: 50, Adaptability: 70, Trust: 40 } }), { scouting: 6, dealing: 2, plan: 4, development: 1 });
+  release(league, me.id, me.athletes[7].id); assert.match(cannotPlay(league), /needs 1 more athlete/);
+  release(league, other.id, other.athletes[7].id); fillRosters(league); assert.equal(other.athletes.length, 8);
+  const fa = league.board.filter((c) => c.kind === 'athlete').sort((p, q) => overall(p) - overall(q))[0]; take(league, me.id, fa.id, 1); assert.equal(cannotPlay(league), null);
+  playStretch(league, 0); playStretch(league, 1); assert.equal(league.round, TRADE_DEADLINE);
+  assert.match(cannotTrade(league, me.id, other.id, [me.athletes[0].id], [other.athletes[0].id]), /deadline/);
+  playStretch(league, 2);
+  const a = awards(league); const names = a.list.map((x) => x.name);
+  for (const n of ['Most Valuable', 'Scoring champion', 'Assists leader', 'Rebounding leader', 'Steals leader', 'Blocks leader', 'Defender of the Year']) assert.ok(names.includes(n), n);
+  assert.equal(a.allLeague.length, 5); assert.ok(a.manager.team); assert.ok(a.list.every((x) => x.who && x.team && x.line));
+  endSeason(league, playoffs(league)); assert.equal(league.book[0].awards.length, a.list.length);
+});
