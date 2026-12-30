@@ -184,11 +184,13 @@ export function seasonStats(league) {
   for (const g of league.games) [g.home, g.away].forEach((tid, side) => { for (const id of g.fives[side]) { const st = g.stat?.[id]; if (!st) continue; const a = (by[id] ||= { id, team: tid, g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); a.g++; a.team = tid; for (const k of ['pts', 'ast', 'reb', 'stl', 'blk', 'to']) a[k] += st[k]; } });
   return by;
 }
+/** What an athlete is worth a game, from results only: the number the awards rank by, shown all season on the stats tables. */
+export const rateOf = (a) => (a.pts + 1.5 * a.ast + 1.2 * a.reb + 2 * a.stl + 2 * a.blk - 2 * a.to) / a.g;
 /** The season's awards, all from results: what real leagues give out. */
 export function awards(league) {
   const by = seasonStats(league), teams = Object.fromEntries(league.teams.map((t) => [t.id, t])), all = league.teams.flatMap((t) => t.athletes);
   const who = (id) => all.find((a) => a.id === id), list = Object.values(by).filter((a) => a.g >= 10 && who(a.id));
-  const rate = (a) => (a.pts + 1.5 * a.ast + 1.2 * a.reb + 2 * a.stl + 2 * a.blk - 2 * a.to) / a.g, pg = (a, k) => a[k] / a.g;
+  const rate = rateOf, pg = (a, k) => a[k] / a.g;
   const value = (a) => rate(a) * (0.5 + teams[a.team].w / Math.max(1, teams[a.team].w + teams[a.team].l));
   const top = (f, pool = list) => [...pool].sort((x, y) => f(y) - f(x))[0], out = [];
   const add = (name, a, line) => { if (a) out.push({ name, id: a.id, who: who(a.id).name, team: teams[a.team].name, line }); };
