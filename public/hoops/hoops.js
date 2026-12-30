@@ -2,7 +2,7 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS } from './engine/game.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
-import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl } from './looks.js';
+import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT } from './looks.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -82,14 +82,6 @@ const SCENE = {
   Appalachia: SKY('#cfe3ee') + '<path d="M0 36q14-14 27-4t27-6v40H0Z" fill="#8fb3c9"/><path d="M0 46q14-12 27-2t27-8v30H0Z" fill="#4f86a3"/><path d="M0 56q14-10 27-2t27-6v18H0Z" fill="#27506b"/>',
 };
 // The country, cut into the twelve regions. Tap one and it rises out of the floor.
-const MAP = {
-  'Pacific Northwest': [[5, 6], [26, 6], [26, 20], [7, 22]], 'Golden Coast': [[7, 22], [18, 21], [22, 42], [10, 36]],
-  'Desert Southwest': [[18, 21], [26, 20], [36, 24], [36, 44], [22, 42]], 'Rocky Mountain': [[26, 6], [42, 6], [42, 24], [36, 24], [26, 20]],
-  'Great Plains': [[42, 6], [58, 6], [58, 28], [42, 28]], 'Lone Star': [[36, 24], [42, 24], [42, 28], [54, 28], [56, 46], [52, 57], [44, 47], [36, 44]],
-  'Gulf Coast': [[54, 28], [58, 28], [66, 32], [70, 46], [56, 46]], 'Deep South': [[66, 32], [80, 34], [82, 42], [85, 57], [78, 47], [70, 46]],
-  'Great Lakes': [[58, 6], [62, 6], [66, 11], [76, 9], [78, 20], [58, 22]], Appalachia: [[58, 22], [78, 20], [80, 34], [66, 32], [58, 28]],
-  'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
-};
 // Region marks: the name is the logo. Made in ChatGPT 2026-12-29, kept in the BLV artwork Cloudinary.
 const REGION_ART = Object.fromEntries(Object.keys(MAP).map((n) => [n, art(n, 'f_auto,q_auto,w_720,c_limit')]));
 function mapView(regions, picked, note = {}) {
@@ -609,7 +601,7 @@ function gameSheet(idx) {
     body = tbl('Your five', mine) + tbl(`${esc((home ? a : h).name)} · their five`, home ? af : hf);
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
     Object.assign(WATCH, { plays: full.plays, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)] });
-    body = `<div class="card" style="padding:10px"><div class="court" id="court"><svg viewBox="0 0 200 110" preserveAspectRatio="none"><rect x="1" y="1" width="198" height="108" rx="4"/><path d="M100 1v108"/><circle cx="100" cy="55" r="13"/><path d="M1 33h30v44H1M199 33h-30v44h30"/><path d="M31 43a12 12 0 0 1 0 24M169 43a12 12 0 0 0 0 24"/><path d="M1 12h10a48 43 0 0 1 0 86H1M199 12h-10a48 43 0 0 0 0 86h10"/><circle cx="9" cy="55" r="2.5"/><circle cx="191" cy="55" r="2.5"/></svg>
+    body = `<div class="card" style="padding:10px"><div class="court" id="court">${COURT}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= full.plays.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n}x</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
       <details class="card feed"><summary class="cap" style="cursor:pointer">Every play, as text</summary>${full.plays.slice(-80).map((p) => `<div><span>${esc(p.text)}</span><span class="num dim">${p.score[0]}–${p.score[1]}</span></div>`).join('')}</details>`; }

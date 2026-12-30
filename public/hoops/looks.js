@@ -19,3 +19,13 @@ export const faceUrl = (a, px, color) => { const f = faceOf(a), cell = f % 12; r
 export const COACH_KINDS = 'Tortoise,Owl,Walrus,Silver fox,Wolf,Elephant,Lion,Eagle,Goat,Bulldog,Heron,Bear,Crane,Badger,Basset hound,Rhino,Raven,Orangutan,Ram,Stork,Camel,Hippo,Rooster,Sea turtle'.split(',');
 export const coachFace = (c) => (c.face != null ? c.face : [...c.id].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 9) % COACH_KINDS.length);
 export const coachUrl = (c, px, color) => { const f = coachFace(c), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Coaches/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
+// The league's map (each region a shape on a 102 x 64 board) and the court drawing: the phone and the TV screen share them.
+export const MAP = {
+  'Pacific Northwest': [[5, 6], [26, 6], [26, 20], [7, 22]], 'Golden Coast': [[7, 22], [18, 21], [22, 42], [10, 36]],
+  'Desert Southwest': [[18, 21], [26, 20], [36, 24], [36, 44], [22, 42]], 'Rocky Mountain': [[26, 6], [42, 6], [42, 24], [36, 24], [26, 20]],
+  'Great Plains': [[42, 6], [58, 6], [58, 28], [42, 28]], 'Lone Star': [[36, 24], [42, 24], [42, 28], [54, 28], [56, 46], [52, 57], [44, 47], [36, 44]],
+  'Gulf Coast': [[54, 28], [58, 28], [66, 32], [70, 46], [56, 46]], 'Deep South': [[66, 32], [80, 34], [82, 42], [85, 57], [78, 47], [70, 46]],
+  'Great Lakes': [[58, 6], [62, 6], [66, 11], [76, 9], [78, 20], [58, 22]], Appalachia: [[58, 22], [78, 20], [80, 34], [66, 32], [58, 28]],
+  'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
+};
+export const COURT = '<svg viewBox="0 0 200 110" preserveAspectRatio="none"><rect x="1" y="1" width="198" height="108" rx="4"/><path d="M100 1v108"/><circle cx="100" cy="55" r="13"/><path d="M1 33h30v44H1M199 33h-30v44h30"/><path d="M31 43a12 12 0 0 1 0 24M169 43a12 12 0 0 0 0 24"/><path d="M1 12h10a48 43 0 0 1 0 86H1M199 12h-10a48 43 0 0 0 0 86h10"/><circle cx="9" cy="55" r="2.5"/><circle cx="191" cy="55" r="2.5"/></svg>';

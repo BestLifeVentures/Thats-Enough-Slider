@@ -58,7 +58,34 @@ h2{font-size:24px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)
 footer{display:flex;justify-content:space-between;margin-top:22px;font-size:20px;color:var(--dim)}
 .dots{display:flex;gap:10px;align-items:center}.dots i{width:12px;height:12px;border-radius:50%;background:#d3cfc4}.dots i.on{background:var(--ink)}
 .wait{display:grid;place-items:center;height:100%;font-size:44px;color:var(--dim);text-align:center}
+
+/* the draft: up next and every franchise */
+.upnext{display:flex;gap:14px;align-items:center;margin-top:26px;font-size:28px}.upnext span{font-size:20px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:700}.upnext i{color:var(--dim);font-style:normal}
+.fr{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:30px}.fr div{border-radius:14px;padding:10px 12px;background:var(--paper);box-shadow:inset 5px 0 var(--c)}.fr div.on{background:var(--ink);color:#fff}
+.fr b{display:block;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fr span{font-size:17px;color:var(--dim)}.fr small{font-size:15px;color:var(--dim);margin-left:8px}.fr .on span,.fr .on small{color:rgba(255,255,255,.7)}
+/* the league on its map */
+.mapwrap{height:100%;background:var(--card);border-radius:30px;padding:26px 30px 18px;display:flex;flex-direction:column;box-shadow:0 6px 22px rgba(19,26,43,.07)}
+.tvmap{flex:1;min-height:0;width:100%}.tvmap g{animation:pop .5s both}.tvmap polygon{stroke:#fff;stroke-width:.55;stroke-linejoin:round}
+.tvmap text{text-anchor:middle;font-family:inherit}.tvmap .mn{font-size:3px;font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(19,26,43,.6);stroke-width:.5px}
+.tvmap .mt{font-size:1.7px;font-weight:700;fill:#fff;paint-order:stroke;stroke:rgba(19,26,43,.6);stroke-width:.4px}.tvmap .mc{font-size:1.7px;font-weight:700;fill:var(--ink);opacity:.6}.tvmap .mr{font-size:1.5px;fill:var(--dim)}
+.mapkey{font-size:22px;color:var(--dim);text-align:center;margin-top:8px}
+/* a game, live on the court */
+.live{height:100%;display:flex;flex-direction:column;gap:22px}
+.lsb{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:30px;background:var(--ink);color:#fff;border-radius:26px;padding:22px 34px}
+.lt{display:flex;gap:18px;align-items:center}.lt.rt{flex-direction:row-reverse;text-align:right}.lt i{width:22px;height:64px;border-radius:8px;flex:none}.lt b{display:block;font-size:44px;letter-spacing:-.02em}.lt small{font-size:22px;color:rgba(255,255,255,.65)}
+.lsc{display:flex;align-items:center;gap:26px;font-size:104px;font-weight:800;line-height:1}.lsc em{font-style:normal;font-size:20px;letter-spacing:.16em;text-transform:uppercase;color:var(--hot);font-weight:800}
+.lcourt{flex:1;min-height:0;position:relative;border-radius:26px;overflow:hidden;background:#d9a05b;box-shadow:0 6px 22px rgba(19,26,43,.12)}
+.lcourt svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:rgba(255,255,255,.75);stroke-width:1}.lcourt svg circle:nth-of-type(n+2){fill:rgba(255,255,255,.75)}
+.lpop{position:absolute;top:50%;transform:translateY(-50%);background:#fff;border-radius:26px;padding:26px 34px;min-width:440px;max-width:720px;box-shadow:0 18px 50px rgba(19,26,43,.28);animation:pop .3s both}
+.lpop.l{left:9%}.lpop.r{right:9%}.lpop.mid{left:50%;transform:translate(-50%,-50%);text-align:center}
+.lk{font-size:22px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;margin-bottom:6px}.ln{font-size:48px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.ls{font-size:26px;color:var(--dim);margin-top:6px}
+.lp{position:absolute;right:-26px;top:-26px;width:92px;height:92px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:40px;font-weight:800;animation:pop .35s .1s both}
+/* a moment: a pick, a trade, a title */
+#moment{position:absolute;inset:0;display:grid;place-items:center;background:rgba(19,26,43,.72);z-index:5}#moment[hidden]{display:none}
+.mo{background:#fff;border-radius:40px;padding:54px 70px;text-align:center;min-width:760px;max-width:1300px;box-shadow:0 30px 90px rgba(0,0,0,.4),inset 0 14px var(--c);animation:pop .5s cubic-bezier(.2,1.3,.4,1) both}
+.mo img{width:260px;height:260px;border-radius:36px;object-fit:cover;background:#f1ede2;margin:0 auto 26px;display:block}.mo img.wide{width:520px;height:300px}
+.mo .k{font-size:26px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:var(--hot);margin-bottom:12px}.mo b{display:block;font-size:92px;letter-spacing:-.03em;line-height:1.02}.mo span{display:block;font-size:32px;color:var(--dim);margin-top:16px}
 </style></head><body>
-<div id="stage"><header id="head"></header><main id="panel"></main><footer id="foot"></footer></div>
+<div id="stage"><header id="head"></header><main id="panel"></main><footer id="foot"></footer><div id="moment" hidden></div></div>
 <script type="module" src="tv.js"></script>
 </body></html>

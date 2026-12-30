@@ -1,9 +1,9 @@
 // Draft Hoops — the league screen for a TV or a laptop. It only shows. With ?league=CODE it reads a league several people
 // play in (no sign-in; the server has already taken out everything private). With no code it shows the league kept on this device.
-import { standings } from '../engine/season.mjs';
+import { standings, coached } from '../engine/season.mjs';
 import { seasonStats, onClock } from '../engine/league.mjs';
-import { RULES, overall } from '../engine/game.mjs';
-import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl } from '../looks.js';
+import { RULES, overall, playGame } from '../engine/game.mjs';
+import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT } from '../looks.js';
 
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const code = (new URLSearchParams(location.search).get('league') || '').toUpperCase();
@@ -12,6 +12,7 @@ const team = (id) => L.teams.find((t) => t.id === id);
 const owner = (t) => members.find((m) => m.team_id === t.id)?.name || (t.human ? t.owner : t.you ? 'You' : 'Computer');
 const all = () => L.teams.flatMap((t) => t.athletes.map((a) => ({ a, t })));
 const face = (a, t, px) => `<img class="face" src="${faceUrl(a, 240, colorOf(t))}" width="${px}" height="${px}" alt="">`;
+const isHuman = (t) => members.some((m) => m.team_id === t.id) || !!t.human || !!t.you;
 const ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th');
 const per = (n, g) => (g ? (n / g).toFixed(1) : '0.0');
 
@@ -23,7 +24,59 @@ async function load() {
     if (code) { const r = await fetch('/api/hoops/show?code=' + code), d = await r.json(); if (!r.ok) throw new Error(d.error || 'That league could not be shown.'); if (d.version !== version) { L = d.state; members = d.members || []; version = d.version; shown = ''; } L.name = d.name; problem = ''; }
     else { const raw = localStorage.getItem('draft-hoops-league-v1'); if (raw !== rawSeen) { rawSeen = raw; L = raw ? JSON.parse(raw) : null; shown = ''; version = raw ? raw.length : -1; } if (!L) problem = 'No league on this device yet. Start one on your phone, or open this page with a league code.'; }
   } catch (e) { problem = e.message; }
-  draw();
+  notice(); draw();
+}
+
+// ---------- moments and the live game (Miles 2026-12-30: the TV is the broadcast) ----------
+// The TV compares each look at the league with the one before. One new pick, a trade going through or a title takes over the
+// screen for a few seconds; one new round of games plays the game a person is in, on the court, before the scores show.
+let seen = null, LIVE = null, momentT = null;
+const holding = (c) => L.teams.flatMap((x) => [...x.athletes, x.coach, x.region, ...x.rules]).find((y) => y && y.id === c);
+function moment(kicker, title, sub, img = '', color = '131a2b') {
+  const el = $('#moment'); el.innerHTML = `<div class="mo" style="--c:#${color}">${img}<div class="k">${esc(kicker)}</div><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
+  el.hidden = false; el.firstChild.style.animation = 'none'; void el.offsetWidth; el.firstChild.style.animation = '';
+  clearTimeout(momentT); momentT = setTimeout(() => { el.hidden = true; }, 6500);
+}
+function notice() {
+  if (!L) return;
+  const champ = L.po?.champion ? (typeof L.po.champion === 'object' ? L.po.champion.id : L.po.champion) : '';
+  const now = { key: code + ':' + (L.name || '') + ':' + L.season, taken: (L.taken || []).length, done: (L.offers || []).filter((o) => o.status === 'done').length, games: (L.games || []).length, champ };
+  const was = seen; seen = now; if (!was || was.key !== now.key) return;
+  if (now.champ && now.champ !== was.champ) { const t = team(now.champ); if (t) return moment('Champions · season ' + L.season, t.name, isHuman(t) ? owner(t) : '', t.region ? `<img class="wide" src="${art(t.region.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
+  if (now.done > was.done) { const o = [...L.offers].reverse().find((x) => x.status === 'done'), A = team(o.from), B = team(o.to); if (A && B) return moment('Trade', `${A.name} ↔ ${B.name}`, `${A.name} gives ${(o.giveNames || []).join(', ') || 'nothing'} · ${B.name} gives ${(o.getNames || []).join(', ') || 'nothing'}`); }
+  const picks = now.taken - was.taken;
+  if (picks > 0 && picks <= 2) { const x = L.taken[now.taken - 1], c = holding(x.id), t = team(x.team); if (c && t) return moment(`Pick ${now.taken} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
+  const fresh = now.games - was.games;
+  if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) startLive(L.games.slice(-fresh));
+}
+function startLive(games) {
+  const g = games.map((x) => [x, +isHuman(team(x.home)) + +isHuman(team(x.away))]).sort((p, q) => q[1] - p[1])[0]?.[0]; if (!g?.fives || !g.setting) return;
+  try { const h = team(g.home), a = team(g.away), five = (t, ids) => coached(t, ids.map((id) => t.athletes.find((x) => x.id === id)).filter(Boolean));
+    const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
+    if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return;   // the fives have changed since: never show a different game
+    LIVE = { h, a, plays: full.plays, i: 0, done: false };
+    const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
+    draw(); setTimeout(step, 1800);
+  } catch { LIVE = null; }
+}
+function livePanel() {
+  const { h, a, plays, i, done } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
+  const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : '';
+  const good = p ? (p.ev === 'steal' || p.ev === 'block' ? 1 - p.side : p.side) : 0, at = who >= 0 ? who : good;
+  const side = (t, n) => `<div class="lt ${n ? 'rt' : ''}"><i style="background:#${cols[n]}"></i><div><b>${esc(t.name)}</b><small>${esc(isHuman(t) ? owner(t) : t.region?.name || '')}</small></div></div>`;
+  return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
+  <div class="lcourt">${COURT}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
+    : p ? `<div class="lpop ${at ? 'r' : 'l'}" data-i="${i}">${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
+}
+// The league on its map: a real manager's name sits over their region in the team's color. A franchise the computer runs shows
+// its team name only, faint. A region nobody holds shows its own name.
+function mapPanel() {
+  const held = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t]));
+  const shapes = Object.entries(MAP).map(([name, pts], n) => { const t = held[name], hu = t && isHuman(t), cx = pts.reduce((x, q) => x + q[0], 0) / pts.length, cy = pts.reduce((x, q) => x + q[1], 0) / pts.length;
+    const label = hu ? `<text class="mn" x="${cx}" y="${cy}">${esc(owner(t))}</text><text class="mt" x="${cx}" y="${cy + 2.6}">${esc(t.name)}</text>` : t ? `<text class="mc" x="${cx}" y="${cy + 0.5}">${esc(t.name)}</text>` : `<text class="mr" x="${cx}" y="${cy + 0.5}">${esc(name)}</text>`;
+    return `<g style="animation-delay:${n * 50}ms"><polygon points="${pts.map((q) => q.join(',')).join(' ')}" fill="${t ? '#' + colorOf(t) : '#e6e1d4'}" fill-opacity="${hu ? 1 : t ? 0.22 : 1}"/>${label}</g>`; }).join('');
+  const people = L.teams.filter(isHuman);
+  return `<div class="mapwrap"><svg viewBox="0 0 102 64" class="tvmap">${shapes}</svg><div class="mapkey">${people.length} manager${people.length === 1 ? '' : 's'} · ${L.teams.length - people.length} run by the computer</div></div>`;
 }
 
 // ---------- the panels ----------
@@ -48,7 +101,11 @@ function draftPanel() {
   <div class="list"><h2>Draft order</h2>${L.draft.order.slice(0, 12).map((id, i) => `<div class="item"><div><b>${i + 1} · ${esc(team(id)?.name || '')}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
   const copy = JSON.parse(JSON.stringify(L)), t = onClock(copy), left = L.draft.since ? Math.max(0, 75 - Math.floor((Date.now() - L.draft.since) / 1000)) : null;
   const best = L.board.filter((c) => c.kind === 'athlete' && c.known !== false).sort((a, b) => overall(b) - overall(a)).slice(0, 4);
-  return `<div class="split"><div class="big"><div class="k">On the clock · pick ${L.draft.pick + 1}</div><div class="t">${t ? esc(team(t.id).name) : 'Draft over'}</div><div class="o">${t ? esc(owner(team(t.id))) : ''}</div>${left != null && t ? `<div class="clock num ${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>` : ''}</div>
+  const next = []; try { for (let k = 0; k < 3 && t; k++) { copy.draft.pick++; const x = onClock(copy); if (!x) break; next.push(team(x.id)); } } catch { /* the order is not known past here */ }
+  const have = (x) => x.athletes.length + (x.region ? 1 : 0) + (x.coach ? 1 : 0) + x.rules.length;
+  return `<div class="split"><div class="big"><div class="k">On the clock · pick ${L.draft.pick + 1}</div><div class="t">${t ? esc(team(t.id).name) : 'Draft over'}</div><div class="o">${t ? esc(owner(team(t.id))) : ''}</div>${left != null && t ? `<div class="clock num ${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>` : ''}
+    ${next.length ? `<div class="upnext"><span>Up next</span>${next.map((x) => `<b>${esc(x.name)}</b>`).join('<i>›</i>')}</div>` : ''}
+    <div class="fr">${L.teams.map((x) => `<div class="${t && x.id === t.id ? 'on' : ''}" style="--c:#${colorOf(x)}"><b>${esc(x.name)}</b><span class="num">${have(x)} of 13</span>${isHuman(x) ? `<small>${esc(owner(x))}</small>` : ''}</div>`).join('')}</div></div>
   <div style="display:grid;grid-template-rows:1fr 1fr;gap:22px"><div class="list"><h2>Last picks</h2>${L.log.slice(-4).reverse().map((x, n) => `<div class="item ${n ? '' : 'new'}"><div>${esc(x)}</div></div>`).join('') || '<div class="item dim">Nobody has picked yet.</div>'}</div>
   <div class="list"><h2>Best on the board</h2>${best.map((a) => `<div class="item">${face(a, null, 58)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · age ${a.age}</small></div><span class="r num">${overall(a)}</span></div>`).join('')}</div></div></div>`;
 }
@@ -83,11 +140,12 @@ function orderPanel() {
   <div class="list">${L.draft.order.slice(0, 8).map((id, n) => `<div class="item"><span class="r num" style="margin:0 10px 0 0;color:${n < 3 ? 'var(--hot)' : 'var(--dim)'}">${n + 1}</span><div><b>${esc(team(id).name)}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
 }
 const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft', draftPanel]],
-  season: [['Standings', standingsPanel], ['Last round', resultsPanel], ['League leaders', leadersPanel]],
-  playoffs: [['Playoffs', playoffPanel], ['Final standings', standingsPanel]], summer: [['The season', awardsPanel], ['Final standings', standingsPanel]], lottery: [['The season', awardsPanel], ['Next draft', orderPanel]] };
+  season: [['Standings', standingsPanel], ['Last round', resultsPanel], ['League leaders', leadersPanel], ['The league', mapPanel]],
+  playoffs: [['Playoffs', playoffPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], summer: [['The season', awardsPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], lottery: [['The season', awardsPanel], ['Next draft', orderPanel]] };
 
 function draw() {
   if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; $('#panel').innerHTML = `<div class="wait">${esc(problem || 'Loading…')}</div>`; return; }
+  if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · game ${L.round} of 22</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   const i = turn % set.length, key = L.phase + i + ':' + version;
   $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
