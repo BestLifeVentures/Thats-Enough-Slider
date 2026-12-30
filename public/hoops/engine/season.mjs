@@ -50,7 +50,8 @@ export function playRound(league, { fives = {} } = {}) {
   const rounds = schedule(league.teams.map((t) => t.id)), by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
   if (league.round >= rounds.length) return [];
   const out = rounds[league.round].map(([h, a], i) => {
-    const hand = (t) => { const ids = fives[t.id], five = Array.isArray(ids) && new Set(ids).size === 5 ? ids.map((id) => t.athletes.find((x) => x.id === id)) : null; return five && five.every(Boolean) ? five : undefined; };
+    // a five chosen for this one game comes first; then the lineup a manager set to play every game; else the best five
+    const hand = (t) => { const ids = fives[t.id] ?? t.lineup, five = Array.isArray(ids) && new Set(ids).size === 5 ? ids.map((id) => t.athletes.find((x) => x.id === id)) : null; return five && five.every(Boolean) ? five : undefined; };
     const g = playMatch(by[h], by[a], league.seed * 1000 + league.round * 50 + i, { homeFive: hand(by[h]), awayFive: hand(by[a]) });
     book(by[h], g.score[0], g.score[1]); book(by[a], g.score[1], g.score[0]);
     const { plays, ...kept } = g; league.games.push({ round: league.round, ...kept }); return g;

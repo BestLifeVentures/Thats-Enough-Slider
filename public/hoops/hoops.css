@@ -169,3 +169,6 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 .wpop.f{padding-left:60px;min-height:54px;display:flex;flex-direction:column;justify-content:center}.wpop .wf{position:absolute;left:8px;top:50%;margin-top:-21px;width:42px;height:42px;border-radius:11px;object-fit:cover;background:#f1ede2}
 
 .seg.spd{grid-auto-columns:34px}.seg.spd button{font-size:12px}
+
+/* a draft row never runs off the screen: the numbers wrap under the name, the Pick button keeps its place */
+.r.dr{grid-template-columns:minmax(0,1fr) auto}.dl>div{min-width:0}.dm{flex-wrap:wrap;gap:3px 10px}.dm span{white-space:nowrap}

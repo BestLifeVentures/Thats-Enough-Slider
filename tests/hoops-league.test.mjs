@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf, capOf } from '../src/hoops/league.mjs';
-import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
+import { growAfterGame, autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf, capOf } from '../src/hoops/league.mjs';
+import { playStretch, playRound, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall, playGame } from '../src/hoops/game.mjs';
 
 test('the founding draft: one board, every franchise ends with 8 athletes, a region, a coach and 3 rules under the cap', () => {
@@ -213,4 +213,24 @@ test('coaches develop and never run out; a region has three tracks; the waiver w
   assert.ok(!league.board.includes(stray) || league.teams.some((x) => x.athletes.includes(stray))); assert.ok(gone >= 1 && gone <= 3, `left the waiver wire after ${gone}`);
   const spare = league.board.filter((x) => x.kind === 'coach'); assert.equal(spare.length, 6); assert.ok(spare.every((x) => (x.unsigned ?? 0) < 3) && !league.board.includes(old), 'a coach unsigned three seasons retires and a new one comes');
   const names = [...league.teams.map((x) => x.coach), ...spare].filter(Boolean).map((x) => x.name); assert.equal(new Set(names).size, names.length, 'no two coaches share a name');
+});
+
+test('athletes change after every game: about as far as a season of stretches, nobody rockets, never past what they can reach', () => {
+  const league = autoDraft(foundLeague(55)), all = () => league.teams.flatMap((t) => t.athletes), start = Object.fromEntries(all().map((a) => [a.id, overall(a)]));
+  let ups = 0, downs = 0, first = null;
+  for (let r = 0; r < 22; r++) { playRound(league); const ch = growAfterGame(league); if (r === 0) first = ch.length; for (const c of ch) { assert.ok(c.why); c.to > c.from ? ups++ : downs++; } }
+  assert.equal(first, 0, 'one game is too little to judge anyone on');
+  assert.ok(ups > 150 && ups < 400 && downs > 20, `ups ${ups} downs ${downs}`);
+  const moved = all().map((a) => overall(a) - start[a.id]); assert.ok(Math.max(...moved) <= 8 && Math.min(...moved) >= -7, `${Math.min(...moved)} to ${Math.max(...moved)}`);
+  for (const a of all()) assert.ok(overall(a) <= Math.max(a.potential, start[a.id]));
+  // several games at once keep one list of what changed
+  const l2 = autoDraft(foundLeague(56)); l2.growth = null; let n = 0; for (let r = 0; r < 6; r++) { playRound(l2); n += growAfterGame(l2, {}, { keep: true }).length; } assert.equal(l2.growth.changes.length, n);
+});
+
+test('a lineup a manager sets plays every game until it cannot', () => {
+  const league = autoDraft(foundLeague(57)), me = league.teams[0], bench = [...me.athletes].sort((a, b) => overall(a) - overall(b)).slice(0, 5).map((a) => a.id);
+  me.lineup = bench; playRound(league); const g = league.games.find((x) => x.home === me.id || x.away === me.id), mine = g.fives[g.home === me.id ? 0 : 1];
+  assert.deepEqual([...mine].sort(), [...bench].sort(), 'the five that was set played, not the best five');
+  me.lineup = [...bench.slice(0, 4), 'someone-traded-away']; playRound(league); const g2 = [...league.games].reverse().find((x) => x.home === me.id || x.away === me.id);
+  assert.equal(g2.fives[g2.home === me.id ? 0 : 1].length, 5); assert.ok(!g2.fives[g2.home === me.id ? 0 : 1].includes('someone-traded-away'), 'a lineup with someone gone falls back to the best five');
 });

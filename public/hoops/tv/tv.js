@@ -32,7 +32,11 @@ async function load() {
 // ---------- moments and the live game (Miles 2026-12-30: the TV is the broadcast) ----------
 // The TV compares each look at the league with the one before. One new pick, a trade going through or a title takes over the
 // screen for a few seconds; one new round of games plays the game a person is in, on the court, before the scores show.
-let seen = null, LIVE = null, momentT = null, loading = null;
+let seen = null, LIVE = null, momentT = null, loading = null, pin = null, pinPhase = '', screens = 1;
+const setPin = (v) => { pin = v; pinPhase = L?.phase || ''; shown = ''; draw(); };
+document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-pin]'); if (b) setPin(b.dataset.pin === 'auto' ? null : +b.dataset.pin); });
+document.addEventListener('keydown', (e) => { if (e.target?.tagName === 'INPUT' || !L) return; const at = pin ?? -1;
+  if (e.key === 'ArrowRight') setPin(at + 1 >= screens ? 0 : at + 1); else if (e.key === 'ArrowLeft') setPin(at <= 0 ? screens - 1 : at - 1); else if (e.key === 'Escape' || e.key === 'a' || e.key === 'A' || e.key === '0') setPin(null); });
 const holding = (c) => L.teams.flatMap((x) => [...x.athletes, x.coach, x.region, ...x.rules]).find((y) => y && y.id === c);
 function moment(kicker, title, sub, img = '', color = '131a2b') {
   const el = $('#moment'); el.innerHTML = `<div class="mo" style="--c:#${color}">${img}<div class="k">${esc(kicker)}</div><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
@@ -121,7 +125,10 @@ function boardPanel() {
 function mapPanel() {
   const held = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t]));
   const shapes = Object.entries(MAP).map(([name, pts], n) => { const t = held[name], hu = t && isHuman(t), cx = pts.reduce((x, q) => x + q[0], 0) / pts.length, cy = pts.reduce((x, q) => x + q[1], 0) / pts.length;
-    const label = hu ? `<text class="mn" x="${cx}" y="${cy}">${esc(owner(t))}</text><text class="mt" x="${cx}" y="${cy + 2.6}">${esc(t.name)}</text>` : t ? `<text class="mc" x="${cx}" y="${cy + 0.5}">${esc(t.name)}</text>` : `<text class="mr" x="${cx}" y="${cy + 0.5}">${esc(name)}</text>`;
+    // how wide the region is where the words sit: the letters shrink until the longest line fits inside it
+    const wide = (() => { const xs = []; for (let k = 0; k < pts.length; k++) { const [x1, y1] = pts[k], [x2, y2] = pts[(k + 1) % pts.length]; if ((y1 - cy) * (y2 - cy) <= 0 && y1 !== y2) xs.push(x1 + ((cy - y1) / (y2 - y1)) * (x2 - x1)); } return xs.length >= 2 ? Math.max(...xs) - Math.min(...xs) : 8; })();
+    const fit = (text, most) => Math.max(0.8, Math.min(most, (wide * 0.82) / (Math.max(3, text.length) * 0.56))).toFixed(2);
+    const label = hu ? `<text class="mn" x="${cx}" y="${cy}" style="font-size:${fit(owner(t), 2.1)}px">${esc(owner(t))}</text><text class="mt" x="${cx}" y="${cy + 1.9}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text>` : t ? `<text class="mc" x="${cx}" y="${cy + 0.5}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text>` : `<text class="mr" x="${cx}" y="${cy + 0.5}" style="font-size:${fit(name, 1.2)}px">${esc(name)}</text>`;
     return `<g style="animation-delay:${n * 50}ms"><polygon points="${pts.map((q) => q.join(',')).join(' ')}" fill="${t ? '#' + colorOf(t) : '#e6e1d4'}" fill-opacity="${hu ? 1 : t ? 0.22 : 1}"/>${label}</g>`; }).join('');
   const people = L.teams.filter(isHuman);
   return `<div class="mapwrap"><svg viewBox="0 0 102 64" class="tvmap">${shapes}</svg><div class="mapkey">${people.length} manager${people.length === 1 ? '' : 's'} · ${L.teams.length - people.length} run by the computer</div></div>`;
@@ -196,9 +203,11 @@ function draw() {
     if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
   if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · game ${L.round} of 22</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
-  const i = L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
+  if (pin != null && (pin >= set.length || pinPhase !== L.phase)) pin = null;   // a new part of the season: back to turning
+  const i = pin != null ? pin : L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
+  screens = set.length;
   $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
   if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; fillQr(p); }
-  $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="dots">${set.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</span>`;
+  $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="pick">${set.length > 1 ? `<button data-pin="auto" class="${pin == null ? 'on' : ''}">Auto</button>${set.map(([name], n) => `<button data-pin="${n}" class="${n === i ? (pin == null ? 'now' : 'on') : ''}">${esc(name)}</button>`).join('')}` : ''}</span>`;
 }
 loading = setInterval(load, code ? 5000 : 2000); load(); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);

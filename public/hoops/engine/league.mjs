@@ -458,7 +458,20 @@ const STAT_WORD = { pts: 'points', ast: 'assists', reb: 'rebounds', stl: 'steals
  * that athlete's success in that attribute counts double. Returns every change with its reason.
  */
 const GAINS_A_STRETCH = 3, CATCH_MOST = 4, CATCH_PER = 3;
-export function growAfterStretch(league, fromRound, toRound, focus = {}) {
+/**
+ * After every game (Miles 2026-12-30: "can each game count and changes happen as they need to?"). The same rules as a stretch,
+ * read over the last GROW_WINDOW games, with each chance cut to one game's share, so a season moves athletes about as far as
+ * three stretches did. keep adds to the changes already listed (several games played at once).
+ */
+export const GROW_WINDOW = 7;
+export function growAfterGame(league, focus = {}, { keep = false } = {}) {
+  const to = league.round, from = Math.max(0, to - GROW_WINDOW), was = keep ? league.growth?.changes || [] : [];
+  // nobody rockets: at most GAINS_A_STRETCH + 1 gains in any GROW_WINDOW games, the same ceiling a stretch had
+  const log = (league.grew ||= {}); for (const id of Object.keys(log)) { log[id] = log[id].filter((r) => r > to - GROW_WINDOW && r <= to); if (!log[id].length) delete log[id]; }
+  const changes = growAfterStretch(league, from, to, focus, { share: 1.2 / GROW_WINDOW /* 1.2: measured 2026-12-30 over 12 seasons so a season moves athletes as far as three stretches did (0.79 against 0.82 Overall on average) */, ok: (id) => (log[id]?.length || 0) <= GAINS_A_STRETCH, mark: (id) => (log[id] ||= []).push(to) });
+  league.growth = { round: to, changes: [...was, ...changes] }; return changes;
+}
+export function growAfterStretch(league, fromRound, toRound, focus = {}, { share = 1, ok = () => true, mark = () => {} } = {}) {
   const r = rng(league.seed * 131 + league.season * 17 + toRound), games = league.games.filter((g) => g.round >= fromRound && g.round < toRound), line = {};
   for (const g of games) g.fives.forEach((five) => { for (const id of five) { const st = g.stat?.[id]; if (!st) continue; const x = (line[id] ||= { g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); x.g++; for (const k of Object.keys(STAT_WORD)) x[k] += st[k]; } });
   const need = Math.max(2, Math.floor((toRound - fromRound) / 2)), played = [];
@@ -476,9 +489,9 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
       const said = `${(p.s[st] / p.s.g).toFixed(1)} ${STAT_WORD[st]} a game`;
       // How far one change goes: a strong showing moves more. Growing athletes jump furthest; an athlete slowing with age can drop fast.
       const size = (most) => Math.max(1, Math.min(most, 1 + Math.floor(r() * most * 0.75 + Math.max(0, Math.abs(diff) - 0.5))));
-      if (roll < up && gained < GAINS_A_STRETCH && overall(p.a) < p.a.potential && p.a[attr] < 99) { const was = p.a[attr]; p.a[attr] = Math.min(99, was + size(stage === 'growing' ? 4 : 2)); while (overall(p.a) > p.a.potential && p.a[attr] > was + 1) p.a[attr]--;   // never past what they can reach
+      if (roll < up * share && gained < GAINS_A_STRETCH && ok(p.a.id) && overall(p.a) < p.a.potential && p.a[attr] < 99) { mark(p.a.id); const was = p.a[attr]; p.a[attr] = Math.min(99, was + size(stage === 'growing' ? 4 : 2)); while (overall(p.a) > p.a.potential && p.a[attr] > was + 1) p.a[attr]--;   // never past what they can reach
         p.up = gained + 1; changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${diff > 0.4 && p.s[st] > 0 && st !== 'to' ? ', better than their number' : diff > 0.4 && st === 'to' ? ', careful with the ball' : stage === 'growing' ? ' · still growing' : ''}${foc ? ' · your Focus' : ''}` }); }
-      else if (roll > 1 - down && p.a[attr] > 40) { const was = p.a[attr]; p.a[attr] = Math.max(40, was - size(stage === 'slowing' ? 3 : 1)); changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
+      else if (roll > 1 - down * share && p.a[attr] > 40) { const was = p.a[attr]; p.a[attr] = Math.max(40, was - size(stage === 'slowing' ? 3 : 1)); changes.push({ team: p.t.id, id: p.a.id, name: p.a.name, attr, from: was, to: p.a[attr], why: `${said}${stage === 'slowing' ? ' · slowing with age' : ', well short of their number'}` }); }
     }
   }
   // The bench grows too, in practice (Miles 2026-12-30: no energy system; the bench is "for developmental purposes"). A young athlete
@@ -487,10 +500,10 @@ export function growAfterStretch(league, fromRound, toRound, focus = {}) {
   for (const t of league.teams) for (const a of t.athletes) { if (did.has(a.id) || stageOf(a) !== 'growing') continue; let got = 0;
     for (const attr of ATTRS) { const room = a.potential - overall(a); if (room <= 0 || got >= 2 || a[attr] >= 99) break;
       const foc = (focus[t.id] || []).some((f) => f.id === a.id && f.attr === attr);
-      if (r() < 0.1 + Math.min(0.2, Math.max(0, room - 6) * 0.015) + (t.region?.trains === attr ? trainBoost(t.region) : 0) + (foc ? 0.1 : 0)) { const was = a[attr]; a[attr] = Math.min(99, was + 1 + (r() < 0.4 ? 1 : 0)); while (overall(a) > a.potential && a[attr] > was + 1) a[attr]--; got++; changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `in practice${foc ? ' · your Focus' : ''}` }); } } }
+      if (r() < share * (0.1 + Math.min(0.2, Math.max(0, room - 6) * 0.015) + (t.region?.trains === attr ? trainBoost(t.region) : 0) + (foc ? 0.1 : 0)) && ok(a.id)) { mark(a.id); const was = a[attr]; a[attr] = Math.min(99, was + 1 + (r() < 0.4 ? 1 : 0)); while (overall(a) > a.potential && a[attr] > was + 1) a[attr]--; got++; changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `in practice${foc ? ' · your Focus' : ''}` }); } } }
   // An athlete still far below what they can reach closes the gap every stretch, playing or not: 2 to 4 points in what they do best.
   // This is what lets a rare star who starts at 68 become a 95 by their late twenties (measured 2026-12-30).
-  for (const t of league.teams) for (const a of t.athletes) { const room = a.potential - overall(a); if (stageOf(a) !== 'growing' || room < 8) continue;
+  for (const t of league.teams) for (const a of t.athletes) { const room = a.potential - overall(a); if (stageOf(a) !== 'growing' || room < 8) continue; if (share < 1 && (r() >= share || !ok(a.id))) continue; mark(a.id);
     const foc = (focus[t.id] || []).find((f) => f.id === a.id && ATTRS.includes(f.attr)), attr = foc && a[foc.attr] < 96 ? foc.attr : [...ATTRS].filter((k) => a[k] < 96).sort((x, y) => a[y] - a[x])[0]; if (!attr) continue;
     const was = a[attr]; a[attr] = Math.min(99, was + Math.min(CATCH_MOST, Math.floor(room / CATCH_PER))); changes.push({ team: t.id, id: a.id, name: a.name, attr, from: was, to: a[attr], why: `growing into what they can be${foc && attr === foc.attr ? ' · your Focus' : ''}` }); }
   league.growth = { round: toRound, changes }; return changes;
