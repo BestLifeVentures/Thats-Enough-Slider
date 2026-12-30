@@ -327,8 +327,9 @@ export function develop(r, a, trains) {
 /**
  * The summer after the playoffs: everyone ages and changes, contracts run down, the oldest retire, a rookie class arrives,
  * and the draft order is set by the lottery. keep(team, card) says whether a franchise re-signs an expiring card (at its price tag).
+ * drop(team, rule) says a manager let a house rule go; house rules never expire by themselves.
  */
-export function endSeason(league, result, { keep, work = [] } = {}) {
+export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
@@ -336,6 +337,10 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
     const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
     for (const c of cards) {
+      // A house rule stays with its franchise: no contract runs down and nothing is paid again (Miles 2026-12-29: not redrafted
+      // every year). It leaves only when its manager lets it go in the summer (drop); then it joins the board and the next draft
+      // fills the open place.
+      if (c.kind === 'rule') { if (!(drop && drop(t, c))) continue; t.rules.splice(t.rules.indexOf(c), 1); const ids = t.rules.map((x) => x.rule); t.home = [ids[0], ids[1] ?? ids[0]]; t.away = ids[2] ?? ids[0]; delete c.paid; c.unsigned = 0; league.board.push(c); league.log.push(`${t.name} let ${c.name} go.`); continue; }
       c.seasons--;
       if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
       const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
