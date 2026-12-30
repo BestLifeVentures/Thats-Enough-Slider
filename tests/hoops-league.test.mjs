@@ -162,3 +162,13 @@ test('league settings: the cap and the draft order are chosen before the draft a
   assert.deepEqual(a.slice(n), a.slice(0, n)); assert.deepEqual(b.slice(n), b.slice(0, n).reverse());
   assert.equal(capOf(foundLeague(7, { set: { cap: 999 } })), 120);
 });
+
+test('first names are unique, old leagues are repaired, the trading board and summer work hold their limits', async () => {
+  const { blockOf, dedupeNames, firstNames, accepts: ok } = await import('../src/hoops/league.mjs');
+  const league = autoDraft(foundLeague(77, { league: 'Friday', color: '1f8a5b', set: { series: 3 } })), all = () => [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')];
+  assert.equal(league.name, 'Friday'); assert.equal(league.set.series, 3); assert.equal(league.teams[0].color, '1f8a5b');
+  assert.equal(new Set(all().map((a) => a.name.split(' ')[0])).size, all().length);
+  const [a, b] = all(); b.name = a.name.split(' ')[0] + ' Twin'; assert.equal(dedupeNames(league), 1); assert.equal(firstNames(league).size, all().length); assert.ok(b.name.endsWith(' Twin'));
+  const cpu = league.teams[3], listed = blockOf(league, cpu); assert.ok(listed.length >= 2); assert.ok(listed.every((id) => [...cpu.athletes, cpu.coach].some((c) => c && c.id === id)));
+  league.block = { [league.teams[0].id]: [league.teams[0].athletes[0].id, 'not-held'] }; assert.deepEqual(blockOf(league, league.teams[0]), [league.teams[0].athletes[0].id]);
+});

@@ -1,19 +1,22 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice, pickFive } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
 export const FACES = 144;
 export function nextFace(league, r) { const used = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.face).filter((f) => f != null)); const start = Math.floor(r() * FACES); for (let i = 0; i < FACES; i++) { const f = (start + i * 7) % FACES; if (!used.has(f)) return f; } return start; }
 export const ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
-const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox'];
+// One first name to an athlete: nobody in a league shares one (Miles 2026-12-30). 242 names; a league holds about 170 athletes at most.
+export const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox', 'Ace', 'Abel', 'Ada', 'Alba', 'Amos', 'Andre', 'Anya', 'Arlo', 'Asa', 'Ash', 'Aya', 'Bea', 'Beck', 'Blu', 'Bram', 'Bree', 'Brio', 'Cade', 'Cal', 'Cam', 'Cato', 'Ciro', 'Clay', 'Cleo', 'Cole', 'Dara', 'Dash', 'Dax', 'Dean', 'Deja', 'Demi', 'Dion', 'Drew', 'Duke', 'Ebo', 'Eden', 'Edie', 'Elio', 'Ember', 'Emre', 'Enzo', 'Esme', 'Ezra', 'Faye', 'Finn', 'Flo', 'Ford', 'Gabe', 'Gale', 'Gem', 'Gio', 'Grey', 'Gus', 'Hana', 'Hugo', 'Ike', 'Ines', 'Iris', 'Isa', 'Jace', 'Jade', 'Jai', 'Jem', 'Jett', 'Joss', 'Jude', 'Kai', 'Kali', 'Kato', 'Keo', 'Kian', 'Koa', 'Kya', 'Lane', 'Lev', 'Lexi', 'Liv', 'Loa', 'Lola', 'Luca', 'Lyle', 'Mack', 'Mae', 'Mali', 'Mars', 'Maz', 'Mika', 'Milo', 'Mira', 'Nash', 'Nell', 'Neo', 'Nico', 'Niko', 'Noor', 'Nova', 'Nyx', 'Obi', 'Omar', 'Ona', 'Orin', 'Otis', 'Otto', 'Paz', 'Penn', 'Perry', 'Poe', 'Remy', 'Reza', 'Rhys', 'Rio', 'Roan', 'Roux', 'Rory', 'Rumi', 'Ryo', 'Sage', 'Saul', 'Seb', 'Shai', 'Shea', 'Sia', 'Silas', 'Sora', 'Suki', 'Taj', 'Tala', 'Teo', 'Tess', 'Theo', 'Tia', 'Tobi', 'Trey', 'Tru', 'Tye', 'Ugo', 'Uri', 'Vada', 'Veda', 'Vic', 'Vito', 'Wade', 'Wren', 'Yael', 'Yara', 'Yuki', 'Zane', 'Zara', 'Zeke', 'Zia', 'Zola', 'Zuri', 'Amara', 'Baz', 'Bodhi', 'Caio', 'Dre', 'Eamon', 'Femi', 'Goran', 'Hiro', 'Imani', 'Jovi', 'Kenji', 'Lazlo', 'Malik', 'Nadia', 'Osric', 'Pilar', 'Quade', 'Rafa', 'Soren', 'Tariq', 'Ulla', 'Vesper', 'Waylon', 'Xiomara', 'Yosef', 'Zenon', 'Anouk', 'Bruno', 'Cosmo', 'Dalia', 'Elan', 'Fable', 'Gideon', 'Indy', 'Jonah', 'Leif', 'Mateo', 'Nyla', 'Ozzy', 'Priya', 'Rocco', 'Stellan', 'Tatum', 'Umi', 'Viggo', 'Wilder', 'Xavi', 'Yves', 'Zephyr'];
 const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
 const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe'];
 const WORD = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
 
 /** A new athlete for the board. Rookies are 19 to 21 with room to grow; the rest already have a past. */
-export function newAthlete(r, id, { rookie = false } = {}) {
-  const a = makeAthlete(r, { id, name: FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)] });
+export function newAthlete(r, id, { rookie = false, used = null } = {}) {
+  const fi = Math.floor(r() * FIRST.length), last = LAST[Math.floor(r() * LAST.length)]; let first = FIRST[fi];
+  if (used) { for (let k = 0; k < FIRST.length && used.has(first); k++) first = FIRST[(fi + 1 + k) % FIRST.length]; used.add(first); }   // the next free name; only a league with more athletes than names repeats one
+  const a = makeAthlete(r, { id, name: first + ' ' + last });
   a.age = rookie ? 19 + Math.floor(r() * 3) : 22 + Math.floor(r() * 11);
   a.rookie = rookie;
   if (rookie) for (const k of ATTRS) a[k] = Math.max(45, a[k] - 8);
@@ -27,18 +30,27 @@ const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % 
 
 /** A league and its founding board: every kind of card on one board. */
 /** League settings chosen before the draft: the cap, seconds a pick (0 = no limit), and whether the first draft turns around each round. */
-export const SETTINGS = { cap: [100, 120, 140], seconds: [30, 60, 90, 0], order: ['snake', 'straight'] };
+export const SETTINGS = { cap: [100, 120, 140], seconds: [30, 60, 90, 0], order: ['snake', 'straight'], series: [1, 3, 7] };
+/** First names in use, for handing out a free one. */
+export const firstNames = (league) => new Set([...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')].map((a) => a.name.split(' ')[0]));
+/** A league begun before names were unique: every athlete after the first with a first name gets a free one. Returns how many changed. */
+export function dedupeNames(league) {
+  const all = [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')], seen = new Set(), dup = [];
+  for (const a of all) { const f = a.name.split(' ')[0]; if (seen.has(f)) dup.push(a); else seen.add(f); }
+  for (const a of dup) { const free = FIRST.find((n) => !seen.has(n)); if (!free) break; seen.add(free); a.name = free + a.name.slice(a.name.indexOf(' ')); }
+  return dup.length;
+}
 export const capOf = (league) => league?.set?.cap ?? CAP;
-export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', set = {} } = {}) {
-  const r = rng(seed), board = [];
+export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', league = 'My league', color = null, set = {} } = {}) {
+  const r = rng(seed), board = [], used = new Set();
   const faces = Array.from({ length: FACES }, (_, i) => i); for (let i = FACES - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
-  for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2 }); a.face = faces[i % FACES]; board.push(a); }
+  for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2, used }); a.face = faces[i % FACES]; board.push(a); }
   REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
   for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
   for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: rulePrice(id) });
-  const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
+  const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, ...(i === you && color ? { color } : {}), region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  return { seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { versus: !!set.versus, cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake' }, phase: 'draft', log: [] };
+  return { name: league, seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { versus: !!set.versus, cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake', series: SETTINGS.series.includes(set.series) ? set.series : 1 }, phase: 'draft', log: [] };
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
@@ -253,10 +265,24 @@ export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0
   }
   return null;
 }
+/**
+ * The trading board: what a franchise says it is open to trading. A person lists anything they hold (league.block[teamId]).
+ * A franchise the computer runs lists the two best-paid athletes outside its best five, and its head coach when the coach is the weakest kind.
+ */
+export function blockOf(league, team) {
+  const held = assetsOf(league, team);
+  if (team.human || team.you) return (league.block?.[team.id] || []).filter((id) => held.some((c) => c.id === id));
+  if (team.athletes.length < 7 || !team.region) return [];
+  const five = new Set(pickFive(team.athletes, { floor: team.region.floor }).map((a) => a.id));
+  const out = team.athletes.filter((a) => !five.has(a.id)).sort((a, b) => (b.paid ?? 0) - (a.paid ?? 0) || a.id.localeCompare(b.id)).slice(0, 2).map((a) => a.id);
+  if (team.coach && (team.coach.strength || 1) === 1) out.push(team.coach.id);
+  return out;
+}
 /** Would a franchise the computer runs say yes? It wants at least as much as it gives; a Shift point counts as one. */
 export function accepts(league, teamId, gets = [], gives = [], shiftGets = 0, shiftGives = 0) {
   const all = league.teams.flatMap((t) => assetsOf(league, t)), val = (ids) => ids.reduce((x, id) => x + tradeValue(all.find((c) => c.id === id)), 0);
-  return val(gets) + shiftGets >= val(gives) + shiftGives;
+  const team = league.teams.find((t) => t.id === teamId), open = new Set(team ? blockOf(league, team) : []);   // what it listed on the trading board goes for a little less
+  return val(gets) + shiftGets >= gives.reduce((x, id) => x + tradeValue(all.find((c) => c.id === id)) * (open.has(id) ? 0.85 : 1), 0) + shiftGives;
 }
 /** How one-sided a trade is, as the share of everything in it that goes one way. 50 is even; 75 and up is flagged for the league. */
 export function lopsided(league, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
@@ -333,7 +359,8 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
-    for (const w of (Array.isArray(work) ? (t.you ? work : []) : work[t.id] || []).slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { a[w.attr] = Math.min(99, a[w.attr] + 2); const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = 'worked with you'; } } }
+    for (const w of (Array.isArray(work) ? (t.you ? work : []) : work[t.id] || []).slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { const was = a[w.attr]; for (let n = 0; n < 2; n++) if (a[w.attr] < 99 && overall(a) < a.potential) a[w.attr]++;   // summer work: up to 2 points where you chose, never past what they can reach
+      const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = a[w.attr] > was ? `summer work: ${WORD[w.attr]} ${was} → ${a[w.attr]}` : 'summer work: already at what they can reach'; } } }
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
     const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
     for (const c of cards) {
@@ -355,7 +382,8 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   for (const t of league.teams) { const m = abilities(t); for (const k of Object.keys(m)) m[k] = Math.min(10, m[k] + 1); }
   league.looks = {};
   league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
-  for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true }); a.face = nextFace(league, r); league.board.push(a); }
+  const used = firstNames(league);
+  for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true, used }); a.face = nextFace(league, r); league.board.push(a); }
   const aw = awards(league); league.lastRate = aw.rate;
   (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
