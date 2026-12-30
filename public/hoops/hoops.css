@@ -49,7 +49,7 @@ button.chip{cursor:pointer}
 input.name{width:100%;font:inherit;font-size:18px;font-weight:700;padding:13px 14px;border-radius:14px;border:2px solid var(--line);background:#fff;margin-bottom:11px}
 select{font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:#fff}
 /* the three kinds of card besides athletes */
-.kc{display:grid;grid-template-columns:54px 1fr auto;gap:12px;align-items:center}
+.kc{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
 .em{width:54px;height:66px;border-radius:11px;background:var(--ink);display:grid;place-items:center;overflow:hidden;position:relative}
 .em svg{width:100%;height:100%}.em.rule{background:var(--c)}.em.coach{background:#27364f}
 .tick{font-size:12.5px;color:var(--dim);height:34px;overflow:hidden}
@@ -87,10 +87,12 @@ select{font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line
 .rcard{animation:rise .3s ease-out}
 .kc small{display:block;font-size:12px;color:var(--dim)}
 /* standings */
-.st{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px 44px 1fr auto;gap:11px;align-items:center;width:100%;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.st{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px 66px 1fr auto;gap:11px;align-items:center;width:100%;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
 .st:first-of-type{border-top:0}.st .pos{font-size:12.5px;font-weight:800;color:var(--dim);text-align:center}
-.st img,.st>i{width:44px;height:44px;border-radius:12px;object-fit:cover;background:#eceae3;display:block}
+.st img,.st>i{width:66px;height:44px;border-radius:9px;object-fit:cover;background:#eceae3;display:block}
 .st b{font-size:14.5px}.st .rec{font-size:17px}.st .rec span{color:var(--dim);font-weight:600}
 .wl{display:flex;height:7px;border-radius:7px;background:#eceae3;overflow:hidden;margin-top:6px}
 .wl u{background:var(--ink);border-radius:7px 0 0 7px}.wl s{background:#cfcabd}
 .st.me{background:#fff7ef;margin:0 -14px;padding-left:14px;padding-right:14px;width:calc(100% + 28px);box-shadow:inset 3px 0 var(--hot)}.st.me .wl u{background:var(--hot)}
+.tstat{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.tstat b{display:block;font-size:15px}.tstat span{font-size:9.5px;color:var(--dim);letter-spacing:.05em;text-transform:uppercase;font-weight:700}
+.em.wide{width:84px;height:56px;border-radius:9px}

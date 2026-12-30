@@ -58,7 +58,7 @@ const wordmark = (g) => `<div class="wm" style="--c:var(--${plusOf(g)})">${REGIO
 const regionCard = (g, right = '') => `<div class="card rcard">${wordmark(g)}<div class="chips" style="margin:10px 0 6px">${floorChips(g)}</div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="sm-t dim">${g.crowd[0].toUpperCase() + g.crowd.slice(1)} crowd · trains ${W[g.trains]}<br>The floor changes both fives.</div><div class="rt">${right}</div></div></div>`;
 
 const emblem = (c) => {
-  if (c.kind === 'region') return `<div class="em">${MAP[c.name] ? `<img src="${art(c.name, 'f_auto,q_auto,w_216,h_264,c_fill')}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : `<svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg>`}</div>`;
+  if (c.kind === 'region') return `<div class="em ${MAP[c.name] ? 'wide' : ''}">${MAP[c.name] ? `<img src="${art(c.name, 'f_auto,q_auto,w_252,c_limit')}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : `<svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg>`}</div>`;
   if (c.kind === 'coach') return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="13" y="14" width="28" height="38" rx="4" fill="#f6f3ec"/><rect x="21" y="10" width="12" height="8" rx="3" fill="#e4572e"/><path d="M19 28h16M19 35h16M19 42h9" stroke="var(--${c.lifts})" stroke-width="3" stroke-linecap="round"/></svg></div>`;
   return `<div class="em rule" style="--c:var(--${c.favors})"><svg viewBox="0 0 54 66"><rect x="8" y="8" width="38" height="50" rx="6" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55"/><circle cx="27" cy="33" r="11" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 33h22M27 22v22" stroke="#fff" stroke-width="2" opacity=".7"/></svg></div>`;
 };
@@ -73,6 +73,31 @@ const fiveOf = (t, ids) => coached(t, ids.map((id) => t.athletes.find((a) => a.i
 function replay(g) {
   const h = team(g.home), a = team(g.away);
   return { h, a, hf: fiveOf(h, g.fives[0]), af: fiveOf(a, g.fives[1]), full: playGame(fiveOf(h, g.fives[0]), fiveOf(a, g.fives[1]), g.setting, g.seed, { log: true }) };
+}
+
+// ---------- season stats, added up from the games already played ----------
+const STAT = [['pts', 'Pts'], ['ast', 'Ast'], ['reb', 'Reb'], ['stl', 'Stl'], ['blk', 'Blk'], ['to', 'TO']];
+function seasonStats() {
+  const by = {}, teams = {};
+  for (const g of L.games) [g.home, g.away].forEach((tid, side) => {
+    const T = (teams[tid] ||= { g: 0, pf: 0, pa: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); T.g++; T.pf += g.score[side]; T.pa += g.score[1 - side];
+    for (const id of g.fives[side]) { const st = g.stat?.[id]; if (!st) continue; const a = (by[id] ||= { id, team: tid, g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); a.g++; a.team = tid; for (const [k] of STAT) { a[k] += st[k]; if (k !== 'pts') T[k] += st[k]; } }
+  });
+  return { by, teams };
+}
+const per = (n, g) => (g ? (n / g).toFixed(1) : '0.0');
+const nameOf = (id) => (L.teams.flatMap((t) => t.athletes).find((a) => a.id === id) || L.board.find((a) => a.id === id))?.name || 'Gone';
+function teamStatsCard(t) {
+  const { by, teams } = seasonStats(), T = teams[t.id]; if (!T) return '';
+  const rows = Object.values(by).filter((a) => t.athletes.some((x) => x.id === a.id)).sort((p, q) => q.pts / q.g - p.pts / p.g);
+  return `<div class="card"><div class="eye"><span>Team · a game</span><span>${T.g} played</span></div><div class="tstat">${[['For', T.pf], ['Against', T.pa], ['Ast', T.ast], ['Reb', T.reb], ['Stl', T.stl], ['Blk', T.blk], ['TO', T.to]].map(([n, v]) => `<div><b class="num">${per(v, T.g)}</b><span>${n}</span></div>`).join('')}</div></div>
+  <div class="card"><div class="eye"><span>Athletes · a game</span><span>this season</span></div><div class="r" style="grid-template-columns:minmax(0,1fr) 16px repeat(6,29px);gap:4px"><span></span><span class="cap rt">G</span>${STAT.map(([, n]) => `<span class="cap rt">${n}</span>`).join('')}</div>
+  ${rows.map((a) => `<button class="r" style="grid-template-columns:minmax(0,1fr) 16px repeat(6,29px);gap:4px" data-act="athlete" data-v="${a.id}"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nameOf(a.id).replace(/^(\S+) (\S)\S*$/, '$1 $2.'))}</b><span class="num dim rt">${a.g}</span>${STAT.map(([k]) => `<span class="num rt">${per(a[k], a.g)}</span>`).join('')}</button>`).join('')}</div>`;
+}
+function leadersCard() {
+  const { by } = seasonStats(), k = ui.lead || 'pts', list = Object.values(by).filter((a) => a.g >= 3).sort((p, q) => q[k] / q.g - p[k] / p.g).slice(0, 5); if (!list.length) return '';
+  return `<div class="card"><div class="eye"><span>League leaders · a game</span></div><div class="seg" style="margin-bottom:6px">${STAT.slice(0, 5).map(([id, n]) => `<button class="${k === id ? 'on' : ''}" data-act="lead" data-v="${id}">${n}</button>`).join('')}</div>
+  ${list.map((a, n) => `<button class="r" style="grid-template-columns:22px 1fr auto" data-act="athlete" data-v="${a.id}"><span class="rank">${n + 1}</span><div><b>${esc(nameOf(a.id))}</b><small>${esc(team(a.team)?.name || '')}</small></div><b class="num" style="font-size:17px">${per(a[k], a.g)}</b></button>`).join('')}</div>`;
 }
 
 // ---------- screens ----------
@@ -118,8 +143,9 @@ function leagueScreen() {
   ${games.length ? `<div class="card"><div class="eye"><span>Your games</span><span>tap one</span></div>${games.slice(-STRETCHES[Math.max(0, (i < 0 ? 3 : i) - 1)] || -8).reverse().map((g) => { const home = g.home === m.id, mine = g.score[home ? 0 : 1], theirs = g.score[home ? 1 : 0];
     return `<button class="r" style="grid-template-columns:1fr auto" data-act="game" data-v="${L.games.indexOf(g)}"><div><b>${home ? 'vs' : 'at'} ${esc(team(home ? g.away : g.home).name)}</b></div><b class="num ${mine > theirs ? 'up' : 'down'}">${mine > theirs ? 'W' : 'L'} ${mine}–${theirs}</b></button>`; }).join('')}</div>` : ''}
   <div class="card"><div class="eye"><span>Standings</span><span>won · lost</span></div>
-  ${table.map((t, n) => `<button class="st ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}"><span class="pos">${n + 1}</span>${t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_132,h_132,c_fill')}" alt="" loading="lazy">` : '<i></i>'}<div><b>${esc(t.name)}</b><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><b class="num rec">${t.w}<span>–${t.l}</span></b></button>`).join('')}
+  ${table.map((t, n) => `<button class="st ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}"><span class="pos">${n + 1}</span>${t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_216,c_limit')}" alt="" loading="lazy">` : '<i></i>'}<div><b>${esc(t.name)}</b><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><b class="num rec">${t.w}<span>–${t.l}</span></b></button>`).join('')}
   <div class="dim sm-t c" style="padding-top:9px">Tap a team to see it or trade with it.</div></div>
+  ${leadersCard()}
   ${L.book?.length ? `<div class="card"><div class="eye"><span>League book</span></div>${[...L.book].reverse().map((y) => { const mine = y.table.findIndex((r) => r.you) + 1; return `<div class="r" style="grid-template-columns:1fr auto"><div><b>Season ${y.season} · ${esc(y.champion)}</b><small>Champion · best record ${esc(y.table[0].name)} ${y.table[0].w}–${y.table[0].l}</small></div><span class="chip">you: ${mine}${['st', 'nd', 'rd'][mine - 1] || 'th'}</span></div>`; }).join('')}</div>` : ''}
   <div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><b>${m.shift} Shift points</b><div class="dim sm-t">1 for every 5 points you win by. Spend when the regular season ends.</div></div></div>`;
 }
@@ -138,6 +164,7 @@ function teamScreen() {
   ${stopBar}<div class="card"><div class="eye"><span>Playing · picked for this game</span><span>overall</span></div>${five.map((a, i) => row(m.athletes.find((x) => x.id === a.id), tot[i])).join('')}
     <div class="dim sm-t" style="margin-top:9px">Bars show each athlete with teammates counted in.</div></div>
   <div class="card" style="opacity:.7"><div class="eye"><span>Sitting this one</span></div>${m.athletes.filter((a) => !ids.includes(a.id)).map((a) => row(a)).join('') || '<div class="dim">Nobody.</div>'}</div>
+  ${teamStatsCard(m)}
   ${m.dead?.length ? `<div class="card"><div class="eye"><span>Still paying</span></div>${m.dead.map((d) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(d.name)}</b><small>let go · ${d.seasons} season${d.seasons > 1 ? 's' : ''} left</small></div><b class="num">${one(d.paid)}</b></div>`).join('')}</div>` : ''}
   <div class="chips">${ATTRS.map((k) => chip(k, W[k], 'o')).join('')}</div>`;
 }
@@ -207,6 +234,7 @@ function teamSheet(id) {
   return `<button class="close" data-act="close">×</button><div class="top"><b>${esc(t.name)}</b></div><div class="dim sm-t" style="margin:-8px 0 12px">${esc(t.region?.name || '')} · ${t.w}–${t.l} · cap ${one(spent(t))} of ${CAP}</div>
   ${t.region ? `<div class="card">${kindCard(t.region)}</div>` : ''}${t.coach ? `<div class="card">${kindCard(t.coach)}</div>` : ''}
   ${t.you ? '' : `<button class="btn hot" data-act="trade" data-v="${t.id}" style="margin-bottom:11px">Trade with ${esc(t.name)}</button>`}
+  ${teamStatsCard(t)}
   <div class="card"><div class="eye"><span>Athletes</span><span>overall</span></div>${t.athletes.map((a) => { const kn = t.you || knows(L, me(), a), v = kn ? a : mid(a); return `<button class="r" style="grid-template-columns:1fr auto 34px" data-act="athlete" data-v="${a.id}"><div><b>${esc(a.name)}</b><small>${a.age} · ${a.seasons} left · paid ${one(a.paid)}</small></div>${eq(v)}<b class="num rt">${kn ? '' : '~'}${overall(v)}</b></button>`; }).join('')}</div>`;
 }
 function tradeSheet(teamId) {
@@ -317,7 +345,7 @@ function draftTick() {
 }
 const acts = {
   found() { L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name: ($('#teamname').value || 'Your team').trim() }); ui.tab = 'Draft'; ui.clock = PICK_SECONDS; draftTick(); },
-  tab(v) { ui.tab = v; ui.region = null; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
+  tab(v) { ui.tab = v; ui.region = null; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.sort = v; }, close() { ui.sheet = null; }, gv(v) { ui.gameView = v; },
   athlete(v) { ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
