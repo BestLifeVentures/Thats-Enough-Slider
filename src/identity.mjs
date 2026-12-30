@@ -1,4 +1,5 @@
 import { createHmac,timingSafeEqual } from 'node:crypto';
+import { record,voiceEnabled } from './voice.mjs';
 // BLV ID. The phone proves who it is once, with a one-time code from bestlifeventures.com, and then holds a signed note:
 // { p: BLV profile, n: name, e: expiry }. It is not a BLV session and opens nothing else.
 const DAYS=30*86400000;
@@ -49,6 +50,15 @@ export async function identity(req,env,path,readState){
 
 // Draft Hoops, leagues several people play in. The phone's signed note says who it is; the league is kept in the BLV database
 // (BLV function jive-hoops). The rules stay in the game: this only carries the league there and back.
+// Is this signed-in person the league's organizer? The room remembers once it has been told; the first time, the league is asked.
+async function isOrganizer(room,who,code,env){
+ const ask=claim=>room.fetch('https://live/host?p='+encodeURIComponent(who.p)+(claim?'&claim=1':''),{method:'POST',body:'{}'});
+ let r=await ask(false);if(r.status===200)return true;if(r.status!==409)return false;
+ if(!env.BLV_ID_URL||!key(env))return false;
+ const g=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/get',{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({code,profile_id:who.p,who:who.n})}),d=await g.json().catch(()=>({}));
+ if(!g.ok||!d.me||d.state?.host!==d.me)return false;
+ r=await ask(true);return r.status===200;
+}
 export async function hoops(req,env,path){
  if(path==='/api/hoops/show'){   // a league's TV screen: read only, no sign-in, by league code
   const code=new URL(req.url).searchParams.get('code')||'';if(req.method!=='GET'||!/^[A-Za-z0-9]{6}$/.test(code))return {status:400,data:{error:'That is not a league code.'}};
@@ -62,15 +72,26 @@ export async function hoops(req,env,path){
   if(req.method==='GET')return read(await room.fetch('https://live/'));
   if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
   const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
-  const body=(await req.text()).slice(0,400),send=claim=>room.fetch('https://live/?p='+encodeURIComponent(who.p)+(claim?'&claim=1':''),{method:'POST',body});
-  let r=await read(await send(false));
-  if(r.status===409&&r.data.needHost){   // first move in this league: ask the league itself who its organizer is
-   if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'Shared leagues are not switched on here.'}};
-   const g=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/get',{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({code,profile_id:who.p,who:who.n})}),d=await g.json().catch(()=>({}));
-   if(!g.ok||!d.me||d.state?.host!==d.me)return {status:403,data:{error:'Only the organizer moves the game for everyone.'}};
-   r=await read(await send(true));
-  }
-  return r;
+  const body=(await req.text()).slice(0,400);
+  return (await isOrganizer(room,who,code,env))?read(await room.fetch('https://live/?p='+encodeURIComponent(who.p),{method:'POST',body})):{status:403,data:{error:'Only the organizer moves the game for everyone.'}};
+ }
+ // The championship, called out loud (Miles 2026-12-30): one very short line a possession, in the narrator's voice, paid from the
+ // organizer's O credits at the same price a letter as Jive Life's narrator. The last few lines are kept so the TV can say them.
+ if(path==='/api/hoops/say'){
+  const u=new URL(req.url),code=(u.searchParams.get('code')||'').toUpperCase(),sig=(u.searchParams.get('sig')||'').slice(0,90);
+  if(!/^[A-Z0-9]{6}$/.test(code)||!sig||!env.HOOPS_LIVE)return {status:400,data:{error:'That is not a league code.'}};
+  const room=env.HOOPS_LIVE.get(env.HOOPS_LIVE.idFromName('hoops:'+code));
+  if(req.method==='GET')return room.fetch('https://live/clip?sig='+encodeURIComponent(sig));   // the sound itself, for the TV
+  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
+  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
+  if(!voiceEnabled(env))return {status:503,data:{error:'The voice is switched off.'}};
+  let b;try{b=JSON.parse((await req.text()).slice(0,600))}catch{return {status:400,data:{error:'That could not be read.'}}}
+  const text=String(b.text||'').replace(/[^A-Za-z0-9 .,!'-]/g,'').replace(/\s+/g,' ').trim().slice(0,160);if(text.length<3)return {status:400,data:{error:'Nothing to say.'}};
+  if(!(await isOrganizer(room,who,code,env)))return {status:403,data:{error:'Only the organizer calls the game.'}};
+  const have=await creditsOf(who.p,env);if(have!==null&&have<text.length*VOICE_MICROS)return {status:402,data:{error:'You are out of O credits for the voice.'}};
+  const sound=await record(text,'orion',env);await chargeVoice(who.p,text.length,env);
+  await room.fetch('https://live/clip?sig='+encodeURIComponent(sig)+'&p='+encodeURIComponent(who.p),{method:'POST',body:sound});
+  return new Response(sound,{headers:{'content-type':'audio/mpeg','cache-control':'no-store'}});
  }
  const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};

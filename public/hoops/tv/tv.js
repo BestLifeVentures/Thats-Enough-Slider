@@ -109,7 +109,10 @@ function startLive(g) {
   } catch { LIVE = null; return null; }
 }
 // Watched together: the organizer taps through a playoff game on their phone, and this screen shows the same possession.
-let TOG = null, togSeen = '', togDone = '';
+let TOG = null, togSeen = '', togDone = '', sound = false; const tvAudio = new Audio();
+// A browser only plays sound after someone has pressed something on the page: the Sound button is that press.
+document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-sound]')) return; sound = !sound; if (sound) { tvAudio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; tvAudio.play().catch(() => {}); } shown = ''; draw(); });
+async function tvSay(sig) { if (!sound) return; for (let n = 0; n < 6; n++) { try { const r = await fetch('/api/hoops/say?code=' + code + '&sig=' + encodeURIComponent(sig)); if (r.ok) { if (togSeen !== sig) return; tvAudio.src = URL.createObjectURL(await r.blob()); tvAudio.play().catch(() => {}); return; } } catch { /* not ready yet */ } await new Promise((ok) => setTimeout(ok, 450)); } }
 async function togPoll() {
   if (!code || !L || L.phase !== 'playoffs') { if (TOG) { TOG = null; shown = ''; draw(); } return; }
   try { const d = await (await fetch('/api/hoops/live?code=' + code)).json(), cur = d.cur; if (!cur?.key) return;
@@ -120,7 +123,7 @@ async function togPoll() {
       const poss = []; for (const p of full.plays) (poss[p.pos - 1] ||= { pos: p.pos, side: p.side, ev: [] }).ev.push(p);
       const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
       TOG = { key: cur.key, h, a, list: poss.filter(Boolean), k: 0, faces, po: g.po }; }
-    TOG.k = Math.min(cur.k, TOG.list.length); LIVE = null; draw();
+    TOG.k = Math.min(cur.k, TOG.list.length); LIVE = null; draw(); if (cur.v === 'tv' && cur.k > 0) tvSay(sig);
     if (TOG.k >= TOG.list.length) { const key = TOG.key; setTimeout(() => { if (TOG?.key === key) { togDone = key; TOG = null; shown = ''; draw(); } }, 12000); }
   } catch { /* try again in a moment */ }
 }
@@ -239,6 +242,6 @@ function draw() {
   screens = set.length;
   $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
   if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; fillQr(p); }
-  $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="pick">${set.length > 1 ? `<button data-pin="auto" class="${pin == null ? 'on' : ''}">Auto</button>${set.map(([name], n) => `<button data-pin="${n}" class="${n === i ? (pin == null ? 'now' : 'on') : ''}">${esc(name)}</button>`).join('')}` : ''}</span>`;
+  $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span>${code ? `<button data-sound class="snd ${sound ? 'on' : ''}">${sound ? 'Sound on' : 'Sound off'}</button>` : ''}<span class="pick">${set.length > 1 ? `<button data-pin="auto" class="${pin == null ? 'on' : ''}">Auto</button>${set.map(([name], n) => `<button data-pin="${n}" class="${n === i ? (pin == null ? 'now' : 'on') : ''}">${esc(name)}</button>`).join('')}` : ''}</span>`;
 }
 loading = setInterval(load, code ? 5000 : 2000); load(); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);
