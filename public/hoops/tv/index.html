@@ -138,6 +138,13 @@ footer{display:flex;justify-content:space-between;margin-top:22px;font-size:20px
 .lpop.f{padding-left:176px;min-height:160px;display:flex;flex-direction:column;justify-content:center}.lpop.f img{position:absolute;left:20px;top:50%;margin-top:-66px;width:132px;height:132px;border-radius:26px;object-fit:cover;background:#f1ede2;box-shadow:0 0 0 4px var(--line)}
 .pick{display:flex;gap:8px;align-items:center}.pick button{font:inherit;font-size:19px;font-weight:700;color:var(--dim);background:transparent;border:2px solid transparent;border-radius:14px;padding:6px 14px;cursor:pointer}.pick button.now{color:var(--ink);border-color:var(--line)}.pick button.on{background:var(--ink);color:#fff}.pick button:focus-visible{outline:3px solid var(--hot)}
 .tvmap .mn,.tvmap .mt{stroke-width:.3px}
+/* watched together: the organizer's play-by-play */
+.lt.has b{text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:6px;text-underline-offset:8px}.lt.has small{color:#fff;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.lsc span.up{animation:pop .45s cubic-bezier(.2,1.8,.4,1)}
+.tpop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:30px;padding:30px 40px;min-width:760px;max-width:1100px;box-shadow:0 22px 60px rgba(19,26,43,.3);animation:tpin .3s both}
+@keyframes tpin{from{opacity:0;transform:translate(-50%,-46%) scale(.94)}}
+.tk{font-size:22px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);text-align:center;margin-bottom:6px}
+.tl{display:grid;grid-template-columns:120px 1fr;gap:26px;align-items:center;margin-top:16px}.tl img,.tl i{width:120px;height:120px;border-radius:24px;object-fit:cover;background:#f1ede2;display:block}
 </style></head><body>
 <div id="stage"><header id="head"></header><main id="panel"></main><footer id="foot"></footer><div id="moment" hidden></div></div>
 <script type="module" src="tv.js"></script>

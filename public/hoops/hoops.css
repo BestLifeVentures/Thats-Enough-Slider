@@ -185,3 +185,8 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 .pbl .k{display:block;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.pbl b{display:block;font-size:16.5px;line-height:1.15}.pbl small{display:block;font-size:12.5px;color:var(--dim)}
 
 .feed .num{white-space:nowrap}
+
+/* Play-by-play on the court, and the watched-together line */
+.pbc{margin-top:12px;aspect-ratio:auto;min-height:176px;display:grid;place-items:center;padding:14px}.pbc .pbm{position:relative;margin:0;width:min(100%,300px);background:rgba(255,255,255,.96);box-shadow:0 8px 22px rgba(19,26,43,.25);min-height:0}
+.pbdot{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:#e4572e;box-shadow:0 0 0 3px rgba(255,255,255,.8);opacity:0;transition:left .35s,right .35s}.pbdot.l{opacity:1;left:calc(100% - 26px)}.pbdot.r{opacity:1;left:12px}
+.pbtog{font-size:12px;font-weight:700;color:var(--dim);text-align:center;margin-bottom:10px}

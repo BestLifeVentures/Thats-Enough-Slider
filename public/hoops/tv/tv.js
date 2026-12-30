@@ -77,7 +77,7 @@ function notice() {
   if (picks > 0 && picks <= 12) { const x = [...L.taken.slice(was.taken)].reverse().find((y) => { const T = team(y.team); return T && isHuman(T); }), c = x && holding(x.id), t = x && team(x.team);   // a real manager's pick takes the screen; a computer franchise's shows in Last picks and on the board
     if (c && t && c.kind === 'athlete') return pickReveal(c, t, L.taken.indexOf(x) + 1); if (c && t) return moment(`Pick ${L.taken.indexOf(x) + 1} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   // the playoffs: when a real manager's round is played, its deciding game plays on the court
-  if (L.phase === 'playoffs' && !LIVE) { const all = Object.values(L.po?.games || {}).flat().filter((g) => g.po), key = (g) => g.po.round + '|' + g.po.pair, last = {}; for (const g of all) if (!last[key(g)] || g.po.game > last[key(g)].po.game) last[key(g)] = g;
+  if (L.phase === 'playoffs' && !LIVE && !code) { const all = Object.values(L.po?.games || {}).flat().filter((g) => g.po), key = (g) => g.po.round + '|' + g.po.pair, last = {}; for (const g of all) if (!last[key(g)] || g.po.game > last[key(g)].po.game) last[key(g)] = g;
     const fresh = Object.entries(last).filter(([k]) => !seenPo.has(k)); for (const [k] of fresh) seenPo.add(k);
     if (fresh.length && fresh.length <= 4) { const q = fresh.map(([, g]) => g); liveQueue = q.slice(1); liveAfter = null; if (!startLive(q[0])) liveNext(); return; } }
   const fresh = now.games - was.games;
@@ -107,6 +107,31 @@ function startLive(g) {
     const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); liveNext(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
     draw(); setTimeout(step, 1800); return g;
   } catch { LIVE = null; return null; }
+}
+// Watched together: the organizer taps through a playoff game on their phone, and this screen shows the same possession.
+let TOG = null, togSeen = '', togDone = '';
+async function togPoll() {
+  if (!code || !L || L.phase !== 'playoffs') { if (TOG) { TOG = null; shown = ''; draw(); } return; }
+  try { const d = await (await fetch('/api/hoops/live?code=' + code)).json(), cur = d.cur; if (!cur?.key) return;
+    const sig = cur.key + ':' + cur.k; if (sig === togSeen) { if (TOG && (d.age ?? 0) > 180000 && TOG.k < TOG.list.length) { TOG = null; shown = ''; draw(); } return; }
+    const first = !togSeen; togSeen = sig; if ((first && (d.age ?? 0) > 180000) || togDone === cur.key) return;
+    if (!TOG || TOG.key !== cur.key) { const g = Object.values(L.po?.games || {}).flat().find((x) => x.seed + ':' + x.home === cur.key); if (!g) return;
+      const h = team(g.home), a = team(g.away), five = (T, ids) => coached(T, ids.map((id) => T.athletes.find((x) => x.id === id)).filter(Boolean)), full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true });
+      const poss = []; for (const p of full.plays) (poss[p.pos - 1] ||= { pos: p.pos, side: p.side, ev: [] }).ev.push(p);
+      const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
+      TOG = { key: cur.key, h, a, list: poss.filter(Boolean), k: 0, faces, po: g.po }; }
+    TOG.k = Math.min(cur.k, TOG.list.length); LIVE = null; draw();
+    if (TOG.k >= TOG.list.length) { const key = TOG.key; setTimeout(() => { if (TOG?.key === key) { togDone = key; TOG = null; shown = ''; draw(); } }, 12000); }
+  } catch { /* try again in a moment */ }
+}
+setInterval(togPoll, 900);
+function togPanel() {
+  const { h, a, list, k, faces } = TOG, cur = list[k - 1], prev = list[k - 2], sc = cur ? cur.ev[cur.ev.length - 1].score : [0, 0], was = prev ? prev.ev[prev.ev.length - 1].score : [0, 0], cols = [colorOf(h), colorOf(a)], T = [h, a], done = k >= list.length;
+  const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score' }[p.ev] || '', small = p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '', good = ['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side;
+    return `<div class="tl">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : '<i></i>'}<div><div class="lk" style="color:#${cols[good]}">${kick}</div><div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[p.side]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}</div></div>`; };
+  const side = (n) => `<div class="lt ${n ? 'rt' : ''} ${cur && cur.side === n && !done ? 'has' : ''}" style="--c:#${cols[n]}"><i style="background:#${cols[n]}"></i><div><b>${esc(T[n].name)}</b><small>${cur && cur.side === n && !done ? 'has the ball' : esc(isHuman(T[n]) ? owner(T[n]) : T[n].region?.name || '')}</small></div></div>`;
+  return `<div class="live"><div class="lsb">${side(0)}<div class="lsc num"><span class="${sc[0] > was[0] ? 'up' : ''}">${sc[0]}</span><em>${done ? 'Final' : cur ? `${cur.pos} of ${list[list.length - 1].pos}` : 'Tip-off'}</em><span class="${sc[1] > was[1] ? 'up' : ''}">${sc[1]}</span></div>${side(1)}</div>
+  <div class="lcourt">${COURT}<div class="tpop" data-k="${k}">${done ? `<div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div>` : cur ? `<div class="tk">Possession ${cur.pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="ln dim">Tip-off</div><div class="ls">The organizer taps through the game.</div>`}</div></div></div>`;
 }
 function livePanel() {
   const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
@@ -206,6 +231,7 @@ const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft'
 function draw() {
   if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
     if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
+  if (TOG) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(TOG.a.name)} at ${esc(TOG.h.name)}</h1><div class="at">Season ${L.season} · ${TOG.po?.final ? 'The final' : 'Playoffs'}${TOG.po?.game > 1 ? ' · game ' + TOG.po.game : ''}</div>`; const box = $('#panel'), old = box.querySelector('.tpop')?.dataset.k; box.innerHTML = togPanel(); if (old && box.querySelector('.tpop')?.dataset.k === old) box.querySelector('.tpop').style.animation = 'none'; shown = 'tog'; return; }
   if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · ${LIVE.po ? 'Playoffs · round ' + (LIVE.po.round + 1) + (LIVE.po.game > 1 ? ' · game ' + LIVE.po.game : '') : `game ${L.round} of 22`}</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   if (pin != null && (pin >= set.length || pinPhase !== L.phase)) pin = null;   // a new part of the season: back to turning

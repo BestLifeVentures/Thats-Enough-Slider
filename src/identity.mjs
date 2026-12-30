@@ -56,6 +56,22 @@ export async function hoops(req,env,path){
   const r=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/show',{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({code})});
   return {status:r.status,data:await r.json().catch(()=>({error:'The league could not be reached.'}))};
  }
+ if(path==='/api/hoops/live'){   // watched together: which possession the organizer is on. Anyone with the code reads; only the organizer writes.
+  const code=(new URL(req.url).searchParams.get('code')||'').toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)||!env.HOOPS_LIVE)return {status:400,data:{error:'That is not a league code.'}};
+  const room=env.HOOPS_LIVE.get(env.HOOPS_LIVE.idFromName('hoops:'+code)),read=async r=>({status:r.status,data:await r.json().catch(()=>({}))});
+  if(req.method==='GET')return read(await room.fetch('https://live/'));
+  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
+  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
+  const body=(await req.text()).slice(0,400),send=claim=>room.fetch('https://live/?p='+encodeURIComponent(who.p)+(claim?'&claim=1':''),{method:'POST',body});
+  let r=await read(await send(false));
+  if(r.status===409&&r.data.needHost){   // first move in this league: ask the league itself who its organizer is
+   if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'Shared leagues are not switched on here.'}};
+   const g=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/get',{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({code,profile_id:who.p,who:who.n})}),d=await g.json().catch(()=>({}));
+   if(!g.ok||!d.me||d.state?.host!==d.me)return {status:403,data:{error:'Only the organizer moves the game for everyone.'}};
+   r=await read(await send(true));
+  }
+  return r;
+ }
  const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};

@@ -48,6 +48,7 @@ function publicView(r){return {...view(r),sceneImage:sceneView(r)}}
 // One small durable coordinator is intentional for the invite-only pilot: it
 // serializes room, vault and settlement writes, including cross-room life ownership.
 // No provider network call is permitted to hold the lock.
+export { HoopsLive } from './hoops-live.mjs';   // Draft Hoops, watched together: its own small room, nothing to do with a Jive Life game
 export class GameCoordinator{
  constructor(ctx,env){this.ctx=ctx;this.storage=ctx.storage;this.env=env;this.tail=Promise.resolve();this.rates=new Map();this.born=Date.now()}
  locked(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result}

@@ -37,6 +37,15 @@ class_name = "GameCoordinator"
 tag = "v1"
 new_sqlite_classes = ["GameCoordinator"]
 
+# Draft Hoops, watched together: one small room per league code (which possession the organizer is on).
+[[durable_objects.bindings]]
+name = "HOOPS_LIVE"
+class_name = "HoopsLive"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["HoopsLive"]
+
 [vars]
 MAX_PLAYTEST_ROOMS = "20"
 AI_MAX_CALLS = "360"
