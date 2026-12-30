@@ -44,7 +44,8 @@ export function onClock(league) {
   const n = league.teams.length, by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
   for (let guard = 0; guard < n * 2; guard++) {
     const round = Math.floor(league.draft.pick / n), i = league.draft.pick % n;
-    const t = by[league.draft.order[round % 2 ? n - 1 - i : i]];
+    const slot = by[league.draft.order[round % 2 ? n - 1 - i : i]];
+    const t = round < PICK_ROUNDS ? by[pickOwner(league, pickId(round + 1, slot.id))] : slot;   // a traded pick is used by whoever holds it
     if (needCount(t) > 0) return t;
     league.draft.pick++;
   }
@@ -69,7 +70,7 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
   league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);
-  if (league.phase === 'draft') { league.draft.pick++; if (!onClock(league)) league.phase = 'season'; }
+  if (league.phase === 'draft') { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); }
   return card;
 }
 /** The computer's pick: the card that helps most that it can still afford. Also used when a timer runs out. */
@@ -79,7 +80,7 @@ export function autoPick(league, teamId) {
   const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 : c.kind === 'coach' ? c.boost : c.kind === 'region' ? c.price : 1) - priceOf(league, c) * (c.kind === 'athlete' ? 0.6 : 0);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
-  if (!best) { league.draft.pick++; if (!onClock(league)) league.phase = 'season'; return null; }
+  if (!best) { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); return null; }
   return take(league, teamId, best.id, kind === 'athlete' && best.age < 25 ? 3 : 2);
 }
 export function autoDraft(league, until = () => false) { for (let t; league.phase === 'draft' && (t = onClock(league)) && !until(t);) autoPick(league, t.id); return league; }
@@ -128,38 +129,61 @@ export function look(league, teamId, athleteId) {
   ((league.looks ||= {})[teamId] ||= []).push(athleteId); return true;
 }
 
-/** What an athlete is worth to a franchise the computer runs: what they are, a share of what they may become, less for age. */
-export const tradeValue = (a) => overall(a) + (a.potential - overall(a)) * 0.3 - Math.max(0, a.age - 29) * 2;
+/** Draft picks that can be traded: the next draft's first three rounds. A pick is named by its round and the franchise it began with. */
+export const PICK_ROUNDS = 3;
+export const pickId = (round, teamId) => `pick:${round}:${teamId}`;
+export const pickOwner = (league, id) => league.picks?.[id] ?? id.split(':')[2];
+export const picksOf = (league, team) => { const out = []; for (let r = 1; r <= PICK_ROUNDS; r++) for (const t of league.teams) if (pickOwner(league, pickId(r, t.id)) === team.id) out.push({ kind: 'pick', id: pickId(r, t.id), round: r, from: t.id, name: `Round ${r} pick${t.id === team.id ? '' : ' (from ' + t.name + ')'}` }); return out; };
+/** Everything a franchise holds that can change hands. */
+export const assetsOf = (league, team) => [...team.athletes, team.coach, team.region, ...team.rules, ...picksOf(league, team)].filter(Boolean);
+/** What something is worth to a franchise the computer runs. */
+export const tradeValue = (c) => c.kind === 'pick' ? [0, 8, 4, 2][c.round] : c.kind === 'coach' ? c.boost * 2 : c.kind === 'region' ? c.price : c.kind === 'rule' ? 1
+  : overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, c.age - 29) * 2;
+const setRules = (t) => { const ids = t.rules.map((c) => c.rule); t.home = [ids[0] ?? null, ids[1] ?? ids[0] ?? null]; t.away = ids[2] ?? ids[0] ?? null; };
 /**
- * A trade between two franchises: athletes for athletes, with Shift points allowed on either side.
- * Contracts travel with the athlete. Cap room itself is never traded. The one rule: afterwards both
- * franchises fit under the cap and hold five to eight athletes. Returns why not, or null when it can go through.
+ * A trade between two franchises. Anything held can move: athletes, the head coach, the region, house rules,
+ * the next draft's first three picks, and Shift points. Contracts travel with their cards. Cap room itself is never traded.
+ * Afterwards both franchises must fit under the cap, hold five to eight athletes, exactly one region, at most one coach and three rules.
+ * Returns why not, or null when it can go through.
  */
 export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
   const A = league.teams.find((t) => t.id === aId), B = league.teams.find((t) => t.id === bId);
   if (!A || !B || A === B) return 'Pick two different franchises.';
-  const fromA = giveA.map((id) => A.athletes.find((x) => x.id === id)), fromB = giveB.map((id) => B.athletes.find((x) => x.id === id));
-  if (fromA.includes(undefined) || fromB.includes(undefined)) return 'An athlete in the trade is not on that team.';
+  const hold = (T, ids) => ids.map((id) => assetsOf(league, T).find((x) => x.id === id));
+  const fromA = hold(A, giveA), fromB = hold(B, giveB);
+  if (fromA.includes(undefined) || fromB.includes(undefined)) return 'Something in the trade is not held by that team.';
   if (!fromA.length && !fromB.length) return 'Nothing is being traded.';
   if (shiftA > A.shift || shiftB > B.shift || shiftA < 0 || shiftB < 0) return 'Not enough Shift points.';
-  const sum = (l) => l.reduce((x, c) => x + (c.paid ?? 0), 0);
+  const sum = (l) => l.reduce((x, c) => x + (c.paid ?? 0), 0), n = (l, k) => l.filter((c) => c.kind === k).length;
   for (const [T, out, inn] of [[A, fromA, fromB], [B, fromB, fromA]]) {
-    const n = T.athletes.length - out.length + inn.length;
-    if (n < 5 || n > ROSTER) return `${T.name} would have ${n} athletes. A franchise holds five to eight.`;
+    const athletes = T.athletes.length - n(out, 'athlete') + n(inn, 'athlete');
+    if (athletes < 5 || athletes > ROSTER) return `${T.name} would have ${athletes} athletes. A franchise holds five to eight.`;
+    if ((T.region ? 1 : 0) - n(out, 'region') + n(inn, 'region') !== 1) return `${T.name} must end with one region. Trade a region for a region.`;
+    if ((T.coach ? 1 : 0) - n(out, 'coach') + n(inn, 'coach') > 1) return `${T.name} would have two head coaches.`;
+    if (T.rules.length - n(out, 'rule') + n(inn, 'rule') > RULE_CARDS) return `${T.name} would hold more than three house rules.`;
     if (spent(T) - sum(out) + sum(inn) > CAP) return `${T.name} would be over the cap.`;
   }
   return null;
 }
 /** Would a franchise the computer runs say yes? It wants at least as much as it gives; a Shift point counts as one. */
 export function accepts(league, teamId, gets = [], gives = [], shiftGets = 0, shiftGives = 0) {
-  const all = league.teams.flatMap((t) => t.athletes), val = (ids) => ids.reduce((x, id) => x + tradeValue(all.find((a) => a.id === id)), 0);
+  const all = league.teams.flatMap((t) => assetsOf(league, t)), val = (ids) => ids.reduce((x, id) => x + tradeValue(all.find((c) => c.id === id)), 0);
   return val(gets) + shiftGets >= val(gives) + shiftGives;
+}
+/** How one-sided a trade is, as the share of everything in it that goes one way. 50 is even; 75 and up is flagged for the league. */
+export function lopsided(league, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
+  const all = league.teams.flatMap((t) => assetsOf(league, t)), val = (ids) => ids.reduce((x, id) => x + Math.max(0, tradeValue(all.find((c) => c.id === id))), 0);
+  const a = val(giveA) + shiftA, b = val(giveB) + shiftB; return a + b ? Math.round((Math.max(a, b) / (a + b)) * 100) : 50;
 }
 export function trade(league, aId, bId, giveA = [], giveB = [], shiftA = 0, shiftB = 0) {
   const why = cannotTrade(league, aId, bId, giveA, giveB, shiftA, shiftB); if (why) throw new Error(why);
   const A = league.teams.find((t) => t.id === aId), B = league.teams.find((t) => t.id === bId);
-  const move = (from, to, ids) => { for (const id of ids) { const x = from.athletes.find((c) => c.id === id); from.athletes.splice(from.athletes.indexOf(x), 1); to.athletes.push(x); } };
+  const move = (from, to, ids) => { for (const id of ids) { const c = assetsOf(league, from).find((x) => x.id === id);
+    if (c.kind === 'pick') { (league.picks ||= {})[c.id] = to.id; continue; }
+    if (c.kind === 'athlete') { from.athletes.splice(from.athletes.indexOf(c), 1); to.athletes.push(c); } else if (c.kind === 'rule') { from.rules.splice(from.rules.indexOf(c), 1); to.rules.push(c); }
+    else { from[c.kind] = null; to.__in = [...(to.__in || []), c]; } } };
   move(A, B, giveA); move(B, A, giveB);
+  for (const T of [A, B]) { for (const c of T.__in || []) T[c.kind] = c; delete T.__in; setRules(T); }
   A.shift += shiftB - shiftA; B.shift += shiftA - shiftB;
   league.log.push(`${A.name} and ${B.name} made a trade.`); return true;
 }
@@ -201,10 +225,11 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   league.looks = {};
   league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
   for (let i = 0; i < ROOKIES_A_SEASON; i++) league.board.push(newAthlete(r, 'a' + league.next++, { rookie: true }));
+  (league.book ||= []).push({ season: league.season, champion: result.champion.name, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);
   for (const t of league.teams) { t.w = t.l = t.pf = t.pa = 0; }
   Object.assign(league, { season: league.season + 1, round: 0, games: [], draft: { order, pick: 0 }, phase: 'draft', champion: result.champion.id });
-  if (!onClock(league)) league.phase = 'season';
+  if (!onClock(league)) (league.phase = 'season', league.picks = {});
   return changes;
 }
 export { standings, playoffs };

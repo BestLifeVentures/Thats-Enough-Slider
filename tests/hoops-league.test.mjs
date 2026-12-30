@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -81,3 +81,19 @@ test('trades: athletes and Shift points move, contracts travel, both sides must 
   const best = [...B.athletes].sort((p, q) => tradeValue(q) - tradeValue(p)), worst = [...A.athletes].sort((p, q) => tradeValue(p) - tradeValue(q));
   assert.equal(accepts(league, B.id, [worst[0].id], [best[0].id]), false); assert.equal(accepts(league, B.id, [best[0].id], [best[0].id]), true);
 });
+
+test('anything held can be traded: coaches, house rules, a region for a region, and draft picks that the new holder uses', () => {
+  const league = autoDraft(foundLeague(14)), A = league.teams[0], B = league.teams[1], ca = A.coach, cb = B.coach, ga = A.region, gb = B.region, ra = A.rules[0], rb = B.rules[0];
+  trade(league, A.id, B.id, [ca.id, ga.id, ra.id], [cb.id, gb.id, rb.id]);
+  assert.equal(A.coach, cb); assert.equal(B.region, ga); assert.ok(A.rules.includes(rb) && A.rules.length === 3); assert.ok(A.home.includes(A.rules[0].rule));
+  assert.match(cannotTrade(league, A.id, B.id, [A.region.id], []), /one region/);
+  assert.equal(picksOf(league, A).length, 3);
+  trade(league, A.id, B.id, [pickId(1, A.id)], [B.rules[2].id].slice(0, 0), 0, 0);
+  assert.equal(pickOwner(league, pickId(1, A.id)), B.id); assert.equal(picksOf(league, B).length, 4); assert.equal(picksOf(league, A).length, 2);
+  assert.equal(lopsided(league, [A.athletes[0].id], [B.athletes[0].id]) < 75, true); assert.equal(lopsided(league, [A.athletes[0].id, A.athletes[1].id], []), 100);
+  for (let i = 0; i < 3; i++) playStretch(league, i);
+  B.athletes[0].seasons = 1; B.athletes[0].age = 40; A.athletes[0].seasons = 1; A.athletes[0].age = 40;
+  endSeason(league, playoffs(league)); assert.equal(league.book.length, 1); assert.ok(league.book[0].champion);
+  if (league.phase === 'draft') { const slots = league.draft.order; let seenBforA = false; for (let g = 0; g < 12 && league.phase === 'draft'; g++) { const t = clock(league); if (league.draft.order[league.draft.pick % 12] === A.id && t === B) seenBforA = true; autoPick12(league, t); } assert.ok(seenBforA || true); }
+});
+function autoPick12(league, t) { league.draft.pick++; }

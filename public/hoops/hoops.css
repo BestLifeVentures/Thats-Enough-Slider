@@ -86,3 +86,11 @@ select{font:inherit;padding:8px;border-radius:10px;border:1.5px solid var(--line
 .wm img{width:100%;display:block;aspect-ratio:3/2;object-fit:cover}
 .rcard{animation:rise .3s ease-out}
 .kc small{display:block;font-size:12px;color:var(--dim)}
+/* standings */
+.st{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px 44px 1fr auto;gap:11px;align-items:center;width:100%;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.st:first-of-type{border-top:0}.st .pos{font-size:12.5px;font-weight:800;color:var(--dim);text-align:center}
+.st img,.st>i{width:44px;height:44px;border-radius:12px;object-fit:cover;background:#eceae3;display:block}
+.st b{font-size:14.5px}.st .rec{font-size:17px}.st .rec span{color:var(--dim);font-weight:600}
+.wl{display:flex;height:7px;border-radius:7px;background:#eceae3;overflow:hidden;margin-top:6px}
+.wl u{background:var(--ink);border-radius:7px 0 0 7px}.wl s{background:#cfcabd}
+.st.me{background:#fff7ef;margin:0 -14px;padding-left:14px;padding-right:14px;width:calc(100% + 28px);box-shadow:inset 3px 0 var(--hot)}.st.me .wl u{background:var(--hot)}
