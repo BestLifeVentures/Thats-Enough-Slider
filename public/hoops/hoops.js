@@ -175,9 +175,9 @@ function myTeamCard() {
   return `<div class="card"><div class="eye"><span>Your team so far</span><span>${n} of 13</span></div><div class="picks mineall" style="border-top:0;padding-top:0">
     ${m.athletes.map((a) => `<div data-act="athlete" data-v="${a.id}"><img class="face" src="${faceUrl(a, 240, colorOf(m))}" width="30" height="30" alt=""><span><b>${overall(a)}</b> ${kindOf(a)}</span><small>${esc(a.name)}</small></div>`).join('')}
     ${Array.from({ length: Math.max(0, 8 - m.athletes.length) }, (_, k) => k === 0 ? slot(`${8 - m.athletes.length} athlete${8 - m.athletes.length > 1 ? 's' : ''} to go`) : '').join('')}
-    ${m.region ? `<div><img class="face" src="${art(m.region.name, 'f_auto,q_auto,w_240,c_limit')}" width="45" height="30" alt=""><span>Region</span><small>${esc(m.region.name)}</small></div>` : slot('Region')}
-    ${m.coach ? `<div><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="30" height="30" alt=""><span>Coach</span><small>${esc(m.coach.name)}</small></div>` : slot('Coach')}
-    ${m.rules.map((r) => `<div><i class="pp" style="background:var(--${r.favors})"></i><span>House rule</span><small>${esc(r.name)}</small></div>`).join('')}
+    ${m.region ? `<div data-act="teamgo" data-v="Region"><img class="face" src="${art(m.region.name, 'f_auto,q_auto,w_240,c_limit')}" width="45" height="30" alt=""><span>Region</span><small>${esc(m.region.name)}</small></div>` : slot('Region')}
+    ${m.coach ? `<div data-act="teamgo" data-v="Coach"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="30" height="30" alt=""><span>Coach</span><small>${esc(m.coach.name)}</small></div>` : slot('Coach')}
+    ${m.rules.map((r) => `<div data-act="teamgo" data-v="Rules"><i class="pp" style="background:var(--${r.favors})"></i><span>House rule</span><small>${esc(r.name)}</small></div>`).join('')}
     ${m.rules.length < 3 ? slot(`${3 - m.rules.length} rule${3 - m.rules.length > 1 ? 's' : ''} to go`) : ''}</div></div>`;
 }
 // The team's logo is its region's mark, shown whole beside the name; before a region is picked, the team color stands in.
@@ -295,7 +295,7 @@ function athleteSheet(id) {
   if (!a) return '';
   const kn = own || knows(L, m, a), rg = (k) => rangeOf(a, k), pr = [a.potential - ([...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7) % 13)];
   const lifeKnown = kn && (a.age >= 28 || a.known === false || own);
-  let now = kn ? a : mid(a); const bar = kn ? a : now; if (own) { const five = pickFive(coached(m, m.athletes), { floor: m.region?.floor }); const mates = five.some((x) => x.id === id) ? five : [coached(m, [own])[0], ...five.slice(0, 4)]; now = totals(mates, {}).find((t) => t.id === id); }
+  let now = kn ? a : mid(a); const bar = kn ? a : now; if (own && m.athletes.length >= 5) { const five = pickFive(coached(m, m.athletes), { floor: m.region?.floor }).filter(Boolean); const mates = five.some((x) => x.id === id) ? five : [coached(m, [own])[0], ...five.slice(0, 4)]; now = totals(mates, {}).find((t) => t.id === id) || a; }   // with fewer than five there is no five to count teammates in yet
   const pt = (v, i) => { const ang = (Math.PI / 3) * i - Math.PI / 2, d = (Math.max(40, Math.min(110, v)) - 40) / 70 * 64; return (80 + Math.cos(ang) * d).toFixed(1) + ',' + (80 + Math.sin(ang) * d).toFixed(1); };
   const hex = (r) => ATTRS.map((_, i) => pt(40 + 70 * r, i)).join(' ');
   const canShift = own && m.shift > 0 && (L.round >= 22 || L.phase !== 'season') && (a.shifted || 0) < 5;
@@ -456,7 +456,8 @@ function lotteryScreen() {
 }
 
 // ---------- draw and act ----------
-function render() {
+function render() { try { draw(); } catch (e) { console.error(e); if (ui.sheet) { ui.sheet = null; try { draw(); } catch {} } } }
+function draw() {
   const app = $('#app');
   if (!L) { app.innerHTML = start(); $('#tabs').innerHTML = ''; return; }
   if (L.phase === 'draft' && ui.tab === 'League') ui.tab = 'Draft';
@@ -477,9 +478,9 @@ function draftTick() {
   const t = onClock(L); if (!t) { L.phase = 'season'; L.picks = {}; ui.tab = 'League'; save(); return render(); }
   if (L.shared && L.phase === 'draft') {   // turns across phones: the host's phone picks for the computer, and for a person whose time ran out
     const since = L.draft.since || (L.draft.since = Date.now()), left = noLimit() ? 999 : Math.max(0, secs() - Math.floor((Date.now() - since) / 1000));
-    if (isHost() && (t.you ? t.auto : !t.human || t.auto || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 60 : 900); return; }
+    if (isHost() && (t.you ? t.auto : !t.human || t.auto || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); const over = L.phase !== 'draft'; if (over) ui.tab = 'League'; save(); if (over || (ui.tab === 'Draft' && !ui.sheet)) render(); draftTick(); }, ui.fast ? 60 : 900); return; }
     ui.clock = left; timer = setTimeout(() => { if (t.you && left <= 0) { autoPick(L, t.id); L.draft.since = Date.now(); save(); } tickClock(secs()); draftTick(); }, 1000); return; }
-  if (!t.you || t.auto) { timer = setTimeout(() => { autoPick(L, t.id); if (L.phase !== 'draft') ui.tab = 'League'; save(); render(); draftTick(); }, ui.fast ? 0 : 900); return; }
+  if (!t.you || t.auto) { timer = setTimeout(() => { autoPick(L, t.id); const over = L.phase !== 'draft'; if (over) ui.tab = 'League'; save(); if (over || (ui.tab === 'Draft' && !ui.sheet)) render(); draftTick(); }, ui.fast ? 0 : 900); return; }
   ui.fast = false;
   if (noLimit()) return;   // no clock: the draft waits for my pick
   timer = setTimeout(() => { ui.clock--; if (ui.clock <= 0) { autoPick(L, t.id); ui.clock = secs(); save(); render(); } else tickClock(secs()); draftTick(); }, 1000);
@@ -488,7 +489,7 @@ const acts = {
   manager(v) { ui.teamname = $('#teamname').value; ui.joinCode = ($('#joincode')?.value || ui.joinCode || '').toUpperCase(); ui.manager = v; },
   signin() { signIn(); return 'wait'; },
   set(v) { const [k, x] = v.split(':'); ui.teamname = $('#teamname')?.value ?? ui.teamname; ui.set[k] = k === 'order' ? x : k === 'auto' ? x === '1' : +x; ui.setTouched = true; },
-  auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, teamview(v) { ui.teamView = v; },
+  auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },
   sharednew() { const name = ($('#teamname').value || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager);
     const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds } }), mine = st.teams.find((t) => t.you);
     setManager(mine, ch); Object.assign(mine, { human: true, owner: blv.name, auto: !!ui.set.auto }); Object.assign(st, { shared: true, host: mine.id, phase: 'lobby', offers: [], summer: {} });
