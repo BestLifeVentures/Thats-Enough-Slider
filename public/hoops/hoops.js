@@ -118,7 +118,7 @@ const coachLine = (c) => (SYSTEMS[c.system] ? `<div class="cz"><span class="chip
 const ruleChips = (c) => { const w = Object.entries(RULES[c.rule]?.weigh || {}); return w.length ? `<div class="chips" style="margin-top:5px">${w.map(([k, v]) => `<span class="chip ${v >= 1 ? 'f' : 'o'}" style="--c:var(--${k})">${W[k]} counts ${v === 0 ? 'for nothing' : v >= 1 ? '+' + Math.round((v - 1) * 100) + '%' : '−' + Math.round((1 - v) * 100) + '%'}</span>`).join('')}</div>` : ''; };
 const cardLine = (c) => c.kind === 'region' ? `<div class="chips" style="margin-top:5px">${floorChips(c)}</div><small>${c.crowd[0].toUpperCase() + c.crowd.slice(1)} crowd · trains ${W[c.trains]}</small>` : c.kind === 'coach' ? coachLine(c) : `<small>${esc(RULES[c.rule]?.line || c.line)}</small>${ruleChips(c)}${RULES[c.rule]?.suits ? `<small style="margin-top:4px">${esc(RULES[c.rule].suits)}</small>` : ''}`;
 const kindCard = (c, right = '') => `<div class="kc"><div style="display:flex;align-items:center">${emblem(c)}</div><div><b>${esc(c.kind === 'rule' ? RULES[c.rule]?.name || c.name : c.name)}</b>${cardLine(c)}</div><div class="rt">${right}</div></div>`;
-const ICON = { League: '<path d="M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>', Team: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.5A6 6 0 0 1 21 20"/>', Draft: '<rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/>', Rules: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3ZM9 9h6M9 13h6"/>' };
+const ICON = { Help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9M12 17.2h.01"/>', League: '<path d="M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>', Team: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.5A6 6 0 0 1 21 20"/>', Draft: '<rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/>', Rules: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3ZM9 9h6M9 13h6"/>' };
 
 // ---------- helpers on the league ----------
 // The stretch the season is in (0, 1, 2; -1 when the 22 rounds are played) and the rounds it runs from and to. A stretch may be
@@ -264,7 +264,7 @@ const HOW = [['The draft', 'Everyone takes turns picking until each franchise ha
 const onlineCard = () => (inRoom ? '' : L.shared ? `<a class="card online" href="https://bubble.bestlifeventures.com/play?game=hoops&league=${SH.code}" target="_blank" rel="noopener"><div><b>Play online</b><small>Someone away? Start a Bubble room to see and hear each other. This league opens in it. Up to 8.</small></div><span class="btn sm">Start a room</span></a>`
   : `<div class="card online"><div><b>Play online</b><small>Someone away? Get an invite code first, then a Bubble room can open this league for everyone.</small></div><button class="btn sm" data-act="invite">${blv ? 'Get a code' : 'Sign in'}</button></div>`);
 // The League page in tabs (Miles 2026-12-30): what to do now, the standings, the leaders, past seasons, and help.
-const lgSeg = () => `<div class="seg six">${['Now', 'Standings', 'Leaders', 'History', 'Help'].map((x) => `<button class="${(ui.lgView || 'Now') === x ? 'on' : ''}" data-act="lgview" data-v="${x}">${x}</button>`).join('')}</div>`;
+const lgSeg = () => `<div class="seg">${['Now', 'Standings', 'Leaders', 'History'].map((x) => `<button class="${(ui.lgView || 'Now') === x ? 'on' : ''}" data-act="lgview" data-v="${x}">${x}</button>`).join('')}</div>`;
 const howCard = () => `<div class="card"><div class="cap">The game in short</div><div class="dim sm-t" style="margin:3px 0 11px">Run a made-up basketball franchise. Draft a team, play the five that fits, get through 22 games and win the playoffs. Then build again in the summer.</div><button style="all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%" data-act="how"><b>How to play</b><span class="chip">${ui.how ? 'Close' : 'Open'}</span></button>${ui.how ? HOW.map(([h, t]) => `<div style="margin-top:11px"><div class="cap">${h}</div><div class="dim sm-t" style="margin-top:2px">${t}</div></div>`).join('') : ''}</div>`;
 const leagueBar = () => `<button class="lgbar" data-act="home"><span>${esc(L.name || 'My league')}</span><b>My leagues</b></button>`;
 // Invite people at any point (Miles 2026-12-30: "even if I have played with myself, we should still be able to invite more people easily").
@@ -361,7 +361,7 @@ function lineupView(m) {
 const onBlock = (c) => blockOf(L, me()).includes(c.id);
 const blockBtn = (c) => `<button class="btn line sm" data-act="block" data-v="${c.id}" style="margin-top:12px">${onBlock(c) ? 'On the trading board. Take it off' : 'Put on the trading board'}</button>`;
 // How a coach develops (Miles 2026-12-30: "make them kind of like players... I want to see exactly how coaches and regions can be developed").
-const coachGrowth = (c, m) => { if (!SYSTEMS[c.system] || !c.cat) return ''; const lv = confOf(c), left = COACH_SHIFT - (c.moved || 0), can = m && m.shift > 0 && left > 0 && (L.round >= 22 || L.phase !== 'season'), most = Math.min(m?.shift || 0, left, 5);
+const coachGrowth = (c, m) => { if (!SYSTEMS[c.system] || !c.cat) return ''; const lv = confOf(c), left = COACH_SHIFT - (c.moved || 0), can = m && m.shift > 0 && left > 0 && (L.round >= 22 || L.phase !== 'season'), most = Math.min(m?.shift || 0, left, COACH_SHIFT);
   return `<div class="eye"><span>What your five gets</span><span>every game, home and away</span></div>
     ${coachX(c).map(([k, x, n]) => `<div class="at" style="--c:var(--${k});grid-template-columns:96px 1fr 30px 58px"><span class="n">${W[k]}</span><div class="track"><u style="width:${n * 10}%"></u></div><span class="num dim rt">${n}</span><b class="num rt">${xOf(x)}</b></div>`).join('')}
     <div class="dim sm-t" style="margin-top:6px">Six numbers, 0 to 10. Each point is half a percent on that total for your whole five, times confidence.</div>
@@ -394,13 +394,13 @@ function draftScreen() {
   // Who shows in the list. In a draft: everyone, rookies, veterans. Outside it (the Trade tab): the waiver wire, its rookies,
   // athletes on other teams, and the trading board (what franchises say they are open to trading).
   const pools = free ? [['board', 'Waivers'], ['rookies', 'Rookies'], ['teams', 'Active'], ['block', 'Trade board']] : [['board', 'All'], ['rookies', 'Rookies'], ['vets', 'Veterans']];
-  const pool = pools.some(([k]) => k === ui.pool) ? ui.pool : free && L.phase !== 'season' ? 'teams' : 'board', kind = pool === 'board' ? ui.kind : 'athlete', held = pool === 'teams' || pool === 'block';
+  const pool = pools.some(([k]) => k === ui.pool) ? ui.pool : free && L.phase !== 'season' ? 'teams' : 'board', bk = ui.bkind || 'athlete', kind = pool === 'board' ? ui.kind : pool === 'block' && bk !== 'athlete' ? 'held' : 'athlete', held = pool === 'teams' || pool === 'block';
   const ownerT = (c) => L.teams.find((x) => assetsOf(L, x).some((y) => y.id === c.id));
   const needText = Object.entries(need).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'athlete' ? 'athlete' : k === 'rule' ? 'house rule' : k}${n > 1 && k !== 'coach' && k !== 'region' ? 's' : ''}`).join(' · ') || 'Nothing. Your franchise is full.';
   // two ways to look for an athlete: what they are good at themselves, or what they make teammates better at
   const lift = (c) => (knows(L, m, c) ? ATTRS.reduce((x, k) => (c.gives[k] === ui.sort ? x * multiplier(c[k]) : x), 1) : 0), xs = { age: (c) => -c.age, overall: (c) => overall(knows(L, m, c) ? c : mid(c)), price: (c) => -priceOf(L, c), potential: (c) => (knows(L, m, c) ? c.potential : potLow(c) + 6) }, rank = (c) => (ui.old ? -1 : 1) * (xs[ui.sort] ? xs[ui.sort](c) : ui.by === 'lift' ? lift(c) : c[ui.sort]);   // Age: youngest first, tap it again for oldest first
   const fits = (c) => (free && !held && cannotTake(L, m, c) ? 1 : 0);   // signing a free agent: the ones you can afford come first
-  const src = pool === 'teams' ? L.teams.filter((x) => x.id !== m.id).flatMap((x) => x.athletes) : pool === 'block' ? L.teams.flatMap((x) => blockOf(L, x).map((id) => assetsOf(L, x).find((c) => c.id === id))).filter(Boolean)
+  const src = pool === 'teams' ? L.teams.filter((x) => x.id !== m.id).flatMap((x) => x.athletes) : pool === 'block' ? L.teams.flatMap((x) => blockOf(L, x).map((id) => assetsOf(L, x).find((c) => c.id === id))).filter((c) => c && c.kind === bk)
     : L.board.filter((c) => c.kind === kind && (pool !== 'rookies' || c.rookie) && (pool !== 'vets' || !c.rookie));
   const list = src.sort((a, b) => fits(a) - fits(b) || (a.kind === 'athlete' ? 0 : 1) - (b.kind === 'athlete' ? 0 : 1) || (a.kind === 'athlete' && b.kind === 'athlete' ? rank(b) - rank(a) : a.name.localeCompare(b.name))).slice(0, 40);
   ui.listIds = list.filter((c) => c.kind === 'athlete').map((c) => c.id);   // the athlete card steps through this list
@@ -420,6 +420,7 @@ function draftScreen() {
   ${mine || free || waiting ? '' : `<div class="card c"><b>${t ? esc(t.name) + ' is picking' : ''}</b><div class="dim sm-t" style="margin:4px 0 8px">${t ? esc(ownerOf(t)) : ''}</div>${isHost() ? '<button class="btn line sm" data-act="skip">Skip to my pick</button>' : ''}</div>`}
   <div class="seg">${pools.map(([k, n]) => `<button class="${pool === k ? 'on' : ''}" data-act="pool" data-v="${k}">${n}</button>`).join('')}</div>
   ${pool === 'board' ? `<div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches'], ['rule', 'Rules']].map(([k, n]) => `<button class="${ui.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>` : ''}
+  ${pool === 'block' ? `<div class="seg">${[['athlete', 'Athletes'], ['region', 'Regions'], ['coach', 'Coaches']].map(([k, n]) => `<button class="${bk === k ? 'on' : ''}" data-act="bkind" data-v="${k}">${n}</button>`).join('')}</div>` : ''}
   ${kind === 'athlete' ? `<div class="seg" style="margin-bottom:8px"><button class="${ui.by === 'lift' || XTRA[ui.sort] ? '' : 'on'}" data-act="by" data-v="own">Good at</button><button class="${ui.by === 'lift' && !XTRA[ui.sort] ? 'on' : ''}" data-act="by" data-v="lift">Helps teammates</button></div><div class="chips" style="margin-bottom:11px">${ATTRS.map((k) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--${k})" data-act="sort" data-v="${k}">${W[k]}</button>`).join('')}${Object.entries(XTRA).map(([k, w]) => `<button class="chip ${ui.sort === k ? 'f' : 'o'}" style="--c:var(--ink)" data-act="sort" data-v="${k}">${ui.sort === k ? w[ui.old ? 2 : 1] : w[0]}</button>`).join('')}</div>` : ''}
   ${kind === 'region' ? (() => { const all = [...L.board.filter((c) => c.kind === 'region'), ...L.teams.map((t) => t.region).filter(Boolean)], gone = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t.name]));
     const sel = all.find((g) => g.name === ui.region) || L.board.find((c) => c.kind === 'region') || all[0]; if (!sel) return ''; const no = cannotTake(L, m, sel);
@@ -429,11 +430,11 @@ function draftScreen() {
   ${list.map((c) => { const T = held ? ownerT(c) : null, no = held ? null : cannotTake(L, m, c), b = held ? (T?.id === m.id ? '<span class="chip f" style="--c:var(--hot)">Yours</span>' : `<button class="btn sm" data-act="tradeget" data-v="${c.id}" ${closed ? 'disabled' : ''}>Trade</button>`) : `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>${free ? 'Sign' : 'Pick'}</button>`;
     const kn = c.kind !== 'athlete' || knows(L, m, c), v = kn ? c : mid(c);
     return c.kind === 'athlete' ? `<div class="r dr"><button class="dl" data-act="athlete" data-v="${c.id}">${face(c, 52)}<div><b>${esc(c.name)}</b><small>${held ? esc(T?.name || '') : c.rookie ? '<b class="rk">Rookie</b>' : 'Free agent'} · ${kindOf(c)} · ${c.age}${held ? ` · ${c.seasons} left` : kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small><div class="dm" style="${kn ? '' : 'opacity:.5'}">${eq(v)}<span><b class="num">${kn ? '' : '~'}${overall(v)}</b> overall</span><span><b class="num">${one(held ? c.paid ?? 0 : priceOf(L, c))}</b> ${held ? 'paid' : 'price'}</span>${ui.sort === 'potential' ? `<span><b class="num">${kn ? c.potential : potLow(c) + '–' + (potLow(c) + 12)}</b> can reach</span>` : ''}${ui.by === 'lift' ? `<span class="${lift(c) > 1.004 ? 'up' : lift(c) && lift(c) < 0.996 ? 'down' : ''}">${lift(c) ? '×' + lift(c).toFixed(2) : '?'}</span>` : ''}</div></div></button>${b}</div>`
-      : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${held ? esc(T?.name || '') : one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || `<div class="dim c">${pool === 'block' ? 'Nothing is on the trading board yet.' : 'None here.'}</div>`}</div>`;
+      : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${held ? esc(T?.name || '') : one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || `<div class="dim c">${pool === 'block' ? (bk === 'athlete' ? 'No athletes are on the trading board yet.' : 'None of these are on the trading board yet.') : 'None here.'}</div>`}</div>`;
 }
 
 function lobbyScreen() {
-  return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>${howCard()}${onlineCard()}
+  return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
   <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button></div></div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
   ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
@@ -468,7 +469,7 @@ function leagueScreen() {
   ${v === 'Leaders' ? leadersCard() || '<div class="card dim c">Leaders show once games are played.</div>' : ''}
   ${v === 'History' ? (L.book?.length ? '' : '<div class="card dim c">Nothing yet. Each season goes in the League book when it ends.</div>') : ''}
   ${v === 'History' && L.book?.length ? `<div class="card"><div class="eye"><span>League book</span></div>${[...L.book].reverse().map((y) => { const mine = y.table.findIndex((r) => r.you) + 1, open = ui.bookOpen === y.season; return `<button class="r" style="grid-template-columns:1fr auto" data-act="book" data-v="${y.season}"><div><b>Season ${y.season} · ${esc(y.champion)}</b><small>Champion · best record ${esc(y.table[0].name)} ${y.table[0].w}–${y.table[0].l} · ${open ? 'tap to close' : 'tap for the full standings'}</small></div><span class="chip">you: ${mine}${['st', 'nd', 'rd'][mine - 1] || 'th'}</span></button>${open ? y.table.map((r, n) => `<div class="r ${r.you ? 'mine' : ''}" style="grid-template-columns:22px 1fr auto"><span class="rank">${n + 1}</span><div><b>${esc(r.name)}</b><small>${esc(r.region || '')}${r.po ? ' · ' + esc(r.po) : ''}</small></div><b class="num">${r.w}–${r.l}</b></div>`).join('') : ''}`; }).join('')}</div>${awardsCard(L.book[L.book.length - 1])}` : ''}
-${v === 'Help' ? `${howCard()}${onlineCard()}${inRoom ? '' : inviteCard()}${tvBtn()}` : ''}`;
+`;
 }
 
 // How strong a team's best five is on its own floor, a number for each attribute and one for all six.
@@ -511,8 +512,18 @@ function teamScreen() {
   <div class="chips">${ATTRS.map((k) => chip(k, W[k], 'o')).join('')}</div>`}`;
 }
 
+// Help (Miles 2026-12-30: "rules now goes in help? as a pop up?"): the fourth tab, there in every part of the season. How to play,
+// the rules in play (a pop-up), playing online, inviting people, the TV, and your other leagues.
+function helpScreen() {
+  const m = me(); ui.how ??= true;
+  return `<div class="top"><b>Help</b><span>${esc(L.name || 'My league')}</span></div>${howCard()}
+  <button class="card" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:11px" data-act="rulesopen"><div><b>Rules in play</b><div class="dim sm-t" style="margin-top:2px">${m.region ? `${esc(m.region.name)} · ${esc(m.coach?.name || 'no coach')} · ${m.rules.length} house rule${m.rules.length === 1 ? '' : 's'}` : 'They come from the draft.'}</div></div><span class="chip">Open</span></button>
+  ${onlineCard()}${inRoom ? '' : inviteCard()}${tvBtn()}
+  ${L.shared ? `<div class="card"><div class="eye"><span>${esc(L.name || 'This league')}</span><span>code ${SH.code}</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}</div>` : ''}
+  <button class="btn line" data-act="home">My leagues · start another</button><div class="dim sm-t c" style="margin-top:8px">${esc(L.name || 'This league')} stays saved. You can be in several.</div>`;
+}
 function rulesScreen() {
-  const m = me(); if (!m.region) return `<div class="top"><b>Rules</b></div><div class="card dim">Your region, coach and house rules come from the draft.</div>${inviteCard()}<button class="btn line" data-act="home">My leagues · start another</button><div class="dim sm-t c" style="margin-top:8px">${esc(L.name || 'This league')} stays saved. You can be in several.</div>`;
+  const m = me(); if (!m.region) return `<div class="top"><b>Rules</b></div><div class="card dim">Your region, coach and house rules come from the draft.</div>`;
   return `<div class="top"><b>Rules</b><span>What a game is played under</span></div>
   ${(() => { const all = L.teams.map((t) => t.region).filter(Boolean), sel = all.find((g) => g.name === ui.region) || m.region, owner = L.teams.find((t) => t.region?.name === sel.name);
     return mapView(all, sel.name) + regionCard(sel, `<span class="chip ${owner?.you ? 'f' : ''}" style="--c:var(--hot)">${owner?.you ? 'Yours' : esc(owner?.name || '')}</span>`); })()}
@@ -521,10 +532,7 @@ function rulesScreen() {
   ${m.rules.map((c) => `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<button class="chip ${m.away === c.rule ? 'f' : ''}" style="--c:var(--ink)" data-act="away" data-v="${c.rule}">${m.away === c.rule ? 'Away' : 'Home'}</button>`)}</div>`).join('')}
   <div class="dim sm-t" style="margin-top:9px">Tap Home on a card to make it the one you bring away.</div></div>
   ${managerCard(m)}
-  <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>
-  <a class="btn line" style="margin-bottom:10px;text-decoration:none" href="tv/${L.shared ? '?league=' + SH.code : ''}" target="_blank" rel="noopener">Put it on a TV</a>
-  ${inviteCard()}${L.shared ? `<div class="card"><div class="eye"><span>${esc(L.name || 'This league')}</span><span>code ${SH.code}</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}</div>` : ''}
-  <button class="btn line" data-act="home">My leagues · start another</button><div class="dim sm-t c" style="margin-top:8px">${esc(L.name || 'This league')} stays saved. You can be in several.</div>`;
+  <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>`;
 }
 
 // ---------- sheets ----------
@@ -776,12 +784,12 @@ function draw() {
   // Outside a draft the Draft tab is where free agents are signed. With a full franchise there is nothing you can take, so the tab
   // is dimmed, not hidden (Miles 2026-12-29: "just dim the draft tab dont hide it"); you can still open it to look.
   const inDraft = L.phase === 'draft' || L.phase === 'lobby';
-  app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Rules: rulesScreen }[ui.tab]();
-  $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Rules'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t === 'Draft' && !inDraft ? 'Trade' : t}</button>`).join('');
+  app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Help: helpScreen }[ui.tab === 'Rules' ? 'Help' : ui.tab]();
+  $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Help'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t === 'Draft' && !inDraft ? 'Trade' : t}</button>`).join('');
   let land = $('#landed'); if (!land) { land = document.createElement('div'); land.id = 'landed'; document.body.appendChild(land); }
   land.hidden = !ui.landed; if (ui.landed && land.dataset.at !== String(ui.landed.at)) { land.dataset.at = ui.landed.at; land.innerHTML = `<div class="lcard">${ui.landed.img ? `<img src="${ui.landed.img}" alt="">` : ''}<div class="cap" style="color:rgba(255,255,255,.7)">${L.phase === 'draft' || !L ? 'You picked' : 'Signed'}</div><b>${esc(ui.landed.name)}</b><span>${esc(ui.landed.kind)}</span></div>`; }
   const sh = $('#sheet'), keep = ui.sheet && ui.sheetKey === String(ui.sheet) ? sh.querySelector('.in')?.scrollTop || 0 : 0;   // adding to a trade must not jump back to the top
-  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
+  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet, rules: () => '<button class="close" data-act="close">×</button>' + rulesScreen() }[ui.sheet[0]](ui.sheet[1])}</div>`;
   if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   if (keep) { const box = sh.querySelector('.in'); if (box) box.scrollTop = keep; }
   if (ui.sheet?.[0] === 'game' && ui.gameView === 'Watch') watchRun(); else clearTimeout(WATCH.t);
@@ -836,7 +844,7 @@ const acts = {
   copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },
-  pool(v) { ui.pool = v; }, book(v) { ui.bookOpen = ui.bookOpen === +v ? null : +v; },
+  pool(v) { ui.pool = v; }, bkind(v) { ui.bkind = v; }, rulesopen() { ui.sheet = ['rules', 0]; }, book(v) { ui.bookOpen = ui.bookOpen === +v ? null : +v; },
   block(v) { const m = me(), list = ((L.block ||= {})[m.id] ||= []); list.includes(v) ? list.splice(list.indexOf(v), 1) : list.push(v); },
   tradeget(v) { const T = L.teams.find((t) => !t.you && assetsOf(L, t).some((c) => c.id === v)); if (!T) return; ui.sheet = ['trade', T.id]; ui.back = null; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
   cyc(v) { const c = ui.cycle || [], i = c.indexOf(ui.sheet[1]); if (i >= 0) ui.sheet = ['athlete', c[(i + +v + c.length) % c.length]]; },
@@ -853,7 +861,7 @@ const acts = {
     for (const o of L.offers || []) if (o.status === 'accepted') { const no = cannotTrade(L, o.from, o.to, o.give, o.get, o.sweet, 0); if (no) o.status = 'failed'; else { trade(L, o.from, o.to, o.give, o.get, o.sweet, 0); o.status = 'done'; } } },
   play() { acts.pre();
     const [a, b] = stretchSpan(); while (L.round < b) playRound(L); growAfterStretch(L, a, b, Object.fromEntries(L.teams.filter((t) => t.focus?.length).map((t) => [t.id, t.focus]))); ui.stop = 0; },
-  lgview(v) { ui.lgView = v; if (v === 'Help') ui.how = true; },
+  lgview(v) { ui.lgView = v; },
   // Skip: every game left in the regular season, stretch by stretch, so athletes still grow after each one. Two taps.
   skipseason() { if (!ui.skipAsk) { ui.skipAsk = true; setTimeout(() => { if (ui.skipAsk) { ui.skipAsk = false; render(); } }, 4000); return; } ui.skipAsk = false;
     for (;;) { const [a, b, i] = stretchSpan(); if (i < 0 || L.round >= 22) break; acts.pre(); while (L.round < b) playRound(L); growAfterStretch(L, a, b, Object.fromEntries(L.teams.filter((t) => t.focus?.length).map((t) => [t.id, t.focus]))); } L.nextFive = {}; ui.stop = 0; ui.lgView = 'Standings'; },
