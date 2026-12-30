@@ -3,7 +3,7 @@
 import { standings, coached } from '../engine/season.mjs';
 import { seasonStats, onClock } from '../engine/league.mjs';
 import { RULES, overall, playGame } from '../engine/game.mjs';
-import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT, TEAM_COLORS } from '../looks.js';
+import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT, TEAM_COLORS, fillQr } from '../looks.js';
 
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const code = (new URLSearchParams(location.search).get('league') || '').toUpperCase();
@@ -12,6 +12,8 @@ const team = (id) => L.teams.find((t) => t.id === id);
 const owner = (t) => members.find((m) => m.team_id === t.id)?.name || (t.human ? t.owner : t.you ? 'You' : 'Computer');
 const all = () => L.teams.flatMap((t) => t.athletes.map((a) => ({ a, t })));
 const face = (a, t, px) => `<img class="face" src="${faceUrl(a, 240, colorOf(t))}" width="${px}" height="${px}" alt="">`;
+const joinLink = () => 'https://jivelife.bestlifeventures.com/hoops/?league=' + code;
+const joinBig = () => `<div class="big join"><div><div class="k">Join this league</div><div class="code">${esc(code)}</div><div class="o">Scan with your phone's camera, or open jivelife.bestlifeventures.com/hoops and type the code.</div></div><div class="qr" data-qr="${joinLink()}" role="img" aria-label="QR code to join this league"></div></div>`;
 const isHuman = (t) => members.some((m) => m.team_id === t.id) || !!t.human || !!t.you;
 const ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th');
 const per = (n, g) => (g ? (n / g).toFixed(1) : '0.0');
@@ -139,7 +141,7 @@ function leadersPanel() {
     return `<div class="lead ${n ? '' : 'first'}">${face(p.a, p.t, n ? 64 : 96)}<div><b>${esc(p.a.name)}</b><small>${esc(p.t.name)} · ${kindOf(p.a)}</small></div><div class="v num">${per(s[k], s.g)}</div></div>`; }).join('')}</div>`).join('')}</div>`;
 }
 function draftPanel() {
-  if (L.draft.started === false) return `<div class="split"><div class="big"><div class="k">${code ? 'Join this league' : 'The draft'}</div><div class="${code ? 'code' : 't'}">${esc(code || 'Not started yet')}</div><div class="o">${code ? 'jivelife.bestlifeventures.com/hoops' : 'The host starts it'}</div></div>
+  if (L.draft.started === false) return `<div class="split">${code ? joinBig() : '<div class="big"><div class="k">The draft</div><div class="t">Not started yet</div><div class="o">The host starts it</div></div>'}
   <div class="list"><h2>Draft order</h2>${L.draft.order.slice(0, 12).map((id, i) => `<div class="item"><div><b>${i + 1} · ${esc(team(id)?.name || '')}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
   const copy = JSON.parse(JSON.stringify(L)), t = onClock(copy), left = L.draft.since ? Math.max(0, 75 - Math.floor((Date.now() - L.draft.since) / 1000)) : null;
   const best = L.board.filter((c) => c.kind === 'athlete' && c.known !== false).sort((a, b) => overall(b) - overall(a)).slice(0, 3);
@@ -152,7 +154,7 @@ function draftPanel() {
   <div class="list"><h2>Best on the board</h2>${best.map((a) => `<div class="item">${face(a, null, 58)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · age ${a.age}</small></div><span class="r num">${overall(a)}</span></div>`).join('')}</div></div></div>`;
 }
 function lobbyPanel() {
-  return `<div class="split"><div class="big"><div class="k">Join this league</div><div class="code">${esc(code || '')}</div><div class="o">jivelife.bestlifeventures.com/hoops</div></div>
+  return `<div class="split">${code ? joinBig() : '<div class="big"><div class="k">Waiting for people</div><div class="t">No code yet</div></div>'}
   <div class="list"><h2>Managers · ${members.length} of 12</h2>${members.map((m) => `<div class="item"><div><b>${esc(team(m.team_id)?.name || '')}</b><small>${esc(m.name)}</small></div></div>`).join('')}<div class="item dim">The computer runs every franchise nobody takes.</div></div></div>`;
 }
 function playoffPanel() {
@@ -192,7 +194,7 @@ function draw() {
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   const i = L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
   $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
-  if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; }
+  if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; fillQr(p); }
   $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="dots">${set.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 loading = setInterval(load, code ? 5000 : 2000); load(); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);

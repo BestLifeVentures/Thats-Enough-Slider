@@ -2,7 +2,7 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS } from './engine/game.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
-import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT } from './looks.js';
+import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr } from './looks.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -270,9 +270,10 @@ const onlineCard = () => (inRoom ? '' : L.shared ? `<a class="card online" href=
 // The League page in tabs (Miles 2026-12-30): what to do now, the standings, the leaders, past seasons, and help.
 const lgSeg = () => `<div class="seg">${['Now', 'Standings', 'Leaders', 'History'].map((x) => `<button class="${(ui.lgView || 'Now') === x ? 'on' : ''}" data-act="lgview" data-v="${x}">${x}</button>`).join('')}</div>`;
 const howCard = () => `<div class="card"><div class="cap">The game in short</div><div class="dim sm-t" style="margin:3px 0 11px">Run a made-up basketball franchise. Draft a team, play the five that fits, get through 22 games and win the playoffs. Then build again in the summer.</div><button style="all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%" data-act="how"><b>How to play</b><span class="chip">${ui.how ? 'Close' : 'Open'}</span></button>${ui.how ? HOW.map(([h, t]) => `<div style="margin-top:11px"><div class="cap">${h}</div><div class="dim sm-t" style="margin-top:2px">${t}</div></div>`).join('') : ''}</div>`;
+const qrBox = () => (ui.qr && SH?.code ? `<div class="qrb"><div data-qr="${location.origin}/hoops/?league=${SH.code}" role="img" aria-label="QR code to join this league"></div><small>Friends point their phone's camera at this.</small></div>` : '');
 const leagueBar = () => `<button class="lgbar" data-act="home"><span>${esc(L.name || 'My league')}</span><b>My leagues</b></button>`;
 // Invite people at any point (Miles 2026-12-30: "even if I have played with myself, we should still be able to invite more people easily").
-const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><div style="display:grid;gap:6px"><button class="btn sm hot" data-act="sharelink" style="white-space:nowrap">Share</button><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button></div></div></div>`
+const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><div style="display:grid;gap:6px"><button class="btn sm hot" data-act="sharelink" style="white-space:nowrap">Share</button><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button><button class="btn sm line" data-act="qr" style="white-space:nowrap">${ui.qr ? 'Hide QR' : 'QR code'}</button></div></div>${qrBox()}</div>`
   : `<div class="card"><div class="eye"><span>Invite people</span><span>${blv ? 'any time' : 'needs a BLV ID'}</span></div><div class="dim sm-t" style="margin-bottom:10px">Open this league to friends. Each takes over a franchise the computer runs, wherever the season is.</div><button class="btn sm" data-act="invite">${blv ? 'Get an invite code' : 'Sign in to invite'}</button></div>`);
 
 // Every pick as it happens: the newest one large, with who took it, then the ones before it.
@@ -439,7 +440,7 @@ function draftScreen() {
 
 function lobbyScreen() {
   return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
-  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button></div></div>
+  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="qr">${ui.qr ? 'Hide QR' : 'QR code'}</button></div>${qrBox()}</div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
   ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
 }
@@ -797,7 +798,7 @@ function draw() {
   if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   if (keep) { const box = sh.querySelector('.in'); if (box) box.scrollTop = keep; }
   if (ui.sheet?.[0] === 'game' && ui.gameView === 'Watch') watchRun(); else clearTimeout(WATCH.t);
-  ui.sheetKey = ui.sheet ? String(ui.sheet) : null;
+  ui.sheetKey = ui.sheet ? String(ui.sheet) : null; fillQr();
 }
 let timer = null;
 // The countdown changes only the clock and its ring. Redrawing the whole screen every second made the bars and faces jump.
@@ -835,7 +836,7 @@ const acts = {
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
   open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
-  how() { ui.how = !ui.how; },
+  how() { ui.how = !ui.how; }, qr() { ui.qr = !ui.qr; },
   making() { const j = $('#joincode'); if (j?.value) ui.joinCode = j.value.toUpperCase(); ui.making = true; },
   home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
   forget(v) { const x = SOLO.find((y) => y.lid === v); if (!x || !confirm(`Remove ${x.name || 'this league'} from this device? This cannot be undone.`)) return 'wait'; localStorage.removeItem(slot(v)); SOLO = SOLO.filter((y) => y.lid !== v); localStorage.setItem(IDX, JSON.stringify(SOLO)); },

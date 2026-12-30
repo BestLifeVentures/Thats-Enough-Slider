@@ -29,3 +29,12 @@ export const MAP = {
   'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
 };
 export const COURT = '<svg viewBox="0 0 200 110" preserveAspectRatio="none"><rect x="1" y="1" width="198" height="108" rx="4"/><path d="M100 1v108"/><circle cx="100" cy="55" r="13"/><path d="M1 33h30v44H1M199 33h-30v44h30"/><path d="M31 43a12 12 0 0 1 0 24M169 43a12 12 0 0 0 0 24"/><path d="M1 12h10a48 43 0 0 1 0 86H1M199 12h-10a48 43 0 0 0 0 86h10"/><circle cx="9" cy="55" r="2.5"/><circle cx="191" cy="55" r="2.5"/></svg>';
+// A QR code for a join link, drawn the way Jive Life's TV page draws its own (the same pinned drawer). Kept per link, and put
+// into every box on the page that asks for it: <div data-qr="https://..."></div>.
+const QR = {};
+export async function fillQr(root = document) {
+  for (const box of root.querySelectorAll('[data-qr]')) { const link = box.dataset.qr; if (!link || box.firstChild) continue;
+    if (!QR[link]) { try { if (!window.qrcode) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+      const q = window.qrcode(0, 'M'); q.addData(link); q.make(); QR[link] = q.createSvgTag({ cellSize: 8, margin: 0, scalable: true }); } catch { continue; } }
+    if (!box.firstChild) box.innerHTML = QR[link]; }
+}
