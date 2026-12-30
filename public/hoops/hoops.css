@@ -130,3 +130,5 @@ path.play[stroke-dasharray="3 3"]{stroke-dasharray:3 3;stroke-dashoffset:0;opaci
 a.online{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;text-decoration:none;color:inherit;margin-top:14px}a.online b{font-size:16px;display:block}a.online small{color:var(--dim);font-size:12.5px;line-height:1.35;display:block;margin-top:3px}a.online .btn{width:auto;white-space:nowrap}
 
 .cz{display:flex;align-items:center;gap:8px;margin:4px 0 3px}.pips{display:inline-flex;gap:3px}.pips i{width:9px;height:9px;border-radius:50%;background:#dcd8cc}.pips i.on{background:var(--ink)}
+
+.r.mine{background:#fff1ea;border-radius:12px;padding:9px 8px;box-shadow:inset 4px 0 0 var(--hot);border-top-color:transparent}.r.mine + .r{border-top-color:transparent}.r .yours{color:var(--hot);font-size:12px}
