@@ -42,7 +42,9 @@ const MAP = {
   'Great Lakes': [[58, 6], [62, 6], [66, 11], [76, 9], [78, 20], [58, 22]], Appalachia: [[58, 22], [78, 20], [80, 34], [66, 32], [58, 28]],
   'Mid-Atlantic': [[78, 20], [84, 14], [92, 18], [86, 30], [80, 34]], 'New England': [[76, 9], [97, 4], [92, 18], [84, 14], [78, 20]],
 };
-const REGION_ART = {};
+// Region marks: the name is the logo. Made in ChatGPT 2026-12-29, kept in the BLV artwork Cloudinary.
+const art = (name, t) => `https://res.cloudinary.com/dj0spw2w8/image/upload/${t}/BLV%20Assets/Draft%20Hoops/Regions/${name.toLowerCase().replace(/ /g, '-')}.png`;
+const REGION_ART = Object.fromEntries(Object.keys(MAP).map((n) => [n, art(n, 'f_auto,q_auto,w_720,c_limit')]));
 const plusOf = (g) => Object.keys(g.floor).find((k) => g.floor[k] > 0);
 function mapView(regions, picked, note = {}) {
   const draw = (g, on) => { const pts = MAP[g.name]; if (!pts) return ''; const p = pts.map((q) => q.join(',')).join(' '), cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length, w = g.name.split(/[ -]/);
@@ -53,7 +55,7 @@ const wordmark = (g) => `<div class="wm" style="--c:var(--${plusOf(g)})">${REGIO
 const regionCard = (g, right = '') => `<div class="card rcard">${wordmark(g)}<div class="chips" style="margin:10px 0 6px">${floorChips(g)}</div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="sm-t dim">${g.crowd[0].toUpperCase() + g.crowd.slice(1)} crowd · trains ${W[g.trains]}<br>The floor changes both fives.</div><div class="rt">${right}</div></div></div>`;
 
 const emblem = (c) => {
-  if (c.kind === 'region') return `<div class="em"><svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg></div>`;
+  if (c.kind === 'region') return `<div class="em">${MAP[c.name] ? `<img src="${art(c.name, 'f_auto,q_auto,w_216,h_264,c_fill')}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : `<svg viewBox="0 0 54 66">${SCENE[c.name] || SCENE.Appalachia}</svg>`}</div>`;
   if (c.kind === 'coach') return `<div class="em coach"><svg viewBox="0 0 54 66"><rect x="13" y="14" width="28" height="38" rx="4" fill="#f6f3ec"/><rect x="21" y="10" width="12" height="8" rx="3" fill="#e4572e"/><path d="M19 28h16M19 35h16M19 42h9" stroke="var(--${c.lifts})" stroke-width="3" stroke-linecap="round"/></svg></div>`;
   return `<div class="em rule" style="--c:var(--${c.favors})"><svg viewBox="0 0 54 66"><rect x="8" y="8" width="38" height="50" rx="6" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55"/><circle cx="27" cy="33" r="11" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 33h22M27 22v22" stroke="#fff" stroke-width="2" opacity=".7"/></svg></div>`;
 };
