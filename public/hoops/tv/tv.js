@@ -103,7 +103,7 @@ function startLive(g) {
     const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
     if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return null;   // the fives have changed since: never show a different game
     const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
-    LIVE = { h, a, plays: full.plays, i: 0, done: false, faces, po: g.po || null };
+    LIVE = { h, a, plays: full.plays.filter((p) => p.ev !== 'miss' && p.ev !== 'dreb'), i: 0, done: false, faces, po: g.po || null };
     const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); liveNext(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
     draw(); setTimeout(step, 1800); return g;
   } catch { LIVE = null; return null; }
@@ -113,7 +113,7 @@ function livePanel() {
   const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
   const good = p ? (['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side) : 0, lastPos = plays[plays.length - 1]?.pos, at = who >= 0 ? who : good;
   const side = (t, n) => `<div class="lt ${n ? 'rt' : ''}"><i style="background:#${cols[n]}"></i><div><b>${esc(t.name)}</b><small>${esc(isHuman(t) ? owner(t) : t.region?.name || '')}</small></div></div>`;
-  return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : p?.pos ? `${p.pos} of ${lastPos}` : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
+  return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
   <div class="lcourt">${COURT}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
     : p ? `<div class="lpop ${at ? 'r' : 'l'} ${faces[p.who] ? 'f' : ''}" data-i="${i}">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : ''}${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
 }

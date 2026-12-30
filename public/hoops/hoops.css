@@ -172,3 +172,16 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 
 /* a draft row never runs off the screen: the numbers wrap under the name, the Pick button keeps its place */
 .r.dr{grid-template-columns:minmax(0,1fr) auto}.dl>div{min-width:0}.dm{flex-wrap:wrap;gap:3px 10px}.dm span{white-space:nowrap}
+
+/* Play-by-play: one possession a tap */
+.pbs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pbt{position:relative;border-radius:14px;padding:10px 12px;background:var(--paper);box-shadow:inset 0 0 0 2px transparent;text-align:center;transition:box-shadow .2s,background .2s}
+.pbt.has{background:#fff;box-shadow:inset 0 0 0 3px var(--c)}
+.pbt small{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pbt b{display:block;font-size:40px;line-height:1.05;font-weight:800}
+.pbt b.bump{animation:wbump .5s cubic-bezier(.2,1.8,.4,1)}.pbt span{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);min-height:14px}.pbt.has span{color:var(--c)}
+.pbt em{position:absolute;top:8px;right:10px;font-style:normal;font-weight:800;font-size:14px;color:#fff;background:var(--c);border-radius:12px;padding:2px 8px;animation:wpop .4s cubic-bezier(.2,1.8,.4,1)}
+.pbm{margin-top:12px;border-radius:14px;background:var(--paper);padding:14px;min-height:112px;text-align:center}.pbm.new{animation:wpop .26s cubic-bezier(.2,1.4,.4,1)}
+.pbl{display:grid;grid-template-columns:46px 1fr;gap:12px;align-items:center;text-align:left;margin-top:10px}.pbl img,.pbl i{width:46px;height:46px;border-radius:12px;object-fit:cover;background:#fff;display:block}
+.pbl .k{display:block;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.pbl b{display:block;font-size:16.5px;line-height:1.15}.pbl small{display:block;font-size:12.5px;color:var(--dim)}
+
+.feed .num{white-space:nowrap}

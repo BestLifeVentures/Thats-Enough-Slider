@@ -224,7 +224,7 @@ const poSeries = (g) => (g?.po ? poGames().filter((x) => x.po && x.po.round === 
 // A playoff game just played for me: it opens on the court, the first game of the series first.
 function poOpen(had) { if (had < 0 || L?.phase !== 'playoffs') return; const list = poGames(); if (list.length <= had) return;
   if (ui.sheet || typing()) { toast = 'Your playoff game was played. It is under Your playoff games.'; setTimeout(() => { toast = ''; }, 5000); return; }
-  ui.tab = 'League'; ui.sheet = ['game', -2 - had]; ui.gameView = 'Watch'; }
+  ui.tab = 'League'; ui.sheet = ['game', -2 - had]; ui.gameView = list[had]?.po?.final ? 'Plays' : 'Watch'; }
 const playoffGamesCard = () => { const list = poGames(), m = me(); return list.length ? `<div class="card"><div class="eye"><span>Your playoff games</span><span>tap one</span></div>${list.map((g, i) => { const home = g.home === m.id, a = g.score[home ? 0 : 1], b = g.score[home ? 1 : 0]; return `<button class="r" style="grid-template-columns:1fr auto" data-act="pgame" data-v="${i}"><div><b>${g.po && seriesOf() > 1 ? `Game ${g.po.game} · ` : ''}${home ? 'vs' : 'at'} ${esc(team(home ? g.away : g.home).name)}</b><small>${esc(whyLine(g))}</small></div><b class="num ${a > b ? 'up' : 'down'}">${a > b ? 'W' : 'L'} ${a}–${b}</b></button>`; }).join('')}</div>` : ''; };
 function resultsCard(games, sa, i) {
   if (!games.length) return '';
@@ -684,8 +684,7 @@ function watchShow() {
   const good = p.ev === 'steal' || p.ev === 'block' || p.ev === 'miss' || p.ev === 'dreb' ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
   const pic = WATCH.faces?.[p.who];   // the athlete the play is about, in their team's color
   ev.innerHTML = `<div class="wpop ${at ? 'rt' : 'lf'} ${pic ? 'f' : ''}">${pic ? `<img class="wf" src="${pic}" alt="">` : ''}${kick ? `<div class="wk" style="color:#${col}">${kick}</div>` : ''}<div class="wt">${esc(name)}${pts ? ` <span style="color:#${col}">${pts}</span>` : ''}</div>${small ? `<div class="ws">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="wp" id="wp" style="background:#${WATCH.colors[who]}">+${d[who]}</div>` : ''}</div>`;
-  const lastPos = WATCH.plays[WATCH.plays.length - 1]?.pos;   // by possession: whose ball it was, and how far through the game
-  wn.textContent = p.pos ? `Possession ${p.pos} of ${lastPos} · ${WATCH.names[p.side]} ball` : `play ${WATCH.i} of ${WATCH.plays.length}`;
+  wn.textContent = `play ${WATCH.i} of ${WATCH.plays.length}`;
   const badge = $('#wp'), to = who === 0 ? s0 : s1;
   if (who < 0 || !WATCH.playing || !badge?.animate) { set(p.score); return true; }
   // the +N waits beside the play, then flies into that team's score, and the score takes it in
@@ -698,28 +697,47 @@ function watchRun() {
   clearTimeout(WATCH.t); if (!watchShow() || !WATCH.playing) return;
   WATCH.t = setTimeout(() => { if (WATCH.i >= WATCH.plays.length) { WATCH.playing = false; render(); return; } WATCH.i++; watchRun(); }, stepMs());
 }
+const PBP = { key: '', k: 0, n: 0 };
+function pbpBody(g, h, a, hf, af, full) {
+  const key = g.seed + ':' + g.home, poss = []; for (const p of full.plays) (poss[p.pos - 1] ||= { pos: p.pos, side: p.side, ev: [] }).ev.push(p);
+  const list = poss.filter(Boolean); if (PBP.key !== key) Object.assign(PBP, { key, k: 0 }); PBP.n = list.length; PBP.k = Math.min(PBP.k, list.length);
+  const cur = list[PBP.k - 1], prev = list[PBP.k - 2], sc = cur ? cur.ev[cur.ev.length - 1].score : [0, 0], was = prev ? prev.ev[prev.ev.length - 1].score : [0, 0], got = [sc[0] - was[0], sc[1] - was[1]];
+  const T = [h, a], cols = [colorOf(h), colorOf(a)], faces = Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, cols[0])]), ...af.map((x) => [x.name, faceUrl(x, 96, cols[1])])]);
+  const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score' }[p.ev] || '', small = p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
+    const good = ['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side;
+    return `<div class="pbl">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : '<i></i>'}<div><span class="k" style="color:#${cols[good]}">${kick}</span><b>${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[p.side]}">${p.pts} points</span>` : ''}</b>${small ? `<small>${esc(small)}</small>` : ''}</div></div>`; };
+  const side = (n) => `<div class="pbt ${cur && cur.side === n ? 'has' : ''}" style="--c:#${cols[n]}"><small>${esc(T[n].name)}</small><b class="num ${got[n] > 0 ? 'bump' : ''}">${sc[n]}</b>${got[n] > 0 ? `<em>+${got[n]}</em>` : ''}<span>${cur && cur.side === n ? 'has the ball' : cur ? 'defending' : ''}</span></div>`;
+  const done = PBP.k >= list.length;
+  return `<div class="card pbp"><div class="pbs">${side(0)}${side(1)}</div>
+    <div class="pbm ${cur ? 'new' : ''}" data-k="${PBP.k}">${cur ? `<div class="cap">Possession ${cur.pos} of ${list[list.length - 1].pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="cap">Tip-off</div><b style="font-size:18px;display:block;margin-top:4px">${esc(a.name)} at ${esc(h.name)}</b><div class="dim sm-t" style="margin-top:4px">One possession a tap. The score moves as points are scored.</div>`}</div>
+    <div class="meter" style="margin:10px 0"><i style="width:${Math.round((PBP.k / list.length) * 100)}%"></i></div>
+    ${done ? '' : `<button class="btn hot" data-act="pbpnext">${cur ? 'Next possession' : 'First possession'}</button><button class="btn line sm" data-act="pbpend" style="margin-top:8px">Skip to the end</button>`}</div>
+  ${PBP.k > 1 ? `<div class="card feed"><div class="cap" style="margin-bottom:4px">Before that</div>${list.slice(Math.max(0, PBP.k - 6), PBP.k - 1).reverse().map((x) => `<div><span><b class="num">${x.pos}</b> · ${esc(x.ev[x.ev.length - 1].text)}</span><span class="num dim">${x.ev[x.ev.length - 1].score[0]}–${x.ev[x.ev.length - 1].score[1]}</span></div>`).join('')}</div>` : ''}`;
+}
 function gameSheet(idx) {
   const g = (idx >= 0 ? L.games[idx] : poGames()[-idx - 2]) || ui.lastPlayoff, { h, a, hf, af, full } = replay(g), m = me(), home = h.id === m.id, mine = home ? hf : af;
   const my = g.score[home ? 0 : 1], their = g.score[home ? 1 : 0], names = Object.fromEntries([...hf, ...af].map((x) => [x.id, x.name]));
-  let body = '';
+  let body = ''; const moments = full.plays.filter((p) => p.ev !== 'miss' && p.ev !== 'dreb');   // Watch shows the moments; Play-by-play shows every possession
+  if (ui.gameView === 'Plays' && !g.po) ui.gameView = 'Watch';
   if (ui.gameView === 'Impact') {
     const imp = mine.map((x) => [x.name, Math.round(impact(hf, af, g.setting, x.id, g.seed, 250) * 100)]).sort((p, q) => q[1] - p[1]);
     body = `<div class="card"><div class="eye"><span>Impact on winning</span><span>against a league-average athlete</span></div>${imp.map(([n, v]) => `<div class="imp"><b>${esc(n.split(' ')[0])}</b><div class="t"><i style="${v >= 0 ? `left:50%;width:${Math.min(50, v * 2.2)}%;background:var(--up)` : `right:50%;width:${Math.min(50, -v * 2.2)}%;background:var(--down)`}"></i></div><b class="num rt ${v >= 0 ? 'up' : 'down'}">${v > 0 ? '+' : ''}${v}%</b></div>`).join('')}</div>`;
   } else if (ui.gameView === 'Stats') {
     const tbl = (title, five) => `<div class="card"><div class="eye"><span>${title}</span></div><div class="r" style="grid-template-columns:1fr repeat(6,28px)"><span></span>${['Pts', 'Ast', 'Reb', 'Stl', 'Blk', 'TO'].map((s) => `<span class="cap rt">${s}</span>`).join('')}</div>${five.map((x) => { const s = full.stat[x.id]; return `<div class="r" style="grid-template-columns:1fr repeat(6,28px)"><b>${esc(x.name.split(' ')[0])}</b>${['pts', 'ast', 'reb', 'stl', 'blk', 'to'].map((k) => `<span class="num rt">${s[k]}</span>`).join('')}</div>`; }).join('')}</div>`;
     body = tbl('Your five', mine) + tbl(`${esc((home ? a : h).name)} · their five`, home ? af : hf);
+  } else if (ui.gameView === 'Plays' && g.po) { body = pbpBody(g, h, a, hf, af, full);
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
-    Object.assign(WATCH, { plays: full.plays, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
+    Object.assign(WATCH, { plays: moments, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
     body = `<div class="card" style="padding:10px"><div class="court" id="court">${COURT}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= full.plays.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[0.5, 1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n === 0.5 ? '.5x' : n + 'x'}</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
       <details class="card feed"><summary class="cap" style="cursor:pointer">Every play, as text</summary>${full.plays.slice(-80).map((p) => `<div><span>${esc(p.text)}</span><span class="num dim">${p.score[0]}–${p.score[1]}</span></div>`).join('')}</details>`; }
-  const rules = Object.keys(g.setting.rules), live = ui.gameView === 'Watch' && WATCH.i < full.plays.length;   // still playing: the final score waits
+  const rules = Object.keys(g.setting.rules), live = ui.gameView === 'Plays' && g.po ? PBP.k < PBP.n : ui.gameView === 'Watch' && WATCH.i < moments.length;   // still playing: the final score waits
   const latest = idx >= 0 && g === [...L.games].reverse().find((x) => x.home === m.id || x.away === m.id), newest = latest && L.phase === 'season' && isHost() && stretchSpan()[2] >= 0;
   const ser = poSeries(g), sofar = ser.filter((x) => x.po.game <= g.po.game), won = (x) => (x.won === 'home') === (x.home === m.id), sw = sofar.filter(won).length, sl = sofar.length - sw, nextG = ser.find((x) => x.po.game === g.po.game + 1), need = Math.ceil(seriesOf() / 2);
   return `<button class="close" data-act="close">×</button><div class="top"><b>${live ? 'Live' : 'Final'}</b>${latest && L.phase === 'season' ? `<span>Game ${L.round} of 22</span>` : g.po ? `<span>Playoffs${ser.length > 1 || seriesOf() > 1 ? ` · game ${g.po.game}` : ''}</span>` : ''}</div>
   <div class="card" ${live ? 'hidden' : ''}><div class="score"><div><small>${esc(m.name)}</small><b style="color:${my > their ? 'var(--hot)' : 'inherit'}">${my}</b></div><span class="chip">${my > their ? `won by ${my - their}` : `lost by ${their - my}`}${g.po && seriesOf() > 1 ? `<br>series ${sw}–${sl}` : idx === -1 && ui.lastSeries ? `<br>series ${ui.lastSeries.mine}–${ui.lastSeries.theirs}` : ''}</span><div><small>${esc((home ? a : h).name)}</small><b style="color:${their > my ? 'var(--hot)' : 'inherit'}">${their}</b></div></div><div class="dim sm-t c" style="margin-top:8px">${esc(whyLine(g))}</div></div>
-  <div class="seg">${['Impact', 'Stats', 'Watch'].map((v) => `<button class="${ui.gameView === v ? 'on' : ''}" data-act="gv" data-v="${v}">${v}</button>`).join('')}</div>${body}
+  <div class="seg">${['Impact', 'Stats', 'Watch', ...(g.po ? ['Plays'] : [])].map((v) => `<button class="${ui.gameView === v ? 'on' : ''}" data-act="gv" data-v="${v}">${v === 'Plays' ? 'Play-by-play' : v}</button>`).join('')}</div>${body}
   ${newest && !live ? `<button class="btn hot" data-act="play1" style="margin-bottom:11px" ${cannotPlay(L) ? 'disabled' : ''}>Sim next game</button>` : ''}
   ${g.po && !live && nextG ? `<button class="btn hot" data-act="pgamew" data-v="${poGames().indexOf(nextG)}" style="margin-bottom:11px">Watch game ${nextG.po.game}</button>` : ''}
   ${g.po && !live && !nextG && seriesOf() > 1 ? `<div class="card dark c" style="margin-bottom:11px"><div class="cap" style="color:rgba(255,255,255,.6)">The round</div><b style="font-size:20px">${sw >= need ? `You win it ${sw}–${sl}` : sl >= need ? `You lose it ${sw}–${sl}` : `${sw}–${sl}`}</b></div>` : ''}
@@ -784,7 +802,7 @@ function stepPlayoffs() {
     const need = Math.ceil(seriesOf() / 2), w = [0, 0], scores = []; let last;
     for (let k = 0; w[0] < need && w[1] < need; k++) { const flip = need === 2 ? k === 1 : need === 4 ? [2, 3, 5].includes(k) : false, H = flip ? a : h, A = flip ? h : a;
       const g = playMatch(H, A, L.seed * 5000 + L.season * 400 + po.round * 20 + po.results.length + k * 100003, { homeFive: five(H), awayFive: five(A) }), { plays, ...kept } = g;
-      w[(g.won === 'home') !== flip ? 0 : 1]++; scores.push(flip ? [g.score[1], g.score[0]] : g.score); last = kept; kept.po = { round: po.round, game: k + 1, pair: hid + ':' + aid }; for (const id of [hid, aid]) if (human(team(id))) ((po.games ||= {})[id] ||= []).push(kept); }
+      w[(g.won === 'home') !== flip ? 0 : 1]++; scores.push(flip ? [g.score[1], g.score[0]] : g.score); last = kept; kept.po = { round: po.round, game: k + 1, pair: hid + ':' + aid, final: po.alive.length + po.waiting.length === 2 }; for (const id of [hid, aid]) if (human(team(id))) ((po.games ||= {})[id] ||= []).push(kept); }
     po.results.push(need === 1 ? last : { home: hid, away: aid, won: w[0] > w[1] ? 'home' : 'away', score: w, games: scores });
     if (hid === mine || aid === mine) { ui.lastPlayoff = last; ui.lastSeries = need > 1 ? { mine: w[hid === mine ? 0 : 1], theirs: w[hid === mine ? 1 : 0] } : null; }
   }
@@ -966,7 +984,7 @@ const acts = {
   back() { ui.sheet = ui.back; ui.back = null; },
   found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
-  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; },
+  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.k = Math.min(PBP.n, PBP.k + 1); }, pbpend() { PBP.k = PBP.n; },
   athlete(v) { const T = L.teams.find((t) => t.athletes.some((a) => a.id === v)); ui.cycle = T ? T.athletes.map((a) => a.id) : ui.listIds?.includes(v) ? ui.listIds : null;   // Next and Prev walk that team, or the list it was opened from
     ui.back = ui.sheet && ui.sheet[0] !== 'athlete' ? ui.sheet : ui.sheet ? ui.back : null; ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
   skip() { ui.fast = true; draftTick(); },
@@ -1000,7 +1018,7 @@ const acts = {
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
   five() { const had = poGames().length; L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); poOpen(had); },
   fivebest(v) { ui.sel = v.split(','); acts.five(); },   // Miles 2026-12-30: "an option that says pick best"
-  pgamew(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = 'Watch'; },
+  pgamew(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = ui.gameView === 'Plays' || poGames()[+v]?.po?.final ? 'Plays' : 'Watch'; },
   summer() { L.phase = 'summer'; L.summer = {}; ui.keep = {}; ui.drop = {}; }, droprule(v) { (ui.drop ||= {})[v] = !ui.drop[v]; },
   ready() { (L.summer ||= {})[me().id] = { keep: { ...ui.keep }, drop: { ...(ui.drop || {}) }, work: (ui.work || []).filter((x) => x && x.id).slice(0, workSlots(me())), dev: ui.dev?.track ? { track: ui.dev.track } : null, clinic: !!ui.clinic }; },
   keep(v) { ui.keep[v] = ui.keep[v] === false; },
