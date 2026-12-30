@@ -341,12 +341,21 @@ function stepPlayoffs() {
   po.shown = po.results; po.alive = [...winners, ...po.waiting].sort(by); po.waiting = []; po.left = null; po.round++;
   if (po.alive.length === 1) { po.out.push(po.alive[0]); po.champion = po.alive[0]; }
 }
-// The bracket so far: one column a round, each game with its winner on top. Who meets whom is chosen, so there are no lines to draw.
+// The bracket: one column a round, each team with its region's mark. Nobody knows a later round's games until they are picked,
+// because the best team left chooses who they play; so later rounds show open places, never fixed lines.
 function bracketCard() {
-  const h = L.po?.history || []; if (!h.length) return '';
-  const names = ['Round 1', 'Round 2', 'Semis', 'Final'];
-  return `<div class="card"><div class="eye"><span>Bracket</span><span>${L.po.champion ? 'finished' : `round ${h.length + 1} next`}</span></div><div class="brk">${h.map((games, n) => `<div><div class="cap" style="margin-bottom:6px">${names[n] || 'Round ' + (n + 1)}</div>${games.map((g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)];
-    return `<div class="bg ${[g.home, g.away].includes(me().id) ? 'mine' : ''}"><div class="w"><span>${esc(T[w].name)}</span><b class="num">${g.score[w]}</b></div><div><span>${esc(T[1 - w].name)}</span><b class="num">${g.score[1 - w]}</b></div></div>`; }).join('')}</div>`).join('')}</div></div>`;
+  const po = L.po; if (!po) return ''; const h = po.history || [], names = ['Round 1', 'Round 2', 'Semis', 'Final'], sizes = [4, 4, 2, 1], mine = me().id;
+  const mark = (t) => (t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_96,c_limit')}" alt="" loading="lazy">` : '<i></i>');
+  const line = (t, score, win) => `<div class="${win ? 'w' : ''}">${mark(t)}<span>${esc(t.name)}</span><b class="num">${score ?? ''}</b></div>`;
+  const game = (ids, g) => { const T = ids.map(team), w = g ? (g.won === 'home' ? 0 : 1) : -1; return `<div class="bg ${ids.includes(mine) ? 'mine' : ''}">${g ? line(T[w], g.score[w], true) + line(T[1 - w], g.score[1 - w], false) : line(T[0]) + line(T[1])}</div>`; };
+  const cols = names.map((nm, n) => { let body = '';
+    if (n < h.length) body = h[n].map((g) => game([g.home, g.away], g)).join('');
+    else if (n === h.length && !po.champion) { const pairs = po.left ? po.pairs : [], done = po.left ? po.results : [];
+      body = pairs.map((pr, i) => game(pr, done[i])).join('');
+      for (let k = pairs.length; k < sizes[n]; k++) body += `<div class="bg open">${k === pairs.length && po.left?.length > 1 ? esc(team(po.left[0]).name) + ' picks next' : 'Picked next'}</div>`; }
+    else for (let k = 0; k < sizes[n]; k++) body += `<div class="bg open">${k ? 'Next best picks' : 'Best team left picks'}</div>`;
+    return `<div><div class="cap" style="margin-bottom:6px">${nm}</div>${body}</div>`; });
+  return `<div class="card"><div class="eye"><span>Bracket</span><span>${po.champion ? 'finished' : 'the best team left picks who they play'}</span></div><div class="brk">${cols.join('')}</div></div>`;
 }
 function playoffScreen() {
   const po = L.po, m = me(), you = m.id, inIt = po.alive.includes(you) || po.waiting.includes(you);

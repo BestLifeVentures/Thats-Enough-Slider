@@ -55,12 +55,20 @@ function lobbyPanel() {
   <div class="list"><h2>Managers · ${members.length} of 12</h2>${members.map((m) => `<div class="item"><div><b>${esc(team(m.team_id)?.name || '')}</b><small>${esc(m.name)}</small></div></div>`).join('')}<div class="item dim">The computer runs every franchise nobody takes.</div></div></div>`;
 }
 function playoffPanel() {
-  const po = L.po, h = po.history || [], waiting = po.left && po.left.length > 1 ? team(po.left[0]) : null, names = ['Round 1', 'Round 2', 'Semis', 'Final'];
-  const bracket = `<div class="cols" style="grid-template-columns:repeat(4,1fr)">${names.map((nm, n) => `<div class="col" style="animation-delay:${n * 70}ms"><h3>${nm}</h3>${(h[n] || []).map((g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)];
-    return `<div class="bgame"><div class="w"><span>${esc(T[w].name)}</span><b class="num">${g.score[w]}</b></div><div><span>${esc(T[1 - w].name)}</span><b class="num">${g.score[1 - w]}</b></div></div>`; }).join('') || `<div class="dim" style="font-size:24px">${n === h.length ? (waiting ? `${esc(owner(waiting))} is choosing who to play` : 'Up next') : ''}</div>`}</div>`).join('')}</div>`;
-  if (h.length) return bracket;
-  return `<div class="split"><div class="big"><div class="k">Playoffs · round 1</div><div class="t">${waiting ? esc(waiting.name) : `${po.alive.length} play first`}</div><div class="o">${waiting ? `${esc(owner(waiting))} is choosing who to play` : 'One game each. Lose and you are out. The top four sit this round out.'}</div></div>
-  <div class="list"><h2>Still in</h2>${[...po.waiting, ...po.alive].slice(0, 8).map((id) => `<div class="item"><div><b>${esc(team(id).name)}</b><small>finished ${ord(po.place[id])}</small></div></div>`).join('')}</div></div>`;
+  const po = L.po, h = po.history || [], names = ['Round 1', 'Round 2', 'Semis', 'Final'], sizes = [4, 4, 2, 1];
+  const mark = (t) => (t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_180,c_limit')}" alt="">` : '<span></span>');
+  const line = (t, score, win) => `<div class="${win ? 'w' : ''}">${mark(t)}<span>${esc(t.name)}</span><b class="num">${score ?? ''}</b></div>`;
+  const played = (g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)]; return `<div class="bgame">${line(T[w], g.score[w], true)}${line(T[1 - w], g.score[1 - w], false)}</div>`; };
+  const cols = names.map((nm, n) => { let body = '';
+    if (n < h.length) body = h[n].map(played).join('');
+    else if (n === h.length && !po.champion) { const pairs = po.left ? po.pairs : [], done = po.left ? po.results : [];
+      body = pairs.map((pr, i) => (done[i] ? played(done[i]) : `<div class="bgame">${line(team(pr[0]), null, false)}${line(team(pr[1]), null, false)}</div>`)).join('');
+      const picker = po.left && po.left.length > 1 ? team(po.left[0]) : null, open = sizes[n] - pairs.length;
+      if (picker) body += `<div class="bgame"><div class="w">${mark(picker)}<span>${esc(picker.name)}</span><b></b></div><div><span></span><span>${esc(owner(picker))} is picking</span><b></b></div></div>`;
+      for (let k = picker ? 1 : 0; k < open; k++) body += '<div class="bgame open">The best team left picks next</div>'; }
+    else for (let k = 0; k < sizes[n]; k++) body += `<div class="bgame open">${k ? 'Then the next best picks' : 'The best team left picks who they play'}</div>`;
+    return `<div class="col" style="animation-delay:${n * 70}ms"><h3>${nm}</h3>${body}</div>`; });
+  return `<div class="cols" style="grid-template-columns:repeat(4,1fr)">${cols.join('')}</div>`;
 }
 function awardsPanel() {
   const y = L.book?.[L.book.length - 1]; if (!y) return standingsPanel();
