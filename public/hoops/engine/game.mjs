@@ -35,7 +35,7 @@ export function makeAthlete(r, { id, name, numbers } = {}) {
 export const averageAthlete = () => { const a = { id: 'average', name: 'League average', gives: {}, teamwork: 1 }; for (const k of ATTRS) { a[k] = AVERAGE; a.gives[k] = k; } return a; };
 
 /** The six totals of each athlete in a five: the floor and crowd added first, then every teammate's multipliers, then Teamwork. */
-export function totals(five, { floor = {}, crowd = 0 } = {}) {
+export function totals(five, { floor = {}, crowd = 0, mult = null } = {}) {
   return five.map((a, i) => {
     const t = { id: a.id, name: a.name };
     for (const k of ATTRS) {
@@ -44,7 +44,7 @@ export function totals(five, { floor = {}, crowd = 0 } = {}) {
       // crowd is a number here. A whole game setting carries the crowd as a word ('loud'); added as a word it made every total NaN,
       // so pickFive scored nothing and returned the first five on the roster (found 2026-12-29). A word counts as 0: the crowd's
       // lift is given to the home side only, in playGame.
-      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1);
+      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (mult?.[k] ?? 1);   // mult: the head coach's six multipliers
     }
     return t;
   });
@@ -66,11 +66,20 @@ export const SYSTEMS = {
   tempo: { name: 'Tempo', line: 'You get more turns a game.', favors: 'athleticism', weigh: { scoring: 1.15 } },
   closer: { name: 'Closer', line: 'In a close game your late tries go in more.', favors: 'scoring', weigh: { scoring: 1.15, iq: 1.1 } },
 };
-const on = (c, name) => (c && c.system === name ? c.strength || 1 : 0);
+/**
+ * A head coach has no level (Miles 2026-12-30). They have six numbers, 0 to 10, one for each attribute: each point is half a percent
+ * on that total for their whole five. And they have confidence, 0 to 100, which follows how their time with the franchise is going:
+ * Low, Steady or High. Low halves what the coach gives, High adds half again. It also sets how hard their system works (1, 2, 3).
+ */
+export const CONF_WORDS = ['Low', 'Steady', 'High'], CONF_PART = [0.5, 1, 1.5], COACH_POINT = 0.005, COACH_MOST = 10;
+export const confOf = (c) => { const v = c?.conf ?? 50; return v < 34 ? 0 : v < 67 ? 1 : 2; };
+export const coachMult = (c) => (c?.cat ? Object.fromEntries(ATTRS.map((k) => [k, 1 + (c.cat[k] || 0) * COACH_POINT * CONF_PART[confOf(c)]])) : null);
+const hard = (c) => (c?.cat ? confOf(c) + 1 : c?.strength || 1);
+const on = (c, name) => (c && c.system === name ? hard(c) : 0);
 export function weights(rules = {}, coach = null) {
   const w = { scoring: 1, playmaking: 1, defense: 1, rebounding: 1, athleticism: 1, iq: 1 };
   for (const id of Object.keys(rules)) if (rules[id]) for (const [k, v] of Object.entries(RULES[id]?.weigh || {})) w[k] *= v;
-  if (coach?.system) for (const [k, v] of Object.entries(SYSTEMS[coach.system]?.weigh || {})) w[k] *= 1 + (v - 1) * (coach.strength || 1) / 2;
+  if (coach?.system) for (const [k, v] of Object.entries(SYSTEMS[coach.system]?.weigh || {})) w[k] *= 1 + (v - 1) * hard(coach) / 2;
   return w;
 }
 /** The computer's five: the best of the eight for this floor and these rules. It never sees the other side. */
@@ -100,13 +109,13 @@ const night = (r, t, rules) => t.map((a) => { const n = { ...a }; for (const k o
  */
 export function playGame(home, away, setting = {}, seed = 1, { log = false } = {}) {
   const r = rng(seed), rules = setting.rules || {};
-  const H = night(r, totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0 }), rules);
-  const A = night(r, totals(away, { floor: setting.floor }), rules);
+  const H = night(r, totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0, mult: coachMult(setting.systems?.[0]) }), rules);
+  const A = night(r, totals(away, { floor: setting.floor, mult: coachMult(setting.systems?.[1]) }), rules);
   const turns = rules.longGame ? 60 : rules.shortGame ? 40 : TURNS, tryMax = rules.fourTries ? 4 : rules.oneTry ? 1 : P.tries;
   const pm = rules.noPasses ? 0.5 : rules.passingDouble ? 1.5 : 1, hot = [null, null];
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 };
   const score = [0, 0], plays = [];
-  const say = (side, text) => { if (log) plays.push({ side, text, score: [...score] }); };
+  const say = (side, text, ev) => { if (log) plays.push({ side, text, score: [...score], ...ev }); };   // ev: what happened, for the court (kind, who, with)
   const sys = setting.systems || [null, null];
   const turn = (O, D, side, late = false) => {
     const mine = sys[side], theirs = sys[1 - side];
@@ -115,7 +124,7 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
         const who = pickBy(r, O, 'playmaking'), by = pickBy(r, D, 'defense');
         stat[who.id].to++; stat[by.id].stl++;
         if (rules.stealPoint) { score[1 - side] += 1; stat[by.id].pts += 1; }
-        return say(side, `${who.name} loses it. Steal, ${by.name}.`);
+        return say(side, `Steal: ${by.name} (from ${who.name})`, { ev: 'steal', who: by.name, other: who.name });
       }
       const star = O.reduce((b, a) => (a.scoring > b.scoring ? a : b));
       const shooter = rules.hotHand && hot[side] ? hot[side] : rules.starBall && r() < 0.5 ? star : rules.shareBall ? O[Math.floor(r() * O.length)] : pickBy(r, O, 'scoring');
@@ -124,8 +133,9 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
       const passer = passed ? pickBy(r, O, 'playmaking', shooter) : null;
       let missed = true;
       if (!rules.noBlocks && r() < clamp((P.block + (avg(D, 'athleticism') - shooter.athleticism) * P.blockAthleticism) * (rules.blocksDouble ? 1.5 : 1) * (1 + 0.35 * on(theirs, 'wall')))) {
-        const by = pickBy(r, D, 'athleticism'); stat[by.id].blk++; say(side, `${by.name} blocks ${shooter.name}.`);
+        const by = pickBy(r, D, 'athleticism'); stat[by.id].blk++;
         if (rules.blockPoint) { score[1 - side] += 1; stat[by.id].pts += 1; }
+        say(side, `Block: ${by.name} (on ${shooter.name})`, { ev: 'block', who: by.name, other: shooter.name });
         if (rules.blockedToDefense) { stat[by.id].reb++; return; }
       } else {
         const three = r() < P.three;
@@ -135,11 +145,11 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
         if (r() < clamp(p)) {
           const pts = (tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2) + (passer && rules.passedPlus1 ? 1 : 0);
           hot[side] = shooter; score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;
-          return say(side, `${passer ? passer.name + ' passes to ' + shooter.name : shooter.name}. ${pts} points.`);
+          return say(side, `${shooter.name}: ${pts} points${passer ? ` (assist ${passer.name})` : ''}`, { ev: 'score', who: shooter.name, other: passer?.name || null, pts });
         }
       }
       if (missed && tries < tryMax - 1 && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding * (rules.looseCoin ? 0.5 : 1) + 0.04 * on(mine, 'glass'))) {
-        const by = pickBy(r, O, 'rebounding'); stat[by.id].reb++; say(side, `${by.name} takes the loose ball. Second try.`); continue;
+        const by = pickBy(r, O, 'rebounding'); stat[by.id].reb++; say(side, `Rebound: ${by.name}. Second try.`, { ev: 'reb', who: by.name }); continue;
       }
       const by = pickBy(r, D, 'rebounding'); stat[by.id].reb++; return;
     }

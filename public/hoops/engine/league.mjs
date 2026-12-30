@@ -1,5 +1,5 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, CONF_WORDS, COACH_MOST, confOf, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
@@ -9,7 +9,7 @@ export const WAIVER_YEARS = 3, ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKI
 // One first name to an athlete: nobody in a league shares one (Miles 2026-12-30). 242 names; a league holds about 170 athletes at most.
 export const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox', 'Ace', 'Abel', 'Ada', 'Alba', 'Amos', 'Andre', 'Anya', 'Arlo', 'Asa', 'Ash', 'Aya', 'Bea', 'Beck', 'Blu', 'Bram', 'Bree', 'Brio', 'Cade', 'Cal', 'Cam', 'Cato', 'Ciro', 'Clay', 'Cleo', 'Cole', 'Dara', 'Dash', 'Dax', 'Dean', 'Deja', 'Demi', 'Dion', 'Drew', 'Duke', 'Ebo', 'Eden', 'Edie', 'Elio', 'Ember', 'Emre', 'Enzo', 'Esme', 'Ezra', 'Faye', 'Finn', 'Flo', 'Ford', 'Gabe', 'Gale', 'Gem', 'Gio', 'Grey', 'Gus', 'Hana', 'Hugo', 'Ike', 'Ines', 'Iris', 'Isa', 'Jace', 'Jade', 'Jai', 'Jem', 'Jett', 'Joss', 'Jude', 'Kai', 'Kali', 'Kato', 'Keo', 'Kian', 'Koa', 'Kya', 'Lane', 'Lev', 'Lexi', 'Liv', 'Loa', 'Lola', 'Luca', 'Lyle', 'Mack', 'Mae', 'Mali', 'Mars', 'Maz', 'Mika', 'Milo', 'Mira', 'Nash', 'Nell', 'Neo', 'Nico', 'Niko', 'Noor', 'Nova', 'Nyx', 'Obi', 'Omar', 'Ona', 'Orin', 'Otis', 'Otto', 'Paz', 'Penn', 'Perry', 'Poe', 'Remy', 'Reza', 'Rhys', 'Rio', 'Roan', 'Roux', 'Rory', 'Rumi', 'Ryo', 'Sage', 'Saul', 'Seb', 'Shai', 'Shea', 'Sia', 'Silas', 'Sora', 'Suki', 'Taj', 'Tala', 'Teo', 'Tess', 'Theo', 'Tia', 'Tobi', 'Trey', 'Tru', 'Tye', 'Ugo', 'Uri', 'Vada', 'Veda', 'Vic', 'Vito', 'Wade', 'Wren', 'Yael', 'Yara', 'Yuki', 'Zane', 'Zara', 'Zeke', 'Zia', 'Zola', 'Zuri', 'Amara', 'Baz', 'Bodhi', 'Caio', 'Dre', 'Eamon', 'Femi', 'Goran', 'Hiro', 'Imani', 'Jovi', 'Kenji', 'Lazlo', 'Malik', 'Nadia', 'Osric', 'Pilar', 'Quade', 'Rafa', 'Soren', 'Tariq', 'Ulla', 'Vesper', 'Waylon', 'Xiomara', 'Yosef', 'Zenon', 'Anouk', 'Bruno', 'Cosmo', 'Dalia', 'Elan', 'Fable', 'Gideon', 'Indy', 'Jonah', 'Leif', 'Mateo', 'Nyla', 'Ozzy', 'Priya', 'Rocco', 'Stellan', 'Tatum', 'Umi', 'Viggo', 'Wilder', 'Xavi', 'Yves', 'Zephyr'];
 const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
-const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe', 'Joan Pell', 'Ray Okoro', 'Nora Vance', 'Theo Brandt', 'Ada Calloway', 'Luis Marek'];
+const COACH = ['Mara Stone', 'Del Whitaker', 'Ines Park', 'Abe Lowry', 'Tess Monroe', 'Gus Varga', 'Rhea Dunn', 'Cal Ibarra', 'Opal Finch', 'Ned Sato', 'Vi Marsh', 'Hugo Bale', 'Lena Roth', 'Sam Achebe', 'Joan Pell', 'Ray Okoro', 'Nora Vance', 'Theo Brandt', 'Ada Calloway', 'Luis Marek', 'Bea Kessler', 'Omar Tindall', 'June Abara', 'Cass Verdi', 'Milo Strand', 'Ruth Okabe', 'Dane Holloway', 'Fern Castell', 'Ike Maddox', 'Pia Lindqvist', 'Walt Serrano', 'Zora Banks', 'Kit Amadi', 'Lou Petrov', 'Gwen Tao', 'Arlo Voss', 'Mina Farrow', 'Jude Okonjo', 'Sal Brennan', 'Tova Reyes'];
 const WORD = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
 
 /** How many young athletes are stars who can reach 91 to 98 (Miles 2026-12-30: of the 96 on teams, 7 or 8 between 90 and 98). */
@@ -34,31 +34,63 @@ export function newAthlete(r, id, { rookie = false, used = null } = {}) {
   a.known = !rookie;   // a rookie's true numbers and targets are hidden until a season is played or a manager looks
   a.kind = 'athlete'; a.shifted = 0; return a;
 }
-/** A head coach: one line, the one attribute that counts more for their five. */
-/** A head coach has a system and a level, 1 to 3: how hard the system works. (The field is still called strength.) */
-const newCoach = (r, i) => { const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], strength = 1 + Math.floor(r() * 3); return { kind: 'coach', id: 'c' + i, face: i % 24, name: COACH[i % COACH.length], system, strength, most: Math.max(strength, i % 2 ? 2 : 3), xp: 0, wins: 0, years: 0, favors: SYSTEMS[system].favors, line: `${SYSTEMS[system].name}, level ${strength} of 3. ${SYSTEMS[system].line}`, price: 2 + strength }; };
-
-export const COACHES_SPARE = 6;
 /**
- * A coach develops like an athlete (Miles 2026-12-30). Their level, 1 to 3, is how hard their system works. They earn points:
- * 1 for every win, 2 to 6 more for a deep playoff run, 10 from a summer clinic. 30 points lift level 1 to 2; 50 lift 2 to 3.
- * Each coach has a highest level they can reach (most): half of them stop at 2. Coaches never retire.
+ * A head coach (Miles 2026-12-30, replacing levels): a system, six numbers 0 to 10 (each point is half a percent on that total for
+ * their five) and confidence, which follows how their time with the franchise is going. The six numbers are moved with Shift points,
+ * the same ones athletes use, up to 10 moves a season. The field strength is kept in step with confidence for the system's steps.
  */
-export const coachMost = (c) => c.most ?? 3;
-export const coachNeed = (c) => ((c.strength || 1) >= coachMost(c) ? 0 : (c.strength || 1) === 1 ? 30 : 50);
-const coachWords = (c) => { c.price = 2 + c.strength; c.line = `${SYSTEMS[c.system].name}, level ${c.strength} of 3. ${SYSTEMS[c.system].line}`; };
-export function coachGain(league, c, pts) {
-  if (!c || !SYSTEMS[c.system]) return 0; c.xp = (c.xp || 0) + pts; let up = 0;
-  while (coachNeed(c) && c.xp >= coachNeed(c)) { c.xp -= coachNeed(c); c.strength = (c.strength || 1) + 1; coachWords(c); up++; league.log.push(`${c.name} reached level ${c.strength}.`); }
-  if (!coachNeed(c)) c.xp = 0; return up;
+export const COACH_SHIFT = 10, COACH_WAIVER_YEARS = 3, COACHES_SPARE = 6;
+const coachWords = (c) => { c.strength = confOf(c) + 1; c.price = 3 + Math.min(2, Math.floor(ATTRS.reduce((s, k) => s + (c.cat[k] || 0), 0) / 8)); c.line = `${SYSTEMS[c.system].name}. ${SYSTEMS[c.system].line}`; return c; };
+const newCoach = (r, i, name) => {
+  const ids = Object.keys(SYSTEMS), system = ids[i % ids.length], favors = SYSTEMS[system].favors, q = rng(Math.floor(r() * 1e9) + i + 1), cat = {};   // one roll from the league's own stream, as before
+  for (const k of ATTRS) cat[k] = Math.floor(q() * 4); cat[favors] = 5 + Math.floor(q() * 4);
+  return coachWords({ kind: 'coach', id: 'c' + i, face: i % 24, name: name ?? COACH[i % COACH.length], system, cat, conf: 50, wins: 0, years: 0, favors });
+};
+/** A coach from before confidence gets their six numbers once: the same every time, from their own id. */
+export function coachFix(league) {
+  let n = 0;
+  for (const c of [...league.teams.map((t) => t.coach), ...league.board].filter((x) => x?.kind === 'coach' && SYSTEMS[x.system] && !x.cat)) {
+    const q = rng([...c.id].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) % 1e9 + 1); c.cat = {}; for (const k of ATTRS) c.cat[k] = Math.floor(q() * 4); c.cat[c.favors] = 5 + Math.floor(q() * 4);
+    c.conf = [25, 50, 75][(c.strength || 2) - 1] ?? 50; delete c.most; delete c.xp; coachWords(c); n++;
+  }
+  return n;
 }
-/** A summer clinic: 2 cap for as long as you hold this coach, 10 points, once a summer. */
+export const confWord = (c) => CONF_WORDS[confOf(c)];
+/** Confidence moves a little each season (at most 12 from results): a winning record lifts it, a losing one drops it, a playoff run adds more. */
+export function coachSeason(league, team, at, left) {
+  const c = team.coach; if (!c?.cat) return 0;
+  if (c.with !== team.id) { if (c.with) c.conf = 50; c.with = team.id; c.tenure = 0; }   // a new franchise is a new start
+  const games = team.w + team.l, was = confOf(c), d = Math.max(-12, Math.min(12, Math.round((games ? team.w / games - 0.5 : 0) * 24) + (at < 0 ? -3 : left === 0 ? 8 : left === 1 ? 4 : 1)));   // missing the playoffs costs 3; a round or two is 1, the final 4, the title 8
+  c.conf = Math.max(5, Math.min(95, (c.conf ?? 50) + Math.round((50 - (c.conf ?? 50)) * 0.15) + d));   // and it settles a little toward the middle each year c.wins = (c.wins || 0) + team.w; c.years = (c.years || 0) + 1; c.tenure = (c.tenure || 0) + 1; c.last = d; c.moved = 0; coachWords(c);
+  if (confOf(c) !== was) league.log.push(`${c.name}'s confidence is ${confWord(c).toLowerCase()} now.`);
+  return d;
+}
+/** A summer clinic: 2 cap for as long as you hold this coach, confidence +10, once a summer. */
 export function coachClinic(league, teamId) {
-  const team = league.teams.find((t) => t.id === teamId), c = team?.coach; if (!c) throw new Error('No head coach to send.');
-  if (!coachNeed(c)) throw new Error(`${c.name} is at the highest level they can reach.`);
+  const team = league.teams.find((t) => t.id === teamId), c = team?.coach; if (!c?.cat) throw new Error('No head coach to send.');
+  if ((c.conf ?? 50) >= 95) throw new Error(`${c.name}'s confidence is as high as it goes.`);
   if (c.clinic === league.season) throw new Error('One clinic a summer.');
   if (spent(team) + 2 > capOf(league)) throw new Error(`A clinic needs 2 cap and you have ${Math.max(0, capOf(league) - spent(team))}.`);
-  c.paid = (c.paid ?? 0) + 2; c.clinic = league.season; return coachGain(league, c, 10);
+  c.paid = (c.paid ?? 0) + 2; c.clinic = league.season; c.conf = Math.min(95, (c.conf ?? 50) + 10); coachWords(c); return c;
+}
+/** A Shift point on the coach: 1 from one of their six numbers to another, up to 10 a season. */
+export function shiftCoach(league, teamId, from, to) {
+  const team = league.teams.find((t) => t.id === teamId), c = team?.coach;
+  if (!c?.cat || from === to || !ATTRS.includes(from) || !ATTRS.includes(to)) throw new Error('Pick two different attributes.');
+  if (team.shift < 1) throw new Error('No Shift points left.');
+  if ((c.moved || 0) >= COACH_SHIFT) throw new Error(`${c.name} has been moved ${COACH_SHIFT} times this season.`);
+  if (c.cat[from] <= 0 || c.cat[to] >= COACH_MOST) throw new Error('That number cannot move further.');
+  c.cat[from]--; c.cat[to]++; c.moved = (c.moved || 0) + 1; team.shift--; return c;
+}
+/** A franchise the computer runs moves its coach toward what its house rules and system reward, with the Shift points its athletes left. */
+export function autoCoachShift(league, teamId) {
+  const team = league.teams.find((t) => t.id === teamId), c = team?.coach; if (!c?.cat) return 0;
+  const w = weights(team.home ? { [team.home[0]]: true, [team.home[1]]: true } : {}, c); let n = 0;
+  for (; team.shift > 0 && (c.moved || 0) < COACH_SHIFT; n++) {
+    const to = ATTRS.filter((k) => c.cat[k] < COACH_MOST).sort((x, y) => w[y] - w[x] || c.cat[y] - c.cat[x])[0], from = ATTRS.filter((k) => c.cat[k] > 0 && k !== to).sort((x, y) => w[x] - w[y] || c.cat[x] - c.cat[y])[0];
+    if (!to || !from || w[to] <= w[from]) break; shiftCoach(league, teamId, from, to);
+  }
+  return n;
 }
 /** The eight best veterans at the founding are lifted into 90 to 98, so a new league has its stars from day one. */
 function topUp(board) {
@@ -144,7 +176,7 @@ export function take(league, teamId, cardId, seasons = 2) {
   league.board.splice(league.board.indexOf(card), 1);
   // when it was taken, for its card: a draft pick (season, round, pick) or signed as a free agent
   card.got = league.phase === 'draft' ? { season: league.season, pick: league.draft.pick + 1, round: Math.floor(league.draft.pick / league.teams.length) + 1, by: team.id } : { season: league.season, signed: true, by: team.id };
-  if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
+  if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') { team.coach = card; if (card.cat && card.with !== team.id) { if (card.with) card.conf = 50; card.with = team.id; card.tenure = 0; card.strength = confOf(card) + 1; } delete card.unsigned; }
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
   league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);
   if (league.phase === 'draft') (league.taken ||= []).push({ n: league.draft.pick + 1, team: team.id, kind: card.kind, id: card.id, name: card.name });   // every pick, in order, for the draft screen
@@ -158,7 +190,7 @@ export function autoPick(league, teamId) {
   // The computer spends the cap it has: an athlete's price only counts against them above this team's share per open athlete slot,
   // so a team that took a cheap region uses the room on better athletes.
   const other = need.region * floorCost.region + need.coach * floorCost.coach + need.rule * floorCost.rule, share = need.athlete ? (capOf(league) - spent(team) - other) / need.athlete : 0;
-  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.strength : c.kind === 'region' ? c.price : 1);
+  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.price : c.kind === 'region' ? c.price : 1);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
   if (!best) {   // nothing this team can take: move on, and end the draft when nobody can take anything (it must never wait forever)
@@ -251,7 +283,7 @@ export function developRegion(league, teamId, { track, trains = null } = {}) {
 export function computerSummer(league, team) {
   const room = () => capOf(league) - spent(team), did = [];
   if (team.region && room() >= 6 && upgradesLeft(team.region) > 0) { const open = regionTracks(team.region).filter((x) => x.next), t = open[(team.id.charCodeAt(team.id.length - 1) + league.season) % Math.max(1, open.length)]; if (t) { try { developRegion(league, team.id, { track: t.id }); did.push(t.id); } catch {} } }
-  if (team.coach && coachNeed(team.coach) && room() >= 5) { try { coachClinic(league, team.id); did.push('clinic'); } catch {} }
+  if (team.coach?.cat && (team.coach.conf ?? 50) < 34 && room() >= 5) { try { coachClinic(league, team.id); did.push('clinic'); } catch {} }
   return did;
 }
 
@@ -333,7 +365,7 @@ export const picksOf = (league, team) => { const out = []; for (let r = 1; r <= 
 /** Everything a franchise holds that can change hands. */
 export const assetsOf = (league, team) => [...team.athletes, team.coach, team.region, ...team.rules, ...picksOf(league, team)].filter(Boolean);
 /** What something is worth to a franchise the computer runs. */
-export const tradeValue = (c) => c.kind === 'pick' ? [0, 8, 4, 2][c.round] : c.kind === 'coach' ? (c.strength || c.boost || 1) * 3 : c.kind === 'region' ? c.price : c.kind === 'rule' ? 1
+export const tradeValue = (c) => c.kind === 'pick' ? [0, 8, 4, 2][c.round] : c.kind === 'coach' ? (c.cat ? c.price * 2 : (c.strength || c.boost || 1) * 3) : c.kind === 'region' ? c.price : c.kind === 'rule' ? 1
   : overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, c.age - 29) * 2;
 const setRules = (t) => { const ids = t.rules.map((c) => c.rule); t.home = [ids[0] ?? null, ids[1] ?? ids[0] ?? null]; t.away = ids[2] ?? ids[0] ?? null; };
 /**
@@ -376,7 +408,7 @@ export function blockOf(league, team) {
   if (team.athletes.length < 7 || !team.region) return [];
   const five = new Set(pickFive(team.athletes, { floor: team.region.floor }).map((a) => a.id));
   const out = team.athletes.filter((a) => !five.has(a.id)).sort((a, b) => (b.paid ?? 0) - (a.paid ?? 0) || a.id.localeCompare(b.id)).slice(0, 2).map((a) => a.id);
-  if (team.coach && (team.coach.strength || 1) === 1) out.push(team.coach.id);
+  if (team.coach && (team.coach.cat ? confOf(team.coach) === 0 : (team.coach.strength || 1) === 1)) out.push(team.coach.id);
   return out;
 }
 /** Would a franchise the computer runs say yes? It wants at least as much as it gives; a Shift point counts as one. */
@@ -472,7 +504,7 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
-    if (t.coach) { const at = result.out.indexOf(t), left = result.out.length - 1 - at; t.coach.wins = (t.coach.wins || 0) + t.w; t.coach.years = (t.coach.years || 0) + 1; coachGain(league, t.coach, t.w + (at < 0 ? 0 : left === 0 ? 6 : left === 1 ? 4 : left <= 3 ? 2 : 0)); }   // a win is a point; a deep playoff run is more
+    if (t.coach) { const at = result.out.indexOf(t), left = result.out.length - 1 - at; coachSeason(league, t, at, left); }   // confidence follows the record and the playoff run
     for (const w of (Array.isArray(work) ? (t.you ? work : []) : work[t.id] || []).slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { const was = a[w.attr]; for (let n = 0; n < 2; n++) if (a[w.attr] < 99 && overall(a) < a.potential) a[w.attr]++;   // summer work: up to 2 points where you chose, never past what they can reach
       const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = a[w.attr] > was ? `summer work: ${WORD[w.attr]} ${was} → ${a[w.attr]}` : 'summer work: already at what they can reach'; } } }
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
@@ -489,7 +521,7 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
       const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= capOf(league));
       if (stay) { c.paid = tag; c.seasons = 2; continue; }
       if (c.kind === 'athlete') t.athletes.splice(t.athletes.indexOf(c), 1); else if (c.kind === 'region') t.region = null; else if (c.kind === 'coach') t.coach = null; else t.rules.splice(t.rules.indexOf(c), 1);
-      delete c.paid; if (!retiring) { c.unsigned = 0; league.board.push(c); }
+      delete c.paid; if (!retiring) { c.unsigned = 0; if (c.kind === 'coach' && c.cat) { c.conf = 50; c.with = null; c.strength = 2; } league.board.push(c); }
       league.log.push(retiring ? `${c.name} retired.` : `${t.name} let ${c.name} go.`);
     }
   }
@@ -497,7 +529,10 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   league.looks = {};
   league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) < WAIVER_YEARS && c.age < RETIRE_AT));   // three seasons unsigned, or 34, and they retire
   for (const t of league.teams) if (!(t.human || t.you)) computerSummer(league, t);
-  { const have = league.board.filter((c) => c.kind === 'coach').length, r3 = rng(league.seed * 53 + league.season); for (let k = have; k < COACHES_SPARE; k++) league.board.push(newCoach(r3, 100 + league.season * 10 + k)); }   // always six coaches to choose from; coaches never retire
+  // A coach nobody signs for three seasons retires and a new one arrives: always six to choose from. A coach with a franchise never retires.
+  league.board = league.board.filter((c) => { if (c.kind !== 'coach') return true; c.unsigned = (c.unsigned ?? 0) + 1; if (c.unsigned < COACH_WAIVER_YEARS) return true; league.log.push(`${c.name} retired from coaching.`); return false; });
+  { const have = league.board.filter((c) => c.kind === 'coach').length, r3 = rng(league.seed * 53 + league.season), taken = new Set([...league.teams.map((t) => t.coach), ...league.board].filter((c) => c?.kind === 'coach').map((c) => c.name));
+    for (let k = have; k < COACHES_SPARE; k++) { const i = 100 + league.season * 10 + k, name = COACH.find((n, j) => j >= (i * 7) % COACH.length && !taken.has(n)) ?? COACH.find((n) => !taken.has(n)); if (name) taken.add(name); const c = newCoach(r3, i, name); c.unsigned = 0; league.board.push(c); } }
   const used = firstNames(league);
   for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true, used }); a.face = nextFace(league, r); league.board.push(a); }
   const aw = awards(league); league.lastRate = aw.rate;

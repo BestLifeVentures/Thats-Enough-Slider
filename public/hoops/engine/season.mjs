@@ -27,7 +27,9 @@ export function schedule(ids) {
 }
 
 /** The floor, crowd and house rules of a game: the home side's two rules and the one the away side brought. */
-export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true }, systems: [home.coach?.system ? home.coach : null, away.coach?.system ? away.coach : null] });
+export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true }, systems: [coachNow(home.coach), coachNow(away.coach)] });
+/** The coach as they are tonight, kept with the game so a replay stays the same after the coach changes. */
+export const coachNow = (c) => (c?.system ? { system: c.system, strength: c.strength, conf: c.conf, cat: c.cat ? { ...c.cat } : undefined } : null);
 
 /** A head coach makes one attribute count more for their own athletes. */
 // A coach from before systems (2026-12-29) still makes one attribute count more for their own athletes; a system coach changes the game itself.

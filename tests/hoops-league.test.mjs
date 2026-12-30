@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoPick, foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES, growAfterStretch, stageOf, capOf } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
-import { CAP, overall } from '../src/hoops/game.mjs';
+import { CAP, overall, playGame } from '../src/hoops/game.mjs';
 
 test('the founding draft: one board, every franchise ends with 8 athletes, a region, a coach and 3 rules under the cap', () => {
   const league = autoDraft(foundLeague(3));
@@ -187,17 +187,26 @@ test('rookies start at 75 or under and a few can become stars; Shift plans and r
 });
 
 test('coaches develop and never run out; a region has three tracks; the waiver wire holds an athlete three seasons', async () => {
-  const { coachGain, coachNeed, coachClinic, regionTracks, developRegion, computerSummer } = await import('../src/hoops/league.mjs');
+  const { coachSeason, coachClinic, shiftCoach, autoCoachShift, confWord, coachFix, regionTracks, developRegion, computerSummer } = await import('../src/hoops/league.mjs');
   const league = autoDraft(foundLeague(63)), t = league.teams[1], c = t.coach;
   assert.equal(league.board.filter((x) => x.kind === 'coach').length, 6);
   const stars = league.teams.flatMap((x) => x.athletes).filter((a) => overall(a) >= 90); assert.ok(stars.length >= 6 && stars.length <= 9 && stars.every((a) => overall(a) <= 98), `stars at the start: ${stars.length}`);
-  c.strength = 1; c.most = 3; c.xp = 0; assert.equal(coachNeed(c), 30); coachGain(league, c, 29); assert.equal(c.strength, 1); coachGain(league, c, 1); assert.equal(c.strength, 2); assert.equal(c.price, 4); assert.match(c.line, /level 2 of 3/);
-  coachGain(league, c, 100); assert.equal(c.strength, 3); assert.equal(coachNeed(c), 0); t.athletes.forEach((a) => { a.paid = 1; }); assert.throws(() => coachClinic(league, t.id), /highest level/);
+  // no levels: six numbers 0 to 10, and confidence that follows the record a little each season
+  assert.ok(Object.values(c.cat).every((n) => n >= 0 && n <= 10) && c.cat[c.favors] >= 5 && c.conf === 50 && confWord(c) === 'Steady' && !/level/.test(c.line));
+  t.w = 22; t.l = 0; assert.equal(coachSeason(league, t, 0, 0), 12, 'a season moves confidence 12 at most'); assert.equal(c.conf, 62); t.w = 0; t.l = 22; coachSeason(league, t, -1, 0); assert.equal(c.conf, 48, 'down 12, and 2 back toward the middle');
+  c.conf = 70; assert.equal(confWord(c), 'High'); const home = { floor: {}, crowd: 'quiet', rules: {}, systems: [{ ...c, cat: { ...c.cat } }, null] }, five = t.athletes.slice(0, 5), opp = league.teams[2].athletes.slice(0, 5);
+  const withC = playGame(five, opp, home, 5).score, without = playGame(five, opp, { ...home, systems: [null, null] }, 5).score; assert.notDeepEqual(withC, without, 'the coach changes the game');
+  t.athletes.forEach((a) => { a.paid = 1; }); coachClinic(league, t.id); assert.equal(c.conf, 80); assert.throws(() => coachClinic(league, t.id), /One clinic/);
+  const from = Object.keys(c.cat).find((k) => c.cat[k] > 0), to = Object.keys(c.cat).find((k) => k !== from && c.cat[k] < 10), was = [c.cat[from], c.cat[to]]; t.shift = 12;
+  shiftCoach(league, t.id, from, to); assert.deepEqual([c.cat[from], c.cat[to], t.shift], [was[0] - 1, was[1] + 1, 11]); c.moved = 10; assert.throws(() => shiftCoach(league, t.id, from, to), /10 times/); c.moved = 0;
+  const old = { kind: 'coach', id: 'cOld', system: 'press', favors: 'defense', strength: 3, most: 3, xp: 4, name: 'Old Hand' }; league.board.push(old); assert.equal(coachFix(league), 1); assert.ok(old.cat && old.conf === 75 && old.most === undefined);
+  const cp = league.teams[5]; cp.shift = 4; cp.coach.moved = 0; const tot = Object.values(cp.coach.cat).reduce((x, y) => x + y, 0); autoCoachShift(league, cp.id); assert.equal(Object.values(cp.coach.cat).reduce((x, y) => x + y, 0), tot, 'moves never add points');
   const g = t.region, plus = Object.keys(g.floor).find((k) => g.floor[k] > 0), other = league.teams[2].region; assert.equal(regionTracks(g).length, 3);
   developRegion(league, t.id, { track: 'floor' }); assert.equal(g.floor[plus], 5); assert.ok(Object.values(other.floor).every((v) => v <= 4), 'one region growing leaves the others alone');
-  const cpu = league.teams[4]; cpu.athletes.forEach((a) => { a.paid = 1; }); cpu.coach.strength = 1; cpu.coach.most = 3; const did = computerSummer(league, cpu); assert.ok(did.length >= 1, 'a computer franchise with room develops');
+  const cpu = league.teams[4]; cpu.athletes.forEach((a) => { a.paid = 1; }); cpu.coach.conf = 20; const did = computerSummer(league, cpu); assert.ok(did.length >= 1, 'a computer franchise with room develops');
   const stray = league.board.find((x) => x.kind === 'athlete' && x.age < 28); let gone = 0;
   for (let s = 1; s <= 4 && league.board.includes(stray); s++) { for (let i = 0; i < 3; i++) playStretch(league, i); endSeason(league, playoffs(league)); gone = s; }
   assert.ok(!league.board.includes(stray) || league.teams.some((x) => x.athletes.includes(stray))); assert.ok(gone >= 1 && gone <= 3, `left the waiver wire after ${gone}`);
-  assert.ok(league.board.filter((x) => x.kind === 'coach').length >= 6);
+  const spare = league.board.filter((x) => x.kind === 'coach'); assert.equal(spare.length, 6); assert.ok(spare.every((x) => (x.unsigned ?? 0) < 3) && !league.board.includes(old), 'a coach unsigned three seasons retires and a new one comes');
+  const names = [...league.teams.map((x) => x.coach), ...spare].filter(Boolean).map((x) => x.name); assert.equal(new Set(names).size, names.length, 'no two coaches share a name');
 });
