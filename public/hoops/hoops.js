@@ -337,14 +337,22 @@ function stepPlayoffs() {
   }
   const winners = po.results.map((g) => (g.won === 'home' ? g.home : g.away));
   po.out.push(...po.results.map((g) => (g.won === 'home' ? g.away : g.home)).sort((a, b) => po.place[b] - po.place[a]));
+  (po.history ||= []).push(po.results.map((g) => ({ home: g.home, away: g.away, score: g.score, won: g.won })));
   po.shown = po.results; po.alive = [...winners, ...po.waiting].sort(by); po.waiting = []; po.left = null; po.round++;
   if (po.alive.length === 1) { po.out.push(po.alive[0]); po.champion = po.alive[0]; }
+}
+// The bracket so far: one column a round, each game with its winner on top. Who meets whom is chosen, so there are no lines to draw.
+function bracketCard() {
+  const h = L.po?.history || []; if (!h.length) return '';
+  const names = ['Round 1', 'Round 2', 'Semis', 'Final'];
+  return `<div class="card"><div class="eye"><span>Bracket</span><span>${L.po.champion ? 'finished' : `round ${h.length + 1} next`}</span></div><div class="brk">${h.map((games, n) => `<div><div class="cap" style="margin-bottom:6px">${names[n] || 'Round ' + (n + 1)}</div>${games.map((g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)];
+    return `<div class="bg ${[g.home, g.away].includes(me().id) ? 'mine' : ''}"><div class="w"><span>${esc(T[w].name)}</span><b class="num">${g.score[w]}</b></div><div><span>${esc(T[1 - w].name)}</span><b class="num">${g.score[1 - w]}</b></div></div>`; }).join('')}</div>`).join('')}</div></div>`;
 }
 function playoffScreen() {
   const po = L.po, m = me(), you = m.id, inIt = po.alive.includes(you) || po.waiting.includes(you);
   const head = `<div class="top"><b>Playoffs</b><span>Round ${Math.min(po.round + 1, 4)} · one game each</span></div>`;
   const shown = po.shown ? `<div class="card"><div class="eye"><span>Last round</span></div>${po.shown.map((g) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(g.won === 'home' ? g.home : g.away).name)}</b><small>beat ${esc(team(g.won === 'home' ? g.away : g.home).name)}</small></div><b class="num">${Math.max(...g.score)}–${Math.min(...g.score)}</b></div>`).join('')}</div>` : '';
-  if (po.champion) return `${head}<div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">Champion</div><b style="font-size:26px">${esc(team(po.champion).name)}</b></div>${shown}<button class="btn hot" data-act="summer" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Go to the summer' : 'The host moves on to the summer'}</button>`;
+  if (po.champion) return `${head}<div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">Champion</div><b style="font-size:26px">${esc(team(po.champion).name)}</b></div>${bracketCard()}<button class="btn hot" data-act="summer" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Go to the summer' : 'The host moves on to the summer'}</button>`;
   const myPair = po.left === null ? null : po.pairs.slice(po.results.length).find((p) => p.includes(you));
   if (myPair && po.left.length < 2 && !po.fives[you]) {
     const opp = team(myPair[0] === you ? myPair[1] : myPair[0]), host = team(myPair[0]);
@@ -361,7 +369,7 @@ function playoffScreen() {
       return `<button class="opt" data-act="opp" data-v="${id}"><div><b>${esc(o.name)}</b> <span class="dim sm-t">${po.place[id]}th · ${o.w}–${o.l}</span><div class="dim sm-t" style="margin-top:2px">Brings: ${esc(RULES[o.away].name)}</div></div><div class="rt"><div class="big">${c}%</div><div class="cap">to win</div></div></button>`; }).join('')}`;
   }
   const waitOn = po.left && po.left.length > 1 ? team(po.left[0]) : po.left ? team((po.pairs.slice(po.results.length)[0] || []).find((id) => human(team(id)) && !po.fives[id])) : null;
-  return `${head}${inIt ? '' : `<div class="card dim">You are out. The rest play on.</div>`}${shown}${waitOn ? `<div class="card dim c">Waiting for ${esc(ownerOf(waitOn))} (${esc(waitOn.name)}) to choose.</div>` : '<button class="btn hot" data-act="ponext">Play the next round</button>'}`;
+  return `${head}${inIt ? '' : `<div class="card dim">You are out. The rest play on.</div>`}${bracketCard() || shown}${waitOn ? `<div class="card dim c">Waiting for ${esc(ownerOf(waitOn))} (${esc(waitOn.name)}) to choose.</div>` : '<button class="btn hot" data-act="ponext">Play the next round</button>'}`;
 }
 
 // ---------- summer: who stays, then the lottery ----------

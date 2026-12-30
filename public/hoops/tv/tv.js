@@ -3,7 +3,7 @@
 import { standings } from '../engine/season.mjs';
 import { seasonStats, onClock } from '../engine/league.mjs';
 import { RULES, overall } from '../engine/game.mjs';
-import { art, colorOf, faceUrl, kindOf, plusOf } from '../looks.js';
+import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl } from '../looks.js';
 
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const code = (new URLSearchParams(location.search).get('league') || '').toUpperCase();
@@ -29,7 +29,7 @@ async function load() {
 // ---------- the panels ----------
 function standingsPanel() {
   const table = standings(L);
-  return `<div class="table">${table.map((t, n) => `<div class="row ${t.you ? 'you' : ''}" style="animation-delay:${n * 45}ms;--c:#${colorOf(t)}"><span class="pos">${n + 1}</span>${t.region ? `<img class="mark" src="${art(t.region.name, 'f_auto,q_auto,w_396,c_limit')}" alt="">` : '<span></span>'}<div><b>${esc(t.name)}</b><small>${esc(owner(t))}</small><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><span class="rec num">${t.w}<span>–${t.l}</span></span></div>`).join('')}</div>`;
+  return `<div class="table">${table.map((t, n) => `<div class="row ${t.you ? 'you' : ''}" style="animation-delay:${n * 45}ms;--c:#${colorOf(t)}"><span class="pos">${n + 1}</span>${t.region ? `<img class="mark" src="${art(t.region.name, 'f_auto,q_auto,w_396,c_limit')}" alt="">` : '<span></span>'}<div><b>${esc(t.name)}</b><small>${esc(owner(t))}</small><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div>${t.coach ? `<img class="face" src="${coachUrl(t.coach, 240, colorOf(t))}" width="84" height="84" alt="">` : '<span></span>'}<span class="rec num">${t.w}<span>–${t.l}</span></span></div>`).join('')}</div>`;
 }
 function resultsPanel() {
   const last = L.games.filter((g) => g.round === L.round - 1), people = Object.fromEntries(all().map((x) => [x.a.id, x]));
@@ -55,9 +55,12 @@ function lobbyPanel() {
   <div class="list"><h2>Managers · ${members.length} of 12</h2>${members.map((m) => `<div class="item"><div><b>${esc(team(m.team_id)?.name || '')}</b><small>${esc(m.name)}</small></div></div>`).join('')}<div class="item dim">The computer runs every franchise nobody takes.</div></div></div>`;
 }
 function playoffPanel() {
-  const po = L.po, last = po.shown || [], waiting = po.left && po.left.length > 1 ? team(po.left[0]) : null;
-  return `<div class="split"><div class="big"><div class="k">Playoffs · round ${Math.min(po.round + 1, 4)}</div><div class="t">${po.champion ? esc(team(po.champion).name) : waiting ? esc(waiting.name) : `${po.alive.length} left`}</div><div class="o">${po.champion ? 'Champion' : waiting ? `${esc(owner(waiting))} is choosing who to play` : 'One game each. Lose and you are out.'}</div></div>
-  <div class="list"><h2>${last.length ? 'Last round' : 'Still in'}</h2>${last.length ? last.map((g) => { const w = team(g.won === 'home' ? g.home : g.away), l = team(g.won === 'home' ? g.away : g.home); return `<div class="item"><div><b>${esc(w.name)}</b><small>beat ${esc(l.name)}</small></div><span class="r num">${Math.max(...g.score)}–${Math.min(...g.score)}</span></div>`; }).join('') : [...po.waiting, ...po.alive].map((id) => `<div class="item"><div><b>${esc(team(id).name)}</b><small>finished ${ord(po.place[id])}</small></div></div>`).join('')}</div></div>`;
+  const po = L.po, h = po.history || [], waiting = po.left && po.left.length > 1 ? team(po.left[0]) : null, names = ['Round 1', 'Round 2', 'Semis', 'Final'];
+  const bracket = `<div class="cols" style="grid-template-columns:repeat(4,1fr)">${names.map((nm, n) => `<div class="col" style="animation-delay:${n * 70}ms"><h3>${nm}</h3>${(h[n] || []).map((g) => { const w = g.won === 'home' ? 0 : 1, T = [team(g.home), team(g.away)];
+    return `<div class="bgame"><div class="w"><span>${esc(T[w].name)}</span><b class="num">${g.score[w]}</b></div><div><span>${esc(T[1 - w].name)}</span><b class="num">${g.score[1 - w]}</b></div></div>`; }).join('') || `<div class="dim" style="font-size:24px">${n === h.length ? (waiting ? `${esc(owner(waiting))} is choosing who to play` : 'Up next') : ''}</div>`}</div>`).join('')}</div>`;
+  if (h.length) return bracket;
+  return `<div class="split"><div class="big"><div class="k">Playoffs · round 1</div><div class="t">${waiting ? esc(waiting.name) : `${po.alive.length} play first`}</div><div class="o">${waiting ? `${esc(owner(waiting))} is choosing who to play` : 'One game each. Lose and you are out. The top four sit this round out.'}</div></div>
+  <div class="list"><h2>Still in</h2>${[...po.waiting, ...po.alive].slice(0, 8).map((id) => `<div class="item"><div><b>${esc(team(id).name)}</b><small>finished ${ord(po.place[id])}</small></div></div>`).join('')}</div></div>`;
 }
 function awardsPanel() {
   const y = L.book?.[L.book.length - 1]; if (!y) return standingsPanel();
