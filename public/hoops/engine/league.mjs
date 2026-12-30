@@ -256,7 +256,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
-    if (t.you) for (const w of work.slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { a[w.attr] = Math.min(99, a[w.attr] + 2); const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = 'worked with you'; } } }
+    for (const w of (Array.isArray(work) ? (t.you ? work : []) : work[t.id] || []).slice(0, workSlots(t))) { const a = t.athletes.find((x) => x.id === w.id); if (a && ATTRS.includes(w.attr)) { a[w.attr] = Math.min(99, a[w.attr] + 2); const c = changes.find((x) => x.id === a.id); if (c) { c.to = overall(a); c.why = 'worked with you'; } } }
     t.dead = (t.dead || []).filter((d) => --d.seasons > 0);
     const cards = [...t.athletes, ...t.rules, t.region, t.coach].filter(Boolean);
     for (const c of cards) {

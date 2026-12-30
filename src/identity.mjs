@@ -46,3 +46,16 @@ export async function identity(req,env,path,readState){
  const seat=await readState(claim[1].toUpperCase());if(!seat.ok)return {status:seat.status,data:{error:'Your player session is invalid.'}};
  const row=claimFor(await seat.json(),who);return row?call('claim',row,env):{status:400,data:{error:'No player here.'}};
 }
+
+// Draft Hoops, leagues several people play in. The phone's signed note says who it is; the league is kept in the BLV database
+// (BLV function jive-hoops). The rules stay in the game: this only carries the league there and back.
+export async function hoops(req,env,path){
+ const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
+ if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
+ const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
+ if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'Shared leagues are not switched on here.'}};
+ const raw=await req.text();if(raw.length>3_000_000)return {status:413,data:{error:'That league is too large to save.'}};
+ let b;try{b=JSON.parse(raw||'{}')}catch{return {status:400,data:{error:'That could not be read.'}}}
+ const r=await fetch(env.BLV_ID_URL.replace(/jive-id$/,'jive-hoops')+'/'+m[1],{method:'POST',headers:{'content-type':'application/json','x-api-key':key(env)},body:JSON.stringify({...b,profile_id:who.p,who:who.n})});
+ return {status:r.status,data:await r.json().catch(()=>({error:'The league could not be reached.'}))};
+}

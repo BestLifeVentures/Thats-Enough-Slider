@@ -1,7 +1,7 @@
 import { tvPairs } from './tv.mjs';
 import { randomBytes,createHash,timingSafeEqual,randomUUID } from 'node:crypto';
 import { availableProfiles,lobbyDetails } from './characters.mjs';
-import { identity,readId,chargeVoice,creditsOf } from './identity.mjs';
+import { identity,readId,chargeVoice,creditsOf,hoops } from './identity.mjs';
 import { createRoom,addPlayer,renamePlayer,refreshIdeas,removePlayer,selectProfile,startRoom,proposeAll,accept,counter,pushAboard,holdPost,decline,queueAction,previewAction,commitAction,cancelAction,tick,commitPlan,pauseRoom,resumeRoom,beginRoom,beginIfDue,shareInfo,discloseInfo,claimInfo,setPlan,setLearning,setTells,askHelp,joinJob,fixTrouble,answerOffer,resolveRound,view,opportunities,localInterpret,applyHelp} from './engine.mjs';
 import { settingOf } from './settings.mjs';
 import { train,unlockWorld,bankView,bankOf,accountFor,attach,cards,vaultForPerson,owned,chooseVariation,prepareLives,hydrateHistories,finishLives,releaseLives } from './vault.mjs';
@@ -383,6 +383,7 @@ export default {
    // Answered here, not by the coordinator: a busy coordinator can keep running the previous version after a deploy.
    if(req.method==='GET'&&path==='/api/characters')return json(200,Object.fromEntries([...availableProfiles(true),...availableProfiles(true,true)].map(c=>[c.id,lobbyDetails(c)])));
    const room=()=>env.GAME.get(env.GAME.idFromName('private-playtest-v1'));
+   try{const league=await hoops(req,env,path);if(league)return json(league.status,league.data)}catch(e){console.warn('Hoops league:',e.message);return json(502,{error:'The league could not be reached. Try again.'})}
    try{
      const known=await identity(req,env,path,code=>room().fetch(new Request(new URL('/api/rooms/'+code+'/state',req.url),{headers:{authorization:req.headers.get('authorization')||''}})));
      if(known)return json(known.status,known.data);
