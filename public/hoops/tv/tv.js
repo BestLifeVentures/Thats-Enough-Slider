@@ -40,24 +40,38 @@ function moment(kicker, title, sub, img = '', color = '131a2b') {
 function notice() {
   if (!L) return;
   const champ = L.po?.champion ? (typeof L.po.champion === 'object' ? L.po.champion.id : L.po.champion) : '';
-  const now = { key: code + ':' + (L.name || '') + ':' + L.season, taken: (L.taken || []).length, done: (L.offers || []).filter((o) => o.status === 'done').length, games: (L.games || []).length, champ };
+  const now = { key: code + ':' + (L.name || ''), season: L.season, phase: L.phase, book: (L.book || []).length, taken: (L.taken || []).length, done: (L.offers || []).filter((o) => o.status === 'done').length, games: (L.games || []).length, champ };
   const was = seen; seen = now; if (!was || was.key !== now.key) return;
+  if (now.book > was.book) { const y = L.book[now.book - 1], a = y.awards?.[0]; if (a) return moment(`${a.name} · season ${y.season}`, a.who, `${a.team} · ${a.line}`); }
+  if (was.phase === 'lottery' && now.phase === 'draft') { const t = team(L.draft?.order?.[0]); if (t) return moment('The lottery · season ' + L.season, t.name, 'picks first' + (isHuman(t) ? ' · ' + owner(t) : ''), t.region ? `<img class="wide" src="${art(t.region.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
+  if (was.season !== now.season) return;
   if (now.champ && now.champ !== was.champ) { const t = team(now.champ); if (t) return moment('Champions · season ' + L.season, t.name, isHuman(t) ? owner(t) : '', t.region ? `<img class="wide" src="${art(t.region.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   if (now.done > was.done) { const o = [...L.offers].reverse().find((x) => x.status === 'done'), A = team(o.from), B = team(o.to); if (A && B) return moment('Trade', `${A.name} ↔ ${B.name}`, `${A.name} gives ${(o.giveNames || []).join(', ') || 'nothing'} · ${B.name} gives ${(o.getNames || []).join(', ') || 'nothing'}`); }
   const picks = now.taken - was.taken;
   if (picks > 0 && picks <= 2) { const x = L.taken[now.taken - 1], c = holding(x.id), t = team(x.team); if (c && t) return moment(`Pick ${now.taken} · ${t.name}`, c.name, `${c.kind === 'athlete' ? kindOf(c) + ' · age ' + c.age : c.kind === 'coach' ? 'Head coach' : c.kind === 'region' ? 'Region' : 'House rule'}${isHuman(t) ? ' · ' + owner(t) : ''}`, c.kind === 'athlete' ? `<img src="${faceUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'coach' ? `<img src="${coachUrl(c, 240, colorOf(t))}" alt="">` : c.kind === 'region' ? `<img class="wide" src="${art(c.name, 'f_auto,q_auto,w_720,c_limit')}" alt="">` : '', colorOf(t)); }
   const fresh = now.games - was.games;
-  if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) startLive(L.games.slice(-fresh));
+  if (L.phase === 'season' && fresh > 0 && fresh <= L.teams.length / 2 && !LIVE) { const games = L.games.slice(-fresh), onAir = startLive(games), up = upsetIn(games, onAir);
+    if (up) { if (LIVE) LIVE.after = up; else up(); } }
+}
+// An upset: after eight games, a team in the bottom four beats one in the top three. Records are read as they stood before the game.
+function upsetIn(games, not) {
+  if (L.round < 9) return null;
+  const rec = Object.fromEntries(L.teams.map((t) => [t.id, { w: t.w, l: t.l }]));
+  for (const g of games) { const w = g.won === 'home' ? g.home : g.away, l = g.won === 'home' ? g.away : g.home; if (rec[w]) rec[w].w--; if (rec[l]) rec[l].l--; }
+  const rank = L.teams.map((t) => t.id).sort((a, b) => rec[b].w - rec[a].w || rec[a].l - rec[b].l), n = rank.length;
+  const g = games.find((x) => { const w = x.won === 'home' ? x.home : x.away, l = x.won === 'home' ? x.away : x.home; return x !== not && rank.indexOf(w) >= n - 4 && rank.indexOf(l) <= 2; }); if (!g) return null;
+  const W = team(g.won === 'home' ? g.home : g.away), Lo = team(g.won === 'home' ? g.away : g.home), s = [...g.score].sort((a, b) => b - a);
+  return () => moment('Upset', `${W.name} ${s[0]}, ${Lo.name} ${s[1]}`, `${W.name} were ${rec[W.id].w}–${rec[W.id].l}. ${Lo.name} were ${rec[Lo.id].w}–${rec[Lo.id].l}.`, '', colorOf(W));
 }
 function startLive(games) {
-  const g = games.map((x) => [x, +isHuman(team(x.home)) + +isHuman(team(x.away))]).sort((p, q) => q[1] - p[1])[0]?.[0]; if (!g?.fives || !g.setting) return;
+  const g = games.map((x) => [x, +isHuman(team(x.home)) + +isHuman(team(x.away))]).sort((p, q) => q[1] - p[1])[0]?.[0]; if (!g?.fives || !g.setting) return null;
   try { const h = team(g.home), a = team(g.away), five = (t, ids) => coached(t, ids.map((id) => t.athletes.find((x) => x.id === id)).filter(Boolean));
     const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
-    if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return;   // the fives have changed since: never show a different game
+    if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return null;   // the fives have changed since: never show a different game
     LIVE = { h, a, plays: full.plays, i: 0, done: false };
-    const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { LIVE = null; shown = ''; draw(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
-    draw(); setTimeout(step, 1800);
-  } catch { LIVE = null; }
+    const step = () => { if (!LIVE) return; if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { const after = LIVE?.after; LIVE = null; shown = ''; draw(); after?.(); }, 7000); return; } LIVE.i++; draw(); setTimeout(step, 520); };
+    draw(); setTimeout(step, 1800); return g;
+  } catch { LIVE = null; return null; }
 }
 function livePanel() {
   const { h, a, plays, i, done } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
@@ -70,6 +84,14 @@ function livePanel() {
 }
 // The league on its map: a real manager's name sits over their region in the team's color. A franchise the computer runs shows
 // its team name only, faint. A region nobody holds shows its own name.
+function boardPanel() {
+  const by = {}; for (const x of L.taken || []) (by[x.team] ||= []).push(x);
+  const copy = JSON.parse(JSON.stringify(L)); let up = null; try { up = onClock(copy); } catch { /* the draft is over */ }
+  const order = L.draft?.order?.length ? L.draft.order.map((id) => team(id)).filter(Boolean) : L.teams;
+  const cell = (x, t) => { const c = holding(x.id); if (!c) return '<div class="bc gone">traded</div>';
+    return c.kind === 'athlete' ? `<div class="bc"><img src="${faceUrl(c, 96, colorOf(t))}" alt=""><span>${esc(c.name.split(' ').slice(-1)[0])}</span></div>` : `<div class="bc k"><i>${c.kind === 'region' ? 'Region' : c.kind === 'coach' ? 'Coach' : 'Rule'}</i><span>${esc(c.kind === 'rule' ? RULES[c.rule]?.name || c.name : c.name)}</span></div>`; };
+  return `<div class="dboard">${order.map((t, n) => `<div class="bcol ${up && up.id === t.id ? 'on' : ''}" style="--c:#${colorOf(t)};animation-delay:${n * 35}ms"><div class="bh"><b>${esc(t.name)}</b><small>${isHuman(t) ? esc(owner(t)) : '&nbsp;'}</small></div>${(by[t.id] || []).slice(0, 13).map((x) => cell(x, t)).join('')}</div>`).join('')}</div>`;
+}
 function mapPanel() {
   const held = Object.fromEntries(L.teams.filter((t) => t.region).map((t) => [t.region.name, t]));
   const shapes = Object.entries(MAP).map(([name, pts], n) => { const t = held[name], hu = t && isHuman(t), cx = pts.reduce((x, q) => x + q[0], 0) / pts.length, cy = pts.reduce((x, q) => x + q[1], 0) / pts.length;
@@ -100,13 +122,13 @@ function draftPanel() {
   if (L.draft.started === false) return `<div class="split"><div class="big"><div class="k">${code ? 'Join this league' : 'The draft'}</div><div class="${code ? 'code' : 't'}">${esc(code || 'Not started yet')}</div><div class="o">${code ? 'jivelife.bestlifeventures.com/hoops' : 'The host starts it'}</div></div>
   <div class="list"><h2>Draft order</h2>${L.draft.order.slice(0, 12).map((id, i) => `<div class="item"><div><b>${i + 1} · ${esc(team(id)?.name || '')}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
   const copy = JSON.parse(JSON.stringify(L)), t = onClock(copy), left = L.draft.since ? Math.max(0, 75 - Math.floor((Date.now() - L.draft.since) / 1000)) : null;
-  const best = L.board.filter((c) => c.kind === 'athlete' && c.known !== false).sort((a, b) => overall(b) - overall(a)).slice(0, 4);
+  const best = L.board.filter((c) => c.kind === 'athlete' && c.known !== false).sort((a, b) => overall(b) - overall(a)).slice(0, 3);
   const next = []; try { for (let k = 0; k < 3 && t; k++) { copy.draft.pick++; const x = onClock(copy); if (!x) break; next.push(team(x.id)); } } catch { /* the order is not known past here */ }
   const have = (x) => x.athletes.length + (x.region ? 1 : 0) + (x.coach ? 1 : 0) + x.rules.length;
   return `<div class="split"><div class="big"><div class="k">On the clock · pick ${L.draft.pick + 1}</div><div class="t">${t ? esc(team(t.id).name) : 'Draft over'}</div><div class="o">${t ? esc(owner(team(t.id))) : ''}</div>${left != null && t ? `<div class="clock num ${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>` : ''}
     ${next.length ? `<div class="upnext"><span>Up next</span>${next.map((x) => `<b>${esc(x.name)}</b>`).join('<i>›</i>')}</div>` : ''}
     <div class="fr">${L.teams.map((x) => `<div class="${t && x.id === t.id ? 'on' : ''}" style="--c:#${colorOf(x)}"><b>${esc(x.name)}</b><span class="num">${have(x)} of 13</span>${isHuman(x) ? `<small>${esc(owner(x))}</small>` : ''}</div>`).join('')}</div></div>
-  <div style="display:grid;grid-template-rows:1fr 1fr;gap:22px"><div class="list"><h2>Last picks</h2>${L.log.slice(-4).reverse().map((x, n) => `<div class="item ${n ? '' : 'new'}"><div>${esc(x)}</div></div>`).join('') || '<div class="item dim">Nobody has picked yet.</div>'}</div>
+  <div style="display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:22px;min-height:0"><div class="list"><h2>Last picks</h2>${L.log.slice(-4).reverse().map((x, n) => `<div class="item ${n ? '' : 'new'}"><div>${esc(x)}</div></div>`).join('') || '<div class="item dim">Nobody has picked yet.</div>'}</div>
   <div class="list"><h2>Best on the board</h2>${best.map((a) => `<div class="item">${face(a, null, 58)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · age ${a.age}</small></div><span class="r num">${overall(a)}</span></div>`).join('')}</div></div></div>`;
 }
 function lobbyPanel() {
@@ -139,7 +161,7 @@ function orderPanel() {
   return `<div class="split"><div class="big"><div class="k">Next draft</div><div class="t">The order</div><div class="o">The first three picks were drawn. The earlier a team went out, the more chances it had.</div></div>
   <div class="list">${L.draft.order.slice(0, 8).map((id, n) => `<div class="item"><span class="r num" style="margin:0 10px 0 0;color:${n < 3 ? 'var(--hot)' : 'var(--dim)'}">${n + 1}</span><div><b>${esc(team(id).name)}</b><small>${esc(owner(team(id)))}</small></div></div>`).join('')}</div></div>`;
 }
-const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft', draftPanel]],
+const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft', draftPanel], ['Draft board', boardPanel]],
   season: [['Standings', standingsPanel], ['Last round', resultsPanel], ['League leaders', leadersPanel], ['The league', mapPanel]],
   playoffs: [['Playoffs', playoffPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], summer: [['The season', awardsPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], lottery: [['The season', awardsPanel], ['Next draft', orderPanel]] };
 
@@ -147,9 +169,9 @@ function draw() {
   if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; $('#panel').innerHTML = `<div class="wait">${esc(problem || 'Loading…')}</div>`; return; }
   if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · game ${L.round} of 22</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
-  const i = turn % set.length, key = L.phase + i + ':' + version;
+  const i = L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
   $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
-  if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; }
+  if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; }
   $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span><span class="dots">${set.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 load(); setInterval(load, code ? 5000 : 2000); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);
