@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE } from '../src/hoops/league.mjs';
+import { foundLeague, autoDraft, onClock, take, cannotTake, spent, needs, spendShift, endSeason, priceOf, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, tradeValue, pickId, pickOwner, picksOf, lopsided, onClock as clock, awards, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, FACES } from '../src/hoops/league.mjs';
 import { playStretch, playoffs, standings } from '../src/hoops/season.mjs';
 import { CAP, overall } from '../src/hoops/game.mjs';
 
@@ -103,7 +103,7 @@ test('awards come from results; nobody plays short; the deadline closes trades; 
   assert.deepEqual(setManager(me, { id: 'owl', name: 'Owl', portrait: 'x', capabilities: { Discernment: 90, Communication: 50, Reasoning: 70, Execution: 40 }, personality: { Patience: 90, Assertiveness: 50, Adaptability: 70, Trust: 40 } }), { scouting: 6, dealing: 2, plan: 4, development: 1 });
   release(league, me.id, me.athletes[7].id); assert.match(cannotPlay(league), /needs 1 more athlete/);
   release(league, other.id, other.athletes[7].id); fillRosters(league); assert.equal(other.athletes.length, 8);
-  const fa = league.board.filter((c) => c.kind === 'athlete').sort((p, q) => overall(p) - overall(q))[0]; take(league, me.id, fa.id, 1); assert.equal(cannotPlay(league), null);
+  const fa = league.board.filter((c) => c.kind === 'athlete').sort((p, q) => overall(p) - overall(q))[0]; me.athletes[0].paid = 200; take(league, me.id, fa.id, 3); assert.equal(fa.paid, 1); assert.equal(fa.seasons, 1); me.athletes[0].paid = 10; assert.equal(cannotPlay(league), null);   // over the cap: the minimum contract still lets a short team fill up
   playStretch(league, 0); playStretch(league, 1); assert.equal(league.round, TRADE_DEADLINE);
   assert.match(cannotTrade(league, me.id, other.id, [me.athletes[0].id], [other.athletes[0].id]), /deadline/);
   playStretch(league, 2);
@@ -111,4 +111,14 @@ test('awards come from results; nobody plays short; the deadline closes trades; 
   for (const n of ['Most Valuable', 'Scoring champion', 'Assists leader', 'Rebounding leader', 'Steals leader', 'Blocks leader', 'Defender of the Year']) assert.ok(names.includes(n), n);
   assert.equal(a.allLeague.length, 5); assert.ok(a.manager.team); assert.ok(a.list.every((x) => x.who && x.team && x.line));
   endSeason(league, playoffs(league)); assert.equal(league.book[0].awards.length, a.list.length);
+});
+
+test('every athlete has a face of their own at the start, and rookies take faces nobody is wearing', () => {
+  const league = foundLeague(31), faces = league.board.filter((c) => c.kind === 'athlete').map((a) => a.face);
+  assert.equal(faces.length, 120); assert.equal(new Set(faces).size, FACES); assert.ok(faces.every((f) => f >= 0 && f < FACES));
+  autoDraft(league); for (let i = 0; i < 3; i++) playStretch(league, i);
+  endSeason(league, playoffs(league));
+  const all = [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')];
+  assert.ok(all.every((a) => a.face != null)); const seen = {}; for (const a of all) seen[a.face] = (seen[a.face] || 0) + 1;
+  assert.ok(Math.max(...Object.values(seen)) <= 2, 'no face on more than two athletes');
 });

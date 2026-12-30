@@ -2,6 +2,9 @@
 import { ATTRS, RULES, REGIONS, CAP, makeAthlete, overall, price, rng } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
+/** Athlete pictures: 120 faces, each a different kind of animal, on ten sheets of twelve. A face is a number 0 to 119. */
+export const FACES = 120;
+export function nextFace(league, r) { const used = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.face).filter((f) => f != null)); const start = Math.floor(r() * FACES); for (let i = 0; i < FACES; i++) { const f = (start + i * 7) % FACES; if (!used.has(f)) return f; } return start; }
 export const ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
 const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox'];
 const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
@@ -25,7 +28,8 @@ const newCoach = (r, i) => { const lifts = ATTRS[i % 6], boost = 2 + Math.floor(
 /** A league and its founding board: every kind of card on one board. */
 export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team' } = {}) {
   const r = rng(seed), board = [];
-  for (let i = 0; i < size * ROSTER + 24; i++) board.push(newAthlete(r, 'a' + i, { rookie: r() < 0.2 }));
+  const faces = Array.from({ length: FACES }, (_, i) => i); for (let i = FACES - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
+  for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2 }); a.face = faces[i % FACES]; board.push(a); }
   REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
   for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
   for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: 1 });
@@ -51,12 +55,20 @@ export function onClock(league) {
   }
   return null;
 }
+/**
+ * The minimum contract. A franchise that is short of eight athletes can never be stuck: outside the draft it may always sign
+ * one of the three lowest-rated free agents for 1, for one season, even when that goes over the cap.
+ */
+export function minimumFor(league, team, card) {
+  if (league.phase === 'draft' || card.kind !== 'athlete' || team.athletes.length >= ROSTER) return false;
+  return league.board.filter((c) => c.kind === 'athlete').sort((a, b) => overall(a) - overall(b)).slice(0, 3).includes(card);
+}
 /** Why a card cannot be taken, or null when it can. */
 export function cannotTake(league, team, card) {
   const need = needs(team);
   if (!need[card.kind]) return `No room for another ${card.kind}.`;
   let reserve = 0; for (const k of Object.keys(need)) reserve += (need[k] - (k === card.kind ? 1 : 0)) * floorCost[k];
-  if (spent(team) + priceOf(league, card) + reserve > CAP) return 'That would leave too little under the cap to fill the rest.';
+  if (spent(team) + priceOf(league, card) + reserve > CAP) return minimumFor(league, team, card) ? null : 'That would leave too little under the cap to fill the rest.';
   return null;
 }
 /** Take one card for one to three seasons. */
@@ -65,7 +77,8 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (!team || !card) throw new Error('No such card.');
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
   const why = cannotTake(league, team, card); if (why) throw new Error(why);
-  card.paid = priceOf(league, card); card.seasons = Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
+  const cheap = spent(team) + priceOf(league, card) > CAP && minimumFor(league, team, card);
+  card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
   league.board.splice(league.board.indexOf(card), 1);
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') team.coach = card;
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
@@ -138,8 +151,9 @@ export function cannotPlay(league) {
 /** Franchises the computer runs sign the best free agents they can afford until they are full. */
 export function fillRosters(league) {
   for (const t of league.teams) if (!(t.human || t.you)) for (let guard = 0; t.athletes.length < ROSTER && guard < ROSTER; guard++) {
-    const c = league.board.filter((x) => x.kind === 'athlete' && spent(t) + price(x) <= CAP).sort((x, y) => overall(y) - overall(x))[0]; if (!c) break;
-    c.paid = price(c); c.seasons = 1; c.rookie = false; league.board.splice(league.board.indexOf(c), 1); t.athletes.push(c);
+    const free = league.board.filter((x) => x.kind === 'athlete'), fit = free.filter((x) => spent(t) + price(x) <= CAP).sort((x, y) => overall(y) - overall(x))[0];
+    const c = fit || free.sort((x, y) => overall(x) - overall(y))[0]; if (!c) break;   // nothing fits: the minimum contract
+    c.paid = fit ? price(c) : 1; c.seasons = 1; c.rookie = false; league.board.splice(league.board.indexOf(c), 1); t.athletes.push(c);
   }
 }
 /** A manager is one of the Jive Life characters. The four abilities start from the character and gain 1 each season managed. */
@@ -274,7 +288,7 @@ export function endSeason(league, result, { keep, work = [] } = {}) {
   for (const t of league.teams) { const m = abilities(t); for (const k of Object.keys(m)) m[k] = Math.min(10, m[k] + 1); }
   league.looks = {};
   league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) <= 1 && c.age < RETIRE_AT));
-  for (let i = 0; i < ROOKIES_A_SEASON; i++) league.board.push(newAthlete(r, 'a' + league.next++, { rookie: true }));
+  for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true }); a.face = nextFace(league, r); league.board.push(a); }
   const aw = awards(league); league.lastRate = aw.rate;
   (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);

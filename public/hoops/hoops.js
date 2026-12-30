@@ -38,6 +38,20 @@ const one = (n) => (Math.round(n * 10) / 10).toString();
 
 // ---------- small drawn pieces ----------
 const eq = (a) => `<div class="eq">${ATTRS.map((k) => `<i style="--c:var(--${k});height:${Math.max(4, Math.min(30, (a[k] - 45) * 0.6))}px"></i>`).join('')}</div>`;
+// Athlete pictures: ten sheets of twelve animals, drawn once in a magenta jersey. The game cuts one face out and swaps
+// the magenta for the franchise's color, so a trade or a new team color needs no new picture. Made in ChatGPT 2026-12-29.
+const KINDS = ('Bear,Owl,Otter,Fox,Wolf,Rabbit,Tiger,Raccoon,Eagle,Frog,Panda,Moose,' + 'Polar bear,Black bear,Arctic fox,Fennec fox,Snowy owl,Penguin,Lion,Panther,Kangaroo,Giraffe,Rhino,Gorilla,'
+  + 'White tiger,Cheetah,Snow leopard,Lynx,Black wolf,Husky,Coyote,Hyena,Sun bear,Red panda,Koala,Sloth,' + 'Toucan,Flamingo,Parrot,Rooster,Crow,Pelican,Barn owl,Hawk,Duck,Peacock,Puffin,Ostrich,'
+  + 'Deer,Zebra,Horse,Bison,Ram,Goat,Llama,Camel,Bull,Pig,Sheep,Donkey,' + 'Hippo,Elephant,Walrus,Seal,Shark,Dolphin,Octopus,Crab,Turtle,Crocodile,Chameleon,Cobra,'
+  + 'Squirrel,Hedgehog,Skunk,Beaver,Badger,Mouse,Hamster,Chipmunk,Porcupine,Mole,Armadillo,Bat,' + 'Chimpanzee,Orangutan,Mandrill,Lemur,Meerkat,Mongoose,Anteater,Tapir,Platypus,Wombat,Tasmanian devil,Capybara,'
+  + 'Bulldog,Dalmatian,German shepherd,Poodle,Corgi,Greyhound,Tabby cat,Siamese cat,Black cat,Maine coon,Pug,Golden retriever,' + 'Orca,Narwhal,Manatee,Sea lion,Arctic hare,Musk ox,Reindeer,Yak,Elk,Gazelle,Warthog,Okapi').split(',');
+const TEAM_COLORS = { scoring: 'e4572e', playmaking: '2f6fde', defense: '6b4fd8', rebounding: '0f9aa8', athleticism: 'd99a00', iq: 'c2409a' };
+const SWATCHES = ['e4572e', '2f6fde', '6b4fd8', '0f9aa8', 'd99a00', 'c2409a', '1f8a5b', 'c43d3d', '131a2b', 'f2c200', '7a4b1f', '5c6b80'];
+const colorOf = (t) => t?.color || (t?.region ? TEAM_COLORS[plusOf(t.region)] : '9aa3b5');
+const faceOf = (a) => (a.face != null ? a.face : [...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 5) % 120);
+const kindOf = (a) => KINDS[faceOf(a)];
+const faceUrl = (a, px, color) => { const f = faceOf(a), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Athletes/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
+const face = (a, size = 40) => `<img class="face" src="${faceUrl(a, size <= 48 ? 96 : 240, colorOf(L.teams.find((t) => t.athletes.some((x) => x.id === a.id))))}" width="${size}" height="${size}" alt="" loading="lazy">`;
 // A nickname from what an athlete does best. How an athlete LOOKS is not decided yet (a jersey was tried and dropped 2026-12-29).
 const NICK = { scoring: 'The Bucket', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Vacuum', athleticism: 'The Rocket', iq: 'The Professor' };
 const nickOf = (a, kn) => (kn ? NICK[[...ATTRS].sort((p, q) => a[q] - a[p])[0]] : 'The Prospect');
@@ -119,7 +133,7 @@ function teamStatsCard(t) {
 function leadersCard() {
   const { by } = seasonStats(), k = ui.lead || 'pts', list = Object.values(by).filter((a) => a.g >= 3).sort((p, q) => q[k] / q.g - p[k] / p.g).slice(0, 5); if (!list.length) return '';
   return `<div class="card"><div class="eye"><span>League leaders · a game</span></div><div class="seg" style="margin-bottom:6px">${STAT.slice(0, 5).map(([id, n]) => `<button class="${k === id ? 'on' : ''}" data-act="lead" data-v="${id}">${n}</button>`).join('')}</div>
-  ${list.map((a, n) => `<button class="r" style="grid-template-columns:22px 1fr auto" data-act="athlete" data-v="${a.id}"><span class="rank">${n + 1}</span><div><b>${esc(nameOf(a.id))}</b><small>${esc(team(a.team)?.name || '')}</small></div><b class="num" style="font-size:17px">${per(a[k], a.g)}</b></button>`).join('')}</div>`;
+  ${list.map((a, n) => `<button class="r" style="grid-template-columns:22px 1fr auto" data-act="athlete" data-v="${a.id}"><span class="rank">${n + 1}</span><div style="display:flex;gap:10px;align-items:center">${(() => { const x = L.teams.flatMap((t) => t.athletes).find((y) => y.id === a.id); return x ? face(x, 34) : ''; })()}<div><b>${esc(nameOf(a.id))}</b><small>${esc(team(a.team)?.name || '')}</small></div></div><b class="num" style="font-size:17px">${per(a[k], a.g)}</b></button>`).join('')}</div>`;
 }
 
 // ---------- screens ----------
@@ -160,7 +174,7 @@ function draftScreen() {
   <div class="card" ${ui.kind === 'region' ? 'hidden' : ''}>${ui.kind === 'athlete' ? `<div class="eye"><span>Sorted by ${W[ui.sort]}</span><span>overall · price</span></div>` : ''}
   ${list.map((c) => { const no = cannotTake(L, m, c), b = `<button class="btn sm" data-act="pick" data-v="${c.id}" ${mine && !no ? '' : 'disabled'}>${free ? 'Sign' : 'Pick'}</button>`;
     const kn = ui.kind !== 'athlete' || knows(L, m, c), v = kn ? c : mid(c);
-    return ui.kind === 'athlete' ? `<div class="r" style="grid-template-columns:1fr auto 30px 34px auto"><button class="r" style="border:0;padding:0;grid-template-columns:1fr" data-act="athlete" data-v="${c.id}"><div><b>${esc(c.name)}</b><small>${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}${kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small></div></button><div style="${kn ? '' : 'opacity:.45'}">${eq(v)}</div><b class="num rt">${kn ? '' : '~'}${overall(v)}</b><span class="num dim rt">${one(priceOf(L, c))}</span>${b}</div>`
+    return ui.kind === 'athlete' ? `<div class="r" style="grid-template-columns:1fr auto 30px 34px auto"><button class="r" style="border:0;padding:0;grid-template-columns:auto 1fr" data-act="athlete" data-v="${c.id}">${face(c)}<div><b>${esc(c.name)}</b><small>${kindOf(c)} · ${c.rookie ? 'Rookie' : 'Free agent'} · ${c.age}${kn ? (c.rookie ? ' · looked at' : '') : ' · not scouted'}</small></div></button><div style="${kn ? '' : 'opacity:.45'}">${eq(v)}</div><b class="num rt">${kn ? '' : '~'}${overall(v)}</b><span class="num dim rt">${one(priceOf(L, c))}</span>${b}</div>`
       : `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<div class="num dim sm-t" style="margin-bottom:6px">${one(priceOf(L, c))}</div>${b}`)}</div>`; }).join('') || '<div class="dim c">None left.</div>'}</div>`;
 }
 
@@ -206,7 +220,7 @@ function teamScreen() {
   const setting = stop ? stop.setting : { floor: m.region.floor, crowd: m.region.crowd, rules: { [m.home[0]]: true, [m.home[1]]: true } };
   const five = pickFive(coached(m, m.athletes), setting), ids = five.map((a) => a.id), tot = totals(five, { floor: setting.floor });
   const stopBar = stops.length ? `<div class="chips" style="flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:11px">${stops.map((s, n) => `<button class="chip ${n === Math.min(ui.stop, stops.length - 1) ? 'f' : ''}" style="--c:var(--ink)" data-act="stop" data-v="${n}">${s.home ? 'vs' : 'at'} ${esc(s.other.name)}</button>`).join('')}</div><div class="card"><div class="eye"><span>This game · at ${esc(stop.host.region.name)}</span></div><div class="chips">${floorChips(stop.host.region)}${Object.keys(setting.rules).map((r) => `<span class="chip">${esc(RULES[r].name)}</span>`).join('')}</div></div>` : '';
-  const row = (a, t) => `<button class="r" style="grid-template-columns:1fr auto 30px" data-act="athlete" data-v="${a.id}"><div><b>${esc(a.name)}</b><small>${nickOf(a, true)} · ${a.age} · ${a.seasons} left</small></div>${eq(t || a)}<b class="num rt">${overall(a)}</b></button>`;
+  const row = (a, t) => `<button class="r" style="grid-template-columns:auto 1fr auto 30px" data-act="athlete" data-v="${a.id}">${face(a)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${a.age} · ${a.seasons} left</small></div>${eq(t || a)}<b class="num rt">${overall(a)}</b></button>`;
   return `<div class="top"><b>${esc(m.name)}</b><span>${esc(m.region.name)} · ${m.region.crowd} crowd</span></div>
   <div class="card" style="padding:12px 14px"><div class="eye" style="margin-bottom:6px"><span>Cap</span><span class="num">${one(spent(m))} of ${CAP}</span></div><div class="meter"><i style="width:${Math.round((spent(m) / CAP) * 100)}%"></i></div></div>
   ${stopBar}<div class="card"><div class="eye"><span>Playing · picked for this game</span><span>overall</span></div>${five.map((a, i) => row(m.athletes.find((x) => x.id === a.id), tot[i])).join('')}
@@ -226,6 +240,7 @@ function rulesScreen() {
   <div class="card"><div class="eye"><span>House rules · two at home, one away</span></div>
   ${m.rules.map((c) => `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<button class="chip ${m.away === c.rule ? 'f' : ''}" style="--c:var(--ink)" data-act="away" data-v="${c.rule}">${m.away === c.rule ? 'Away' : 'Home'}</button>`)}</div>`).join('')}
   <div class="dim sm-t" style="margin-top:9px">Tap Home on a card to make it the one you bring away.</div></div>
+  <div class="card"><div class="eye"><span>Team color</span><span>your athletes wear it</span></div><div class="sw">${SWATCHES.map((c) => `<button data-act="color" data-v="${c}" class="${colorOf(m) === c ? 'on' : ''}" style="background:#${c}" aria-label="color"></button>`).join('')}</div></div>
   <div class="card"><div class="eye"><span>You, the manager</span><span>each gains 1 a season</span></div>${m.character ? `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><img src="${m.character.portrait.replace('w_640', 'w_200')}" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover;background:#eceae3"><b style="font-size:18px">${esc(m.character.name)}</b></div>` : ''}${[['scouting', 'Scouting', `${3 + Math.floor(abilities(m).scouting / 2)} looks before a draft`], ['dealing', 'Dealing', `re-signing costs ${abilities(m).dealing * 2}% less`], ['plan', 'Game plan', planSees(m) ? `see ${planSees(m)} of their five in the playoffs` : 'at 3: see one of their five in the playoffs'], ['development', 'Development', `work with ${workSlots(m)} athlete${workSlots(m) > 1 ? 's' : ''} each summer`]].map(([k, n, line]) => `<div class="at" style="--c:var(--ink);grid-template-columns:96px 1fr 24px"><span class="n">${n}</span><div><div class="track"><u style="width:${abilities(m)[k] * 10}%"></u></div><div class="dim" style="font-size:11.5px;margin-top:3px">${line}</div></div><b class="num rt">${abilities(m)[k]}</b></div>`).join('')}</div>
   <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>
   ${L.shared ? `<div class="card"><div class="eye"><span>This league</span><span>code ${SH.code}</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}</div><button class="btn line" data-act="leave">Go to another league</button>` : '<button class="btn" data-act="withothers" style="margin-bottom:10px">Play with other people</button><button class="btn line" data-act="reset">Start a new league</button>'}`;
@@ -241,7 +256,7 @@ function athleteSheet(id) {
   const pt = (v, i) => { const ang = (Math.PI / 3) * i - Math.PI / 2, d = (Math.max(40, Math.min(110, v)) - 40) / 70 * 64; return (80 + Math.cos(ang) * d).toFixed(1) + ',' + (80 + Math.sin(ang) * d).toFixed(1); };
   const hex = (r) => ATTRS.map((_, i) => pt(40 + 70 * r, i)).join(' ');
   const canShift = own && m.shift > 0 && (L.round >= 22 || L.phase !== 'season') && (a.shifted || 0) < 5;
-  return `<button class="close" data-act="close">×</button><div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><div><b style="font-size:23px;letter-spacing:-.01em;line-height:1.1;display:block">${esc(a.name)}</b><span style="font-weight:700;color:var(--hot)">${nickOf(a, kn)}</span></div></div>
+  return `<button class="close" data-act="close">×</button><div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">${face(a, 92)}<div><b style="font-size:23px;letter-spacing:-.01em;line-height:1.1;display:block">${esc(a.name)}</b><span style="font-weight:700;color:var(--hot)">${nickOf(a, kn)}</span><div class="dim sm-t">${kindOf(a)}</div></div></div>
   <div class="dim sm-t" style="margin:-4px 0 12px">Age ${a.age} · ${own ? `${a.seasons} season${a.seasons > 1 ? 's' : ''} left · paid ${one(a.paid)}` : `price ${one(priceOf(L, a))}`}</div>
   <div class="card" style="display:grid;grid-template-columns:150px 1fr;gap:6px;align-items:center;padding:8px 14px 8px 6px">
     <svg viewBox="0 0 160 160" width="150" height="150">${[1, 0.66, 0.33].map((r) => `<polygon points="${hex(r)}" fill="none" stroke="#e3e0d8"/>`).join('')}
@@ -283,7 +298,7 @@ function teamSheet(id) {
   ${t.region ? `<div class="card">${kindCard(t.region)}</div>` : ''}${t.coach ? `<div class="card">${kindCard(t.coach)}</div>` : ''}
   ${t.you ? '' : `<button class="btn hot" data-act="trade" data-v="${t.id}" style="margin-bottom:11px">Trade with ${esc(t.name)}</button>`}
   ${teamStatsCard(t)}
-  <div class="card"><div class="eye"><span>Athletes</span><span>overall</span></div>${t.athletes.map((a) => { const kn = t.you || knows(L, me(), a), v = kn ? a : mid(a); return `<button class="r" style="grid-template-columns:1fr auto 34px" data-act="athlete" data-v="${a.id}"><div><b>${esc(a.name)}</b><small>${a.age} · ${a.seasons} left · paid ${one(a.paid)}</small></div>${eq(v)}<b class="num rt">${kn ? '' : '~'}${overall(v)}</b></button>`; }).join('')}</div>`;
+  <div class="card"><div class="eye"><span>Athletes</span><span>overall</span></div>${t.athletes.map((a) => { const kn = t.you || knows(L, me(), a), v = kn ? a : mid(a); return `<button class="r" style="grid-template-columns:auto 1fr auto 34px" data-act="athlete" data-v="${a.id}">${face(a)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${a.age} · ${a.seasons} left · paid ${one(a.paid)}</small></div>${eq(v)}<b class="num rt">${kn ? '' : '~'}${overall(v)}</b></button>`; }).join('')}</div>`;
 }
 function tradeSheet(teamId) {
   const m = me(), other = team(teamId), give = ui.give ||= [], get = ui.get ||= [], sweet = ui.sweet || 0;
@@ -449,7 +464,7 @@ const acts = {
   draw() { if (ui.shown < 3 && !ui.drawn) { ui.drawn = true; render(); setTimeout(() => { ui.shown++; ui.drawn = false; render(); }, 900); return 'wait'; } ui.shown = L.draft.order.length; },
   todraft() { L.draft.since = Date.now(); L.phase = onClock(L) ? 'draft' : 'season'; ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.clock = PICK_SECONDS; draftTick(); },
   away(v) { const m = me(), ids = m.rules.map((c) => c.rule); m.away = v; const home = ids.filter((r) => r !== v); m.home = [home[0] ?? v, home[1] ?? home[0] ?? v]; },
-  look(v) { look(L, me().id, v); },
+  look(v) { look(L, me().id, v); }, color(v) { me().color = v; },
   team(v) { ui.sheet = ['team', v]; },
   trade(v) { ui.sheet = ['trade', v]; ui.give = []; ui.get = []; ui.sweet = 0; ui.tradeMsg = ''; },
   tradefor(v) { const other = L.teams.find((t) => t.athletes.some((a) => a.id === v)); ui.sheet = ['trade', other.id]; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
