@@ -134,3 +134,5 @@ a.online{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center
 .r.mine{background:#fff1ea;border-radius:12px;padding:9px 8px;box-shadow:inset 4px 0 0 var(--hot);border-top-color:transparent}.r.mine + .r{border-top-color:transparent}.r .yours{color:var(--hot);font-size:12px}
 
 #tabs button.off{opacity:.35}
+
+.seg.six button{font-size:12px;letter-spacing:-.01em}

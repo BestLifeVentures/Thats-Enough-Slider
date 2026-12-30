@@ -203,10 +203,41 @@ const potLow = (a) => a.potential - ([...a.id].reduce((x, c) => (x * 31 + c.char
 const gotOf = (a) => a.got || (() => { const t = (L.taken || []).find((x) => x.id === a.id); return t ? { season: L.season, pick: t.n, round: Math.floor((t.n - 1) / L.teams.length) + 1, by: t.team } : null; })();
 const gotLine = (a) => { const g = gotOf(a); if (!g) return ''; const who = g.by === me().id ? '' : ` by ${esc(team(g.by)?.name || 'another team')}`; return g.signed ? `Signed as a free agent${who} · season ${g.season}` : `Drafted${who} · round ${g.round}, pick ${g.pick} · season ${g.season}`; };
 const fullNow = () => Object.values(needs(me())).every((n) => !n);
-const teamSeg = () => `<div class="seg">${['Athletes', 'Rules', 'Region', 'Coach', 'Manager'].map((v) => `<button class="${ui.teamView === v ? 'on' : ''}" data-act="teamview" data-v="${v}">${v}</button>`).join('')}</div>`;
+// Five athletes as ONE team: each number on their own (dark) and what playing together adds (light), and the chance to win
+// when there is a game to play. st = the game's setting, or null while fewer than five are picked.
+function fiveCard(mine, st, ch, isBest, bestAct, note = '') {
+  const tg = st ? totals(mine, { floor: st.floor }) : null, avg = (list, k) => list.reduce((x, a) => x + a[k], 0) / list.length;
+  return `<div class="card"><div class="eye"><span>Your five as a team</span><span>${isBest ? 'best five' : 'your pick'}</span></div>
+    ${tg ? `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div class="dim sm-t" style="max-width:${ch == null ? 100 : 62}%">Dark: the five on their own. Light: what playing together adds, from teammates, your coach and this floor.</div>${ch == null ? '' : `<div class="rt"><div class="big" style="font-size:30px">${ch}%</div><div class="cap">to win</div></div>`}</div>
+    ${ATTRS.map((k) => { const a0 = avg(mine, k), a1 = avg(tg, k); return `<div class="at" style="--c:var(--${k});grid-template-columns:96px 1fr 76px"><span class="n">${W[k]}</span><div class="track"><i style="width:${Math.min(100, Math.max(a0, a1))}%"></i><u style="width:${Math.min(100, Math.min(a0, a1))}%"></u></div><span class="v num"><span class="dim">${Math.round(a0)} →</span> <b class="${a1 > a0 + 0.5 ? 'up' : a1 < a0 - 0.5 ? 'down' : ''}">${Math.round(a1)}</b></span></div>`; }).join('')}` : `<div class="dim sm-t">Pick ${5 - mine.length} more to see how they play together.</div>`}
+    ${note}${isBest ? '' : `<button class="btn line sm" data-act="${bestAct}" style="margin-top:10px">Use the best five</button>`}</div>`;
+}
+// Team → Lineup (Miles 2026-12-29: "a lineup view that shows the full lineup and allows you to switch who is in it to see what
+// changes"). The season plays your best five by itself, so this is a place to try fives, not a setting: swap anyone and the
+// team's six numbers and the chance to win the next game move. Each athlete in the five shows their own numbers with teammates in.
+function lineupView(m) {
+  if (m.athletes.length < 5) return `<div class="card dim">You need five athletes to see a lineup. You have ${m.athletes.length}.</div>`;
+  const si = L.phase === 'season' && m.region ? stretchNow() : -1, rounds = si >= 0 ? schedule(L.teams.map((t) => t.id)).slice(L.round, L.round + STRETCHES[si]) : [];
+  const next = rounds.map((r) => r.find((g) => g.includes(m.id))).filter(Boolean).map(([h, a]) => ({ opp: team(h === m.id ? a : h), host: team(h), away: team(a) }))[0];
+  const st = next ? settingOf(next.host, next.away) : { floor: m.region?.floor || {}, rules: m.region && m.home ? { [m.home[0]]: true, [m.home[1]]: true } : {} };
+  const bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
+  if (ui.line && ui.line.some((id) => !m.athletes.some((a) => a.id === id))) ui.line = null;   // someone left the team
+  const sel = ui.line ||= [...bestIds], isBest = sel.length === 5 && sel.every((id) => bestIds.includes(id));
+  const mine = fiveOf(m, sel), tg = sel.length === 5 ? totals(mine, { floor: st.floor }) : [];
+  const odds = (five) => { const o = pickFive(coached(next.opp, next.opp.athletes), st); return Math.round((next.host.id === m.id ? winChance(five, o, st, 7, 200) : 1 - winChance(o, five, st, 7, 200)) * 100); };
+  const ch = next && sel.length === 5 ? odds(mine) : null, bestCh = next && !isBest && sel.length === 5 ? odds(fiveOf(m, bestIds)) : null;
+  return `<div class="card dark"><b style="font-size:16px">Try a lineup</b><div class="dim sm-t" style="margin-top:3px">Tap an athlete to put them in or take them out, and watch what changes. ${next ? `Shown for your next game, ${next.host.id === m.id ? 'at home against' : 'away at'} ${esc(next.opp.name)}.` : 'Shown on your home floor.'} In the season the game plays your best five for you.</div></div>
+  ${fiveCard(mine, sel.length === 5 ? st : null, ch, isBest, 'bestline', bestCh == null ? '' : `<div class="dim sm-t" style="margin-top:8px">Your best five: <b class="num" style="color:var(--ink)">${bestCh}%</b> to win. This five: <b class="num ${ch > bestCh ? 'up' : ch < bestCh ? 'down' : ''}">${ch}%</b>.</div>`)}
+  <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div>
+  ${[...m.athletes].sort((a, b) => sel.includes(b.id) - sel.includes(a.id)).map((a) => { const on = sel.includes(a.id), t = tg.find((x) => x.id === a.id), full = !on && sel.length >= 5;
+    return `<button class="r" style="grid-template-columns:22px 1fr auto 44px;${on ? '' : 'opacity:.55'}" data-act="ltog" data-v="${a.id}"><span class="rank" style="${on ? 'background:var(--ink);color:#fff' : ''}">${on ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${on ? 'plays' : full ? 'sits · take someone out first' : 'sits'}</small></div></div>${eq(t || a)}<b class="num rt">${t ? `<span class="dim" style="font-weight:500">${overall(a)}→</span>${Math.round(ATTRS.reduce((x, k) => x + t[k], 0) / 6)}` : overall(a)}</b></button>`; }).join('')}
+  <div class="dim sm-t" style="margin-top:9px">For the ones playing, the bars and the second number count their teammates in.</div></div>`;
+}
+const teamSeg = () => `<div class="seg six">${['Athletes', 'Lineup', 'Rules', 'Region', 'Coach', 'Manager'].map((v) => `<button class="${ui.teamView === v ? 'on' : ''}" data-act="teamview" data-v="${v}">${v}</button>`).join('')}</div>`;
 function teamExtra(m) {
   const none = (t) => `<div class="card dim">${t}</div>`;
   if (ui.teamView === 'Manager') return managerCard(m);
+  if (ui.teamView === 'Lineup') return lineupView(m);
   if (ui.teamView === 'Rules') return m.rules.length ? `<div class="card"><div class="eye"><span>House rules</span><span>${m.rules.length} of 3</span></div>${m.rules.map((r) => `<div class="r" style="grid-template-columns:auto 1fr"><i class="pp" style="background:var(--${r.favors})"></i><div><b>${esc(r.name)}</b><small>${esc(r.line)} · ${(m.home || []).includes(r.rule) ? 'at home' : m.away === r.rule ? 'away' : 'not in use'}</small></div></div>`).join('')}<div class="dim sm-t" style="margin-top:8px">Two are in force at your home games, one when you travel.</div></div>` : none('No house rules yet.');
   if (ui.teamView === 'Region') return m.region ? `<div class="card"><img src="${art(m.region.name, 'f_auto,q_auto,w_700,c_limit')}" alt="" style="width:100%;border-radius:14px;display:block;margin-bottom:10px"><b style="font-size:18px">${esc(m.region.name)}</b><div class="dim sm-t" style="margin-top:4px">${m.region.crowd} crowd · trains ${W[m.region.trains]}</div><div class="chips" style="margin-top:10px">${Object.entries(m.region.floor).map(([k, n]) => `<span class="chip f" style="--c:var(--${k})">${W[k]} ${n > 0 ? '+' : ''}${n}</span>`).join('')}</div><div class="dim sm-t" style="margin-top:8px">Your floor changes these attributes for both teams at your home games.</div></div>` : none('No region yet.');
   if (ui.teamView === 'Coach') return m.coach ? `<div class="card"><div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="104" height="104" alt=""><div><div class="eye" style="margin-bottom:4px"><span>Head coach</span><span>${m.coach.seasons ? m.coach.seasons + ' left' : ''}</span></div><b style="font-size:19px">${esc(m.coach.name)}</b>${coachLine(m.coach)}</div></div>${SYSTEMS[m.coach.system] ? `<div class="eye"><span>What your five gets</span><span>strength ${m.coach.strength || 1} of 3</span></div>${coachBoosts(m.coach).map(([k, p]) => `<div class="at" style="--c:var(--${k});grid-template-columns:96px 1fr 44px"><span class="n">${W[k]}</span><div class="track"><u style="width:${Math.min(100, p * 1.6)}%"></u></div><b class="num rt">+${p}%</b></div>`).join('')}` : ''}</div>` : none('No head coach yet.');
@@ -443,14 +474,10 @@ function playoffScreen() {
     // them, and a way back to the best five. It opens on the best five, so doing nothing is a fine choice.
     const st = settingOf(host, team(myPair[1])), bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
     const sel = ui.sel ||= [...bestIds], isBest = sel.length === 5 && sel.every((id) => bestIds.includes(id));
-    const mine = fiveOf(m, sel), oppFive = pickFive(coached(opp, opp.athletes), st), tg = sel.length === 5 ? totals(mine, { floor: st.floor }) : null;
-    const ch = tg ? Math.round((host.id === you ? winChance(mine, oppFive, st, 7, 200) : 1 - winChance(oppFive, mine, st, 7, 200)) * 100) : null;
-    const avg = (list, k) => list.reduce((x, a) => x + a[k], 0) / list.length;
+    const mine = fiveOf(m, sel), oppFive = pickFive(coached(opp, opp.athletes), st);
+    const ch = sel.length === 5 ? Math.round((host.id === you ? winChance(mine, oppFive, st, 7, 200) : 1 - winChance(oppFive, mine, st, 7, 200)) * 100) : null;
     return `${head}<div class="card dark"><b style="font-size:16px">Playoff game against ${esc(opp.name)}</b><div class="dim sm-t" style="margin-top:3px">One game: lose and your season is over. Pick the 5 who play. Your other ${m.athletes.length - 5} sit out. At ${esc(host.region.name)}. They cannot see your five.</div></div>
-    <div class="card"><div class="eye"><span>Your five as a team</span><span>${isBest ? 'best five' : 'your pick'}</span></div>
-    ${tg ? `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div class="dim sm-t" style="max-width:62%">Dark: the five on their own. Light: what playing together adds, from teammates, your coach and this floor.</div><div class="rt"><div class="big" style="font-size:30px">${ch}%</div><div class="cap">to win</div></div></div>
-    ${ATTRS.map((k) => { const a0 = avg(mine, k), a1 = avg(tg, k); return `<div class="at" style="--c:var(--${k});grid-template-columns:96px 1fr 76px"><span class="n">${W[k]}</span><div class="track"><i style="width:${Math.min(100, Math.max(a0, a1))}%"></i><u style="width:${Math.min(100, Math.min(a0, a1))}%"></u></div><span class="v num"><span class="dim">${Math.round(a0)} →</span> <b class="${a1 > a0 + 0.5 ? 'up' : a1 < a0 - 0.5 ? 'down' : ''}">${Math.round(a1)}</b></span></div>`; }).join('')}` : `<div class="dim sm-t">Pick ${5 - sel.length} more to see how they play together.</div>`}
-    ${isBest ? '' : '<button class="btn line sm" data-act="bestfive" style="margin-top:10px">Use the best five</button>'}</div>
+    ${fiveCard(mine, sel.length === 5 ? st : null, ch, isBest, 'bestfive')}
     ${planSees(m) ? `<div class="card"><div class="eye"><span>Game plan ${abilities(m).plan} · you can see ${planSees(m)} of their five</span></div>${oppFive.slice(0, planSees(m)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><b>${esc(a.name)}</b>${eq(a)}<b class="num rt">${overall(a)}</b></div>`).join('')}</div>` : ''}
     <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(a)}<b class="num rt">${overall(a)}</b></button>`).join('')}</div>
     <button class="btn hot" data-act="five" ${sel.length === 5 ? '' : 'disabled'}>Play with these five</button>`;
@@ -562,7 +589,7 @@ const acts = {
   ostop(v) { const o = L.offers.find((x) => x.id === v), m = me().id, out = L.teams.filter((t) => t.human && t.id !== o.from && t.id !== o.to); o.stops.includes(m) ? o.stops.splice(o.stops.indexOf(m), 1) : o.stops.push(m); if (out.length && o.stops.length >= Math.ceil(out.length * 0.5)) o.status = 'stopped'; },
   playoffs() { startPlayoffs(); }, ponext() { stepPlayoffs(); },
   opp(v) { L.po.choice[me().id] = v; stepPlayoffs(); },
-  bestfive() { ui.sel = null; },
+  bestfive() { ui.sel = null; }, bestline() { ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < 5 && x.push(v); },
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
   five() { L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); if (ui.lastPlayoff) { ui.sheet = ['game', -1]; ui.gameView = 'Impact'; } },
   summer() { L.phase = 'summer'; L.summer = {}; ui.keep = {}; },
