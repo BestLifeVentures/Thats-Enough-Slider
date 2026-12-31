@@ -16,7 +16,7 @@ export class HoopsLive {
     if (url.pathname === '/clip') { const sig = (url.searchParams.get('sig') || '').slice(0, 90), bytes = await req.arrayBuffer(); if (!sig || bytes.byteLength > 400000) return json(400, { error: 'Too long.' }); this.clips.set(sig, bytes); while (this.clips.size > 6) this.clips.delete(this.clips.keys().next().value); return json(200, { ok: true }); }
     let b; try { b = await req.json(); } catch { return json(400, { error: 'That could not be read.' }); }
     const key = typeof b.key === 'string' && b.key.length <= 80 ? b.key : null, k = Math.max(0, Math.min(400, Math.floor(+b.k) || 0)), n = Math.max(0, Math.min(400, Math.floor(+b.n) || 0));
-    this.cur = key ? { key, k, n, at: Date.now(), v: b.v === 'tv' ? 'tv' : undefined, s: b.s ? 1 : undefined } : null;   // s: the starters are being announced
+    this.cur = key ? { key, k, n, at: Date.now(), v: b.v === 'tv' ? 'tv' : undefined, m: b.m === 'w' ? 'w' : undefined, sp: [0.5, 1, 2, 3].includes(+b.sp) ? +b.sp : undefined, p: b.p ? 1 : undefined } : null;   // m 'w': the organizer is on Watch (it plays by itself at speed sp; p: paused)   // s: the starters are being announced
     if (key && n > 0 && k >= n && !this.done.includes(key)) { this.done.push(key); if (this.done.length > 300) this.done.shift(); await this.ctx.storage.put('done', this.done); }   // v: the TV should say this possession out loud await this.ctx.storage.put('cur', this.cur);
     return json(200, { cur: this.cur, done: this.done });
   }

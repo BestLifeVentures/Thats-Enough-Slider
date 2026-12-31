@@ -28,7 +28,7 @@ let SH = null; try { SH = JSON.parse(localStorage.getItem(SHARED_KEY) || 'null')
 let members = [], pushing = false, again = false, toast = '';
 // This page's build. The server will not save a league from an older one: it answers 426 and says to close and reopen, so
 // nobody plays a round on yesterday's game in a tab left open. The page does not reload by itself (Miles 2026-12-30).
-const BUILD = 2026123002;
+const BUILD = 2026123003;
 const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) throw new Error(d.error || 'The game has been updated. Close this page and open it again.'); if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
 const say = (t) => { toast = t; render(); setTimeout(() => { if (toast === t) { toast = ''; render(); } }, 3500); };
 const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-in/?return=' + encodeURIComponent(location.origin + '/hoops/' + (ui.joinCode ? '?league=' + ui.joinCode : '')); };
@@ -49,7 +49,9 @@ async function push() {
   if (pushing) { again = true; return; } pushing = true; const wasSoft = soft; soft = false;
   try { const d = await api('save', { code: SH.code, state: outgoing(), version: SH.version });
     if (d.stale) { const keep = wasSoft && softTries < 4 && me() ? Object.fromEntries(OWN.filter((k) => me()[k] !== undefined).map((k) => [k, JSON.parse(JSON.stringify(me()[k]))])) : null;
-      const nf = keep && L.nextFive?.[me().id]; adopt(d); if (keep && me()) { Object.assign(me(), keep); if (nf) (L.nextFive ||= {})[me().id] = nf; softTries++; soft = true; again = true; show(); } else { again = false; softTries = 0; say('Someone moved first. Look again, then try.'); } }
+      const nf = keep && L.nextFive?.[me().id], pf = keep && L.po?.fives?.[me().id], pc = keep && L.po?.choice?.[me().id], pr = L.po?.round; adopt(d);
+      if (keep && me() && L.po && L.po.round === pr && !L.po.champion) { let again2 = false; if (pc && L.po.left && !L.po.choice?.[me().id]) { (L.po.choice ||= {})[me().id] = pc; again2 = true; } if (pf && !L.po.fives?.[me().id]) { (L.po.fives ||= {})[me().id] = pf; again2 = true; } if (again2) stepPlayoffs(); }   // my playoff pick and five, laid back over the newer league
+      if (keep && me()) { Object.assign(me(), keep); if (nf) (L.nextFive ||= {})[me().id] = nf; softTries++; soft = true; again = true; show(); } else { again = false; softTries = 0; say('Someone moved first. Look again, then try.'); } }
     else { softTries = 0; SH.version = d.version; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); }
   } catch (e) { say(e.message); }
   pushing = false; if (again) { again = false; push(); }
@@ -725,16 +727,6 @@ const last = (n) => String(n || '').trim().split(' ').slice(-1)[0];
 function callLine(x, T, end) { const say = x.ev.map((p) => { const w = last(p.who), o = last(p.other), n = { 1: 'one', 2: 'two', 3: 'three', 4: 'four' }[p.pts] || p.pts;
     return p.ev === 'score' ? (p.other ? `${o} to ${w}, ${n}!` : `${w} scores ${n}.`) : p.ev === 'steal' ? `${w} steals it from ${o}.` : p.ev === 'block' ? `${w} blocks ${o}.` : p.ev === 'miss' ? `${w} misses. ${o} rebounds.` : p.ev === 'reb' ? `${w} keeps it alive.` : p.ev === 'dreb' ? `${w} takes it back.` : ''; }).filter(Boolean).join(' ');
   const sc = x.ev[x.ev.length - 1].score; return end ? `${say} Final. ${T[sc[0] > sc[1] ? 0 : 1].name} win, ${Math.max(...sc)} to ${Math.min(...sc)}.` : say; }
-// The visitors first, then the home five: each team gets about six seconds, a card flipping in every half second. Every screen
-// runs the same clock from the moment the organizer starts it, so a redraw in the middle picks up where it was.
-const INTRO_TEAM = 6500;
-function introStart(fromHost) { if (PBP.intro) return; PBP.intro = Date.now(); render(); if (fromHost) { cast(); sayStarters(1); setTimeout(() => sayStarters(0), INTRO_TEAM); }
-  setTimeout(() => { if (PBP.intro) render(); }, INTRO_TEAM + 30); setTimeout(() => { if (!PBP.intro) return; PBP.intro = 0; render(); if (fromHost) cast(); }, INTRO_TEAM * 2 + 60); }
-function introView(T, fives, cols) { const el = Date.now() - PBP.intro, n = el < INTRO_TEAM ? 1 : 0, at = el - (n ? 0 : INTRO_TEAM);
-  return `<div class="stw" style="--c:#${cols[n]}"><div class="stk" style="animation-delay:${-at}ms">${n ? 'Visiting' : 'At home'} · the starters</div><b class="stn" style="animation-delay:${80 - at}ms">${esc(T[n].name)}</b>
-    <div class="stc">${fives[n].map((a, i) => `<div style="animation-delay:${500 + i * 520 - at}ms"><img src="${faceUrl(a, 96, cols[n])}" alt=""><b>${esc(last(a.name))}</b><small>${kindOf(a)}</small><em class="num">${overall(a)}</em></div>`).join('')}</div></div>`; }
-function sayStarters(n) { if (!PBP.intro || !together() || !isHost() || !['phone', 'tv'].includes(ui.voice)) return; const names = PBP.fives[n].map((a) => last(a.name));
-  sayText(`Starting for ${PBP.T[n].name}: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`, PBP.key + ':s' + n, () => !!PBP.intro); }
 function sayText(text, sig, still) { const mode = ui.voice;
   fetch('/api/hoops/say?code=' + SH.code + '&sig=' + encodeURIComponent(sig), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ text }) })
     .then(async (r) => { if (r.status === 402) { ui.voice = 'off'; say('You are out of O credits, so the voice is off.'); return; } if (!r.ok) return; const b = await r.blob(); if (mode === 'phone' && VO && still()) { VO.src = URL.createObjectURL(b); VO.play().catch(() => {}); } }).catch(() => {}); }
@@ -743,17 +735,23 @@ function speak() { const x = PBP.list?.[PBP.k - 1]; if (!x || !PBP.final || !tog
     .then(async (r) => { if (r.status === 402) { ui.voice = 'off'; say('You are out of O credits, so the voice is off.'); return; } if (!r.ok) return; const b = await r.blob(); if (mode === 'phone' && VO && PBP.key + ':' + PBP.k === sig) { VO.src = URL.createObjectURL(b); VO.play().catch(() => {}); } }).catch(() => {}); }
 const together = () => !!(L?.shared && L.phase === 'playoffs' && SH), gKey = (g) => g.seed + ':' + g.home;
 const poAll = () => { const m = new Map(); for (const list of Object.values(L?.po?.games || {})) for (const g of list) if (g.po) m.set(gKey(g), g); return [...m.values()].sort((x, y) => x.po.round - y.po.round || x.po.pair.localeCompare(y.po.pair) || x.po.game - y.po.game); };
-function cast() { if (!together() || !isHost()) return; const sig = PBP.key + ':' + PBP.k + (PBP.intro ? ':s' : ''); if (sig === liveSent) return; liveSent = sig;
-  fetch('/api/hoops/live?code=' + SH.code, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ key: PBP.key, k: PBP.k, n: PBP.n, v: PBP.final && ui.voice === 'tv' ? 'tv' : undefined, s: PBP.intro ? 1 : undefined }) }).then((r) => r.json()).then((d) => doneNow(d.done)).catch(() => {});
+function cast() { if (!together() || !isHost()) return; const sig = PBP.key + ':' + PBP.k; if (sig === liveSent) return; liveSent = sig;
+  fetch('/api/hoops/live?code=' + SH.code, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ key: PBP.key, k: PBP.k, n: PBP.n, v: PBP.final && ui.voice === 'tv' ? 'tv' : undefined }) }).then((r) => r.json()).then((d) => doneNow(d.done)).catch(() => {});
   if (PBP.n > 0 && PBP.k >= PBP.n) LIVEDONE.add(PBP.key); }
-function follow(cur, age) { LIVEC = cur; if (!cur?.key) return; const sig = cur.key + ':' + cur.k + (cur.s ? ':s' : ''); if (sig === liveSeen) return; const first = !liveSeen; liveSeen = sig;
+function castWatch(key, n) { if (!together() || !isHost()) return; const end = WATCH.i >= n, sig = [key, 'w', WATCH.speed, WATCH.playing ? 1 : 0, end ? 'e' : '', WATCH.playing ? '' : WATCH.i].join(':'); if (sig === liveSent) return; liveSent = sig;
+  fetch('/api/hoops/live?code=' + SH.code, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ key, k: Math.min(WATCH.i, n), n, m: 'w', sp: WATCH.speed, p: WATCH.playing || end ? undefined : 1 }) }).then((r) => r.json()).then((d) => doneNow(d.done)).catch(() => {});
+  if (end) LIVEDONE.add(key); }
+function follow(cur, age) { LIVEC = cur; if (!cur?.key) return; const sig = cur.m === 'w' ? [cur.key, 'w', cur.sp, cur.p ? 0 : 1, cur.k >= cur.n ? 'e' : '', cur.p ? cur.k : ''].join(':') : cur.key + ':' + cur.k; if (sig === liveSeen) return; const first = !liveSeen; liveSeen = sig;
   if ((first && age > 180000) || ui.unfollow === cur.key || typing()) return;   // an old game left up is not jumped into; closing it means stop following that game
   const g = poAll().find((x) => gKey(x) === cur.key); if (!g) return;
-  ui.tab = 'League'; ui.sheet = ['game', 'k:' + cur.key]; ui.gameView = 'Plays'; PBP.key = cur.key; PBP.k = cur.k; if (!cur.s) PBP.intro = 0; render(); if (cur.s && age < 12000) { PBP.introKey = cur.key; introStart(false); PBP.intro = Date.now() - age; render(); } }
+  ui.tab = 'League'; ui.sheet = ['game', 'k:' + cur.key];
+  if (cur.m === 'w') { const sp = cur.sp || 1, at = cur.p || cur.k >= cur.n ? cur.k : Math.min(cur.n, cur.k + Math.floor(age / (1500 / sp)));   // it has been playing since the organizer's last move
+    ui.gameView = 'Watch'; Object.assign(WATCH, { key: cur.key, i: at, speed: sp, playing: !cur.p && at < cur.n }); render(); return; }
+  ui.gameView = 'Plays'; PBP.key = cur.key; PBP.k = cur.k; render(); }
 setInterval(() => { if (!together() || document.hidden) return; fetch('/api/hoops/live?code=' + SH.code).then((r) => r.json()).then((d) => { doneNow(d.done); if (!isHost()) follow(d.cur, d.age ?? 0); }).catch(() => {}); }, 900);
 function pbpBody(g, h, a, hf, af, full) {
   const key = g.seed + ':' + g.home, poss = []; for (const p of full.plays) (poss[p.pos - 1] ||= { pos: p.pos, side: p.side, ev: [] }).ev.push(p);
-  const list = poss.filter(Boolean); if (PBP.key !== key) Object.assign(PBP, { key, k: 0 }); PBP.n = list.length; PBP.k = Math.min(PBP.k, list.length); Object.assign(PBP, { list, T: [h, a], fives: [hf, af], final: !!g.po?.final }); if (PBP.introKey !== key) { PBP.introKey = key; PBP.intro = 0; }
+  const list = poss.filter(Boolean); if (PBP.key !== key) Object.assign(PBP, { key, k: 0 }); PBP.n = list.length; PBP.k = Math.min(PBP.k, list.length); Object.assign(PBP, { list, T: [h, a], final: !!g.po?.final });
   const cur = list[PBP.k - 1], prev = list[PBP.k - 2], sc = cur ? cur.ev[cur.ev.length - 1].score : [0, 0], was = prev ? prev.ev[prev.ev.length - 1].score : [0, 0], got = [sc[0] - was[0], sc[1] - was[1]];
   const T = [h, a], cols = [colorOf(h), colorOf(a)], faces = Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, cols[0])]), ...af.map((x) => [x.name, faceUrl(x, 96, cols[1])])]);
   const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score' }[p.ev] || '', small = p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
@@ -762,9 +760,8 @@ function pbpBody(g, h, a, hf, af, full) {
   const side = (n) => `<div class="pbt ${cur && cur.side === n ? 'has' : ''}" style="--c:#${cols[n]}"><small>${esc(T[n].name)}</small><b class="num ${got[n] > 0 ? 'bump' : ''}">${sc[n]}</b>${got[n] > 0 ? `<em>+${got[n]}</em>` : ''}<span>${cur && cur.side === n ? 'has the ball' : cur ? 'defending' : ''}</span></div>`;
   const done = PBP.k >= list.length, led = together() && !isHost() && LIVEC?.key === key; if (together() && isHost()) cast();
   return `<div class="card pbp">${together() ? `<div class="pbtog">${isHost() ? 'Everyone is watching with you. Your taps move every screen.' : led ? 'Watching together. The organizer taps.' : 'On your own. The organizer is not showing this game.'}</div>` : ''}<div class="pbs">${side(0)}${side(1)}</div>
-    ${PBP.intro ? `<div class="court pbc">${COURT}${introView(T, [hf, af], cols)}</div><div class="dim sm-t c" style="margin-top:10px">The starters. Tip-off is next.</div></div>` : `<div class="court pbc">${COURT}<i class="pbdot ${cur ? (cur.side ? 'r' : 'l') : ''}"></i><div class="pbm ${cur ? 'new' : ''}" data-k="${PBP.k}">${cur ? `<div class="cap">Possession ${cur.pos} of ${list[list.length - 1].pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="cap">Tip-off</div><b style="font-size:18px;display:block;margin-top:4px">${esc(a.name)} at ${esc(h.name)}</b><div class="dim sm-t" style="margin-top:4px">One possession a tap. The score moves as points are scored.</div>`}</div></div>
+    ${`<div class="court pbc">${COURT}<i class="pbdot ${cur ? (cur.side ? 'r' : 'l') : ''}"></i><div class="pbm ${cur ? 'new' : ''}" data-k="${PBP.k}">${cur ? `<div class="cap">Possession ${cur.pos} of ${list[list.length - 1].pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="cap">Tip-off</div><b style="font-size:18px;display:block;margin-top:4px">${esc(a.name)} at ${esc(h.name)}</b><div class="dim sm-t" style="margin-top:4px">One possession a tap. The score moves as points are scored.</div>`}</div></div>
     <div class="meter" style="margin:10px 0"><i style="width:${Math.round((PBP.k / list.length) * 100)}%"></i></div>
-    ${!cur && g.po?.final && !led ? '<button class="btn" data-act="starters" style="margin-bottom:8px">Announce the starters</button>' : ''}
     ${done || led ? '' : `<button class="btn hot" data-act="pbpnext">${cur ? 'Next possession' : 'First possession'}</button><button class="btn line sm" data-act="pbpend" style="margin-top:8px">Skip to the end</button>`}
     ${together() && isHost() && g.po?.final && !done ? `<div class="eye" style="margin-top:14px"><span>Call it out loud</span><span>uses your O credits</span></div><div class="seg" style="margin-bottom:6px">${[['off', 'Off'], ['phone', 'This phone'], ['tv', 'The TV']].map(([k, n]) => `<button class="${(ui.voice || 'off') === k ? 'on' : ''}" data-act="voice" data-v="${k}">${n}</button>`).join('')}</div><div class="dim sm-t">One short line a possession, in the narrator's voice. A whole final is about 12 cents. For the TV, tap Sound on there first.</div>` : ''}</div>`}
   ${PBP.k > 1 ? `<div class="card feed"><div class="cap" style="margin-bottom:4px">Before that</div>${list.slice(Math.max(0, PBP.k - 6), PBP.k - 1).reverse().map((x) => `<div><span><b class="num">${x.pos}</b> · ${esc(x.ev[x.ev.length - 1].text)}</span><span class="num dim">${x.ev[x.ev.length - 1].score[0]}–${x.ev[x.ev.length - 1].score[1]}</span></div>`).join('')}</div>` : ''}`;
@@ -782,10 +779,11 @@ function gameSheet(idx) {
     body = tbl('Your five', mine) + tbl(`${esc((home ? a : h).name)} · their five`, home ? af : hf);
   } else if (ui.gameView === 'Plays' && g.po) { body = pbpBody(g, h, a, hf, af, full);
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
+    const ledW = together() && !isHost() && LIVEC?.key === key && LIVEC.m === 'w'; if (g.po) castWatch(key, moments.length);
     Object.assign(WATCH, { plays: moments, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
     body = `<div class="card" style="padding:10px"><div class="court" id="court">${COURT}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= full.plays.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[0.5, 1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n === 0.5 ? '.5x' : n + 'x'}</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
+      ${ledW ? '<div class="pbtog" style="margin:10px 0 0">Watching together. The organizer runs it.</div>' : ''}<div style="display:${ledW ? 'none' : 'flex'};gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= moments.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[0.5, 1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n === 0.5 ? '.5x' : n + 'x'}</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
       <details class="card feed"><summary class="cap" style="cursor:pointer">Every play, as text</summary>${full.plays.slice(-80).map((p) => `<div><span>${esc(p.text)}</span><span class="num dim">${p.score[0]}–${p.score[1]}</span></div>`).join('')}</details>`; }
   const rules = Object.keys(g.setting.rules), live = ui.gameView === 'Plays' && g.po ? PBP.k < PBP.n : ui.gameView === 'Watch' && WATCH.i < moments.length;   // still playing: the final score waits
   const latest = idx >= 0 && g === [...L.games].reverse().find((x) => x.home === m.id || x.away === m.id), newest = latest && L.phase === 'season' && isHost() && stretchSpan()[2] >= 0;
@@ -1042,10 +1040,9 @@ const acts = {
   back() { ui.sheet = ui.back; ui.back = null; },
   found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
-  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.intro = 0; PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
-  starters() { introStart(true); return 'wait'; },
+  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
   voice(v) { ui.voice = v; liveSent = ''; if (v === 'phone' && VO) { VO.src = SILENT; VO.play().catch(() => {}); } render(); return 'wait'; },   // the tap is what lets a phone play sound later
-  pbpend() { PBP.intro = 0; PBP.k = PBP.n; render(); return 'wait'; },
+  pbpend() { PBP.k = PBP.n; render(); return 'wait'; },
   pgamek(v) { ui.sheet = ['game', 'k:' + v]; ui.gameView = 'Plays'; },
   athlete(v) { const T = L.teams.find((t) => t.athletes.some((a) => a.id === v)); ui.cycle = T ? T.athletes.map((a) => a.id) : ui.listIds?.includes(v) ? ui.listIds : null;   // Next and Prev walk that team, or the list it was opened from
     ui.back = ui.sheet && ui.sheet[0] !== 'athlete' ? ui.sheet : ui.sheet ? ui.back : null; ui.sheet = ['athlete', v]; }, game(v) { ui.sheet = ['game', +v]; ui.gameView = 'Impact'; },
@@ -1074,11 +1071,11 @@ const acts = {
   shiftplan() { ui.shiftPlan = planShift(L, me().id); }, shiftno() { ui.shiftPlan = null; }, shiftdo() { const n = autoShift(L, me().id, ui.shiftPlan || []); ui.shiftPlan = null; toast = `${n} Shift point${n === 1 ? '' : 's'} spent.`; setTimeout(() => { toast = ''; render(); }, 3500); },
   dev(v) { ui.dev = ui.dev?.track === v ? null : { track: v }; }, clinic() { ui.clinic = !ui.clinic; }, allgames() { ui.allGames = !ui.allGames; },
   wplay() { if (!WATCH.playing && WATCH.i >= WATCH.plays.length) WATCH.i = 0; WATCH.playing = !WATCH.playing; }, wspeed(v) { WATCH.speed = +v || 1; }, wend() { WATCH.i = WATCH.plays.length; WATCH.playing = false; }, pgame(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = 'Impact'; }, ponext() { const had = poGames().length; stepPlayoffs(); poOpen(had); },
-  opp(v) { const had = poGames().length; L.po.choice[me().id] = v; ui.peek = null; stepPlayoffs(); poOpen(had); }, peek(v) { ui.peek = ui.peek === v ? null : v; },
+  opp(v) { soft = true; const had = poGames().length; L.po.choice[me().id] = v; ui.peek = null; stepPlayoffs(); poOpen(had); }, peek(v) { ui.peek = ui.peek === v ? null : v; },
   bestfive() { ui.sel = null; }, vsopen() { ui.sel = null; ui.vs = true; }, vsclose() { ui.vs = false; ui.sel = null; },
   vssave() { soft = true; (L.nextFive ||= {})[me().id] = { round: L.round, ids: [...ui.sel] }; ui.vs = false; ui.sel = null; }, bestline() { ui.line = null; }, lineat(v) { ui.lineAt = v; ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < 5 && x.push(v); },
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
-  five() { const had = poGames().length; L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); poOpen(had); },
+  five() { soft = true; const had = poGames().length; L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); poOpen(had); },
   fivebest(v) { ui.sel = v.split(','); acts.five(); },   // Miles 2026-12-30: "an option that says pick best"
   pgamew(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = ui.gameView === 'Plays' || poGames()[+v]?.po?.final ? 'Plays' : 'Watch'; },
   summer() { L.phase = 'summer'; L.summer = {}; ui.keep = {}; ui.drop = {}; }, droprule(v) { (ui.drop ||= {})[v] = !ui.drop[v]; },

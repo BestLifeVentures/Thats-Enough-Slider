@@ -59,7 +59,7 @@ async function isOrganizer(room,who,code,env){
  if(!g.ok||!d.me||d.state?.host!==d.me)return false;
  r=await ask(true);return r.status===200;
 }
-export const HOOPS_BUILD=2026123002;   // raise this, and BUILD in public/hoops/hoops.js, when an older page must not write any more
+export const HOOPS_BUILD=2026123003;   // raise this, and BUILD in public/hoops/hoops.js, when an older page must not write any more
 export async function hoops(req,env,path){
  if(path==='/api/hoops/show'){   // a league's TV screen: read only, no sign-in, by league code
   const code=new URL(req.url).searchParams.get('code')||'';if(req.method!=='GET'||!/^[A-Za-z0-9]{6}$/.test(code))return {status:400,data:{error:'That is not a league code.'}};

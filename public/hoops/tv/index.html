@@ -159,6 +159,12 @@ footer{display:flex;justify-content:space-between;margin-top:22px;font-size:20px
 .stv-c em{position:absolute;top:-22px;right:-16px;font-style:normal;font-size:38px;font-weight:900;color:#fff;background:var(--c);border-radius:24px;padding:4px 18px;box-shadow:0 0 0 6px #fff}
 @keyframes stvflip{0%{opacity:0;transform:perspective(1400px) rotateY(-100deg) translateY(60px) scale(.7)}55%{opacity:1}100%{opacity:1;transform:none}}
 .tvmap .mg{font-weight:600;fill:rgba(255,255,255,.9);paint-order:stroke;stroke:rgba(19,26,43,.5);stroke-width:.25px;letter-spacing:.04em}.tvmap .mg.dimr{fill:var(--dim);stroke:none;opacity:.8}
+/* both fives' stats after a game */
+.sts{display:grid;grid-template-columns:1fr 1fr;gap:34px;height:100%}
+.stt{background:var(--card);border-radius:30px;padding:30px 36px;box-shadow:inset 0 12px var(--c),0 6px 22px rgba(19,26,43,.07);animation:pop .5s both;display:flex;flex-direction:column}
+.stt h3{font-size:44px;letter-spacing:-.02em;display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 18px}.stt h3 span{font-size:76px;font-weight:900}
+.str{display:grid;grid-template-columns:1fr repeat(6,92px);align-items:center;flex:1;border-top:2px solid var(--line);font-size:30px}.str.hd{flex:none;border:0;padding-bottom:8px}.str.hd b{font-size:20px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.str span{display:flex;align-items:center;gap:16px;font-weight:700;white-space:nowrap;overflow:hidden}.str img{width:64px;height:64px;border-radius:14px;object-fit:cover;background:#f1ede2}.str b{text-align:right;font-weight:800}.str b:nth-of-type(1){font-size:38px}
 </style></head><body>
 <div id="stage"><header id="head"></header><main id="panel"></main><footer id="foot"></footer><div id="moment" hidden></div></div>
 <script type="module" src="tv.js"></script>
