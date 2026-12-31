@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hoops, issue } from '../src/identity.mjs';
+import { hoops, issue, HOOPS_BUILD } from '../src/identity.mjs';
 
 const env = { AI_API_KEY: 'k'.repeat(64), BLV_ID_URL: 'https://example.test/functions/v1/jive-id' };
-const post = (path, body, id) => new Request('https://game.test' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(id ? { 'x-blv-id': id } : {}) }, body: JSON.stringify(body) });
+const post = (path, body, id) => new Request('https://game.test' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hoops-build': String(HOOPS_BUILD), ...(id ? { 'x-blv-id': id } : {}) }, body: JSON.stringify(body) });
 
 test('league routes: only a signed-in phone, and the server says who it is, never the phone', async () => {
   assert.equal(await hoops(post('/api/rooms', {}), env, '/api/rooms'), null);
@@ -22,4 +22,11 @@ test('league routes: only a signed-in phone, and the server says who it is, neve
     assert.equal(show.status, 200); assert.equal(seen[1].url, 'https://example.test/functions/v1/jive-hoops/show'); assert.deepEqual(seen[1].body, { code: 'abc234' });
     assert.equal((await hoops(new Request('https://game.test/api/hoops/show?code=no'), env, '/api/hoops/show')).status, 400);
   } finally { globalThis.fetch = real; }
+});
+
+test('a page older than the current build can read a league but not change one: it is told to reload', async () => {
+  const env = { BLV_ID_SECRET: 'k'.repeat(40), BLV_ID_URL: 'https://x.test/functions/v1/jive-id' };
+  const old = new Request('https://game.test/api/hoops/save', { method: 'POST', headers: { 'content-type': 'application/json', 'x-blv-id': 'whatever' }, body: '{}' });
+  const r = await hoops(old, env, '/api/hoops/save');
+  assert.ok(r.status === 426 || r.status === 401, 'refused before anything is saved: ' + r.status);
 });

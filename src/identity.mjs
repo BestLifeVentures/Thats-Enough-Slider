@@ -59,6 +59,7 @@ async function isOrganizer(room,who,code,env){
  if(!g.ok||!d.me||d.state?.host!==d.me)return false;
  r=await ask(true);return r.status===200;
 }
+export const HOOPS_BUILD=2026123001;   // raise this, and BUILD in public/hoops/hoops.js, when an older page must not write any more
 export async function hoops(req,env,path){
  if(path==='/api/hoops/show'){   // a league's TV screen: read only, no sign-in, by league code
   const code=new URL(req.url).searchParams.get('code')||'';if(req.method!=='GET'||!/^[A-Za-z0-9]{6}$/.test(code))return {status:400,data:{error:'That is not a league code.'}};
@@ -95,6 +96,9 @@ export async function hoops(req,env,path){
  }
  const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
+ // An open page keeps running the game it loaded. On 2026-12-30 a whole playoffs was played by a page from before the playoff
+ // work, so none of it showed. A page older than HOOPS_BUILD may still read a league, but not change one: it is told to reload.
+ if(m[1]!=='get'&&m[1]!=='mine'&&!(Number(req.headers.get('x-hoops-build'))>=HOOPS_BUILD))return {status:426,data:{error:'The game has been updated. Close this page and open it again, then try once more.',reload:true}};
  const who=readId(req.headers.get('x-blv-id'),env);if(!who)return {status:401,data:{error:'Sign in with your BLV ID again.'}};
  if(!env.BLV_ID_URL||!key(env))return {status:503,data:{error:'Shared leagues are not switched on here.'}};
  const raw=await req.text();if(raw.length>3_000_000)return {status:413,data:{error:'That league is too large to save.'}};

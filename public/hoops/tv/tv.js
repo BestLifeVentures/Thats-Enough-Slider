@@ -135,6 +135,7 @@ async function togPoll() {
   } catch { /* try again in a moment */ }
 }
 setInterval(togPoll, 900);
+let bornTag = ''; setInterval(async () => { try { const tag = (await fetch('tv.js', { method: 'HEAD', cache: 'no-store' })).headers.get('etag') || ''; if (!tag) return; if (!bornTag) { bornTag = tag; return; } if (tag !== bornTag && !TOG && !LIVE) location.reload(); } catch { /* try again later */ } }, 45000);
 function startersPanel() {
   const el = Date.now() - TOG.intro, n = el < 6500 ? 1 : 0, at = el - (n ? 0 : 6500), T = [TOG.h, TOG.a][n], col = colorOf(T);
   return `<div class="stv" style="--c:#${col}"><div class="stv-rays"></div><div class="stv-k" style="animation-delay:${-at}ms">${n ? 'Visiting' : 'At home'} · the starters</div><b class="stv-n" style="animation-delay:${100 - at}ms">${esc(T.name)}</b>${isHuman(T) ? `<div class="stv-o" style="animation-delay:${250 - at}ms">${esc(owner(T))}</div>` : ''}
@@ -174,7 +175,7 @@ function mapPanel() {
     // how wide the region is where the words sit: the letters shrink until the longest line fits inside it
     const wide = (() => { const xs = []; for (let k = 0; k < pts.length; k++) { const [x1, y1] = pts[k], [x2, y2] = pts[(k + 1) % pts.length]; if ((y1 - cy) * (y2 - cy) <= 0 && y1 !== y2) xs.push(x1 + ((cy - y1) / (y2 - y1)) * (x2 - x1)); } return xs.length >= 2 ? Math.max(...xs) - Math.min(...xs) : 8; })();
     const fit = (text, most) => Math.max(0.8, Math.min(most, (wide * 0.82) / (Math.max(3, text.length) * 0.56))).toFixed(2);
-    const label = hu ? `<text class="mn" x="${cx}" y="${cy}" style="font-size:${fit(owner(t), 2.1)}px">${esc(owner(t))}</text><text class="mt" x="${cx}" y="${cy + 1.9}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text>` : t ? `<text class="mc" x="${cx}" y="${cy + 0.5}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text>` : `<text class="mr" x="${cx}" y="${cy + 0.5}" style="font-size:${fit(name, 1.2)}px">${esc(name)}</text>`;
+    const label = hu ? `<text class="mn" x="${cx}" y="${cy}" style="font-size:${fit(owner(t), 2.1)}px">${esc(owner(t))}</text><text class="mt" x="${cx}" y="${cy + 1.9}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text><text class="mg" x="${cx}" y="${cy + 3.5}" style="font-size:${fit(name, 1.05)}px">${esc(name)}</text>` : t ? `<text class="mc" x="${cx}" y="${cy + 0.2}" style="font-size:${fit(t.name, 1.3)}px">${esc(t.name)}</text><text class="mg dimr" x="${cx}" y="${cy + 1.8}" style="font-size:${fit(name, 1.05)}px">${esc(name)}</text>` : `<text class="mr" x="${cx}" y="${cy + 0.5}" style="font-size:${fit(name, 1.2)}px">${esc(name)}</text>`;
     return `<g style="animation-delay:${n * 50}ms"><polygon points="${pts.map((q) => q.join(',')).join(' ')}" fill="${t ? '#' + colorOf(t) : '#e6e1d4'}" fill-opacity="${hu ? 1 : t ? 0.22 : 1}"/>${label}</g>`; }).join('');
   const people = L.teams.filter(isHuman);
   return `<div class="mapwrap"><svg viewBox="0 0 102 64" class="tvmap">${shapes}</svg><div class="mapkey">${people.length} manager${people.length === 1 ? '' : 's'} · ${L.teams.length - people.length} run by the computer</div></div>`;
