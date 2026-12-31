@@ -28,7 +28,7 @@ let SH = null; try { SH = JSON.parse(localStorage.getItem(SHARED_KEY) || 'null')
 let members = [], pushing = false, again = false, toast = '';
 // This page's build. The server will not save a league from an older one (it answers 426), and a page that hears a newer game
 // has been put up reloads itself, so nobody keeps playing yesterday's game in a tab left open.
-const BUILD = 2026123001;
+const BUILD = 2026123002;
 const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) { setTimeout(() => location.reload(), 1200); throw new Error('Updating the game…'); } if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
 let born = '', stale = false;
 async function freshCheck() { try { const r = await fetch('hoops.js', { method: 'HEAD', cache: 'no-store' }), tag = r.headers.get('etag') || ''; if (!tag) return; if (!born) { born = tag; return; } if (tag !== born) stale = true; } catch { /* offline: try again later */ }
@@ -859,7 +859,7 @@ function stepPlayoffs() {
     // A round is 1 game, or the first to 2 of 3, or to 4 of 7 (league setting). The better rank hosts games 1, 2, 5 and 7 (1 and 3 of three).
     const need = Math.ceil(seriesOf() / 2), w = [0, 0], scores = []; let last;
     for (let k = 0; w[0] < need && w[1] < need; k++) { const flip = need === 2 ? k === 1 : need === 4 ? [2, 3, 5].includes(k) : false, H = flip ? a : h, A = flip ? h : a;
-      const g = playMatch(H, A, L.seed * 5000 + L.season * 400 + po.round * 20 + po.results.length + k * 100003, { homeFive: five(H), awayFive: five(A) }), { plays, ...kept } = g;
+      const g = playMatch(H, A, L.seed * 5000 + L.season * 400 + po.round * 20 + po.results.length + k * 100003 + (po.redo || 0) * 7919, { homeFive: five(H), awayFive: five(A) }), { plays, ...kept } = g;   // po.redo: a round that was undone to be played again gets new dice
       w[(g.won === 'home') !== flip ? 0 : 1]++; scores.push(flip ? [g.score[1], g.score[0]] : g.score); last = kept; kept.po = { round: po.round, game: k + 1, pair: hid + ':' + aid, final: po.alive.length + po.waiting.length === 2 }; for (const id of [hid, aid]) if (human(team(id))) ((po.games ||= {})[id] ||= []).push(kept); }
     po.results.push(need === 1 ? last : { home: hid, away: aid, won: w[0] > w[1] ? 'home' : 'away', score: w, games: scores });
     if (hid === mine || aid === mine) { ui.lastPlayoff = last; ui.lastSeries = need > 1 ? { mine: w[hid === mine ? 0 : 1], theirs: w[hid === mine ? 1 : 0] } : null; }
