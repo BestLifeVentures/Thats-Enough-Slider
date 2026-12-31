@@ -26,14 +26,10 @@ const SHARED_KEY = 'draft-hoops-shared';
 let blv = null; try { blv = JSON.parse(localStorage.getItem('world-blv') || 'null'); } catch {}
 let SH = null; try { SH = JSON.parse(localStorage.getItem(SHARED_KEY) || 'null'); } catch {}
 let members = [], pushing = false, again = false, toast = '';
-// This page's build. The server will not save a league from an older one (it answers 426), and a page that hears a newer game
-// has been put up reloads itself, so nobody keeps playing yesterday's game in a tab left open.
+// This page's build. The server will not save a league from an older one: it answers 426 and says to close and reopen, so
+// nobody plays a round on yesterday's game in a tab left open. The page does not reload by itself (Miles 2026-12-30).
 const BUILD = 2026123002;
-const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) { setTimeout(() => location.reload(), 1200); throw new Error('Updating the game…'); } if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
-let born = '', stale = false;
-async function freshCheck() { try { const r = await fetch('hoops.js', { method: 'HEAD', cache: 'no-store' }), tag = r.headers.get('etag') || ''; if (!tag) return; if (!born) { born = tag; return; } if (tag !== born) stale = true; } catch { /* offline: try again later */ }
-  if (stale && !ui.sheet && !typing() && !ui.sel && !ui.vs) location.reload(); }   // never in the middle of a game on screen, a five being chosen or something being typed
-setInterval(freshCheck, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) freshCheck(); }); freshCheck();
+const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) throw new Error(d.error || 'The game has been updated. Close this page and open it again.'); if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
 const say = (t) => { toast = t; render(); setTimeout(() => { if (toast === t) { toast = ''; render(); } }, 3500); };
 const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-in/?return=' + encodeURIComponent(location.origin + '/hoops/' + (ui.joinCode ? '?league=' + ui.joinCode : '')); };
 // In a Bubble room the game sits in a frame: once there is a league, say its link up so everyone's frame opens the same one.
@@ -1045,7 +1041,7 @@ const acts = {
   back() { ui.sheet = ui.back; ui.back = null; },
   found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
-  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (stale) setTimeout(() => location.reload(), 150); if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.intro = 0; PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
+  release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.intro = 0; PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
   starters() { introStart(true); return 'wait'; },
   voice(v) { ui.voice = v; liveSent = ''; if (v === 'phone' && VO) { VO.src = SILENT; VO.play().catch(() => {}); } render(); return 'wait'; },   // the tap is what lets a phone play sound later
   pbpend() { PBP.intro = 0; PBP.k = PBP.n; render(); return 'wait'; },

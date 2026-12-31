@@ -135,7 +135,6 @@ async function togPoll() {
   } catch { /* try again in a moment */ }
 }
 setInterval(togPoll, 900);
-let bornTag = ''; setInterval(async () => { try { const tag = (await fetch('tv.js', { method: 'HEAD', cache: 'no-store' })).headers.get('etag') || ''; if (!tag) return; if (!bornTag) { bornTag = tag; return; } if (tag !== bornTag && !TOG && !LIVE) location.reload(); } catch { /* try again later */ } }, 45000);
 function startersPanel() {
   const el = Date.now() - TOG.intro, n = el < 6500 ? 1 : 0, at = el - (n ? 0 : 6500), T = [TOG.h, TOG.a][n], col = colorOf(T);
   return `<div class="stv" style="--c:#${col}"><div class="stv-rays"></div><div class="stv-k" style="animation-delay:${-at}ms">${n ? 'Visiting' : 'At home'} · the starters</div><b class="stv-n" style="animation-delay:${100 - at}ms">${esc(T.name)}</b>${isHuman(T) ? `<div class="stv-o" style="animation-delay:${250 - at}ms">${esc(owner(T))}</div>` : ''}
