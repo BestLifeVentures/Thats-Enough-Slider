@@ -127,6 +127,18 @@ function sameAthletes(board, people, game) {
     if (p.body != null) a[game?.speedPlace || 'athleticism'] = p.body;   // the body is Speed where a sport has it, Athleticism in hoops
     a.potential = Math.max(a.potential ?? 0, overall(a)); });
 }
+// A rookie who is someone another sport of this league already met: same name, picture, age and IQ, the same body, and this
+// sport's own roll for the rest. Still 75 at most to start.
+function samePerson(a, p, game) {
+  const body = game?.speedPlace || 'athleticism';
+  Object.assign(a, { pid: p.pid, name: p.name, face: p.face, age: p.age, iq: p.iq }); if (p.body != null) a[body] = p.body;
+  for (let g = 0; overall(a) > 75 && g < 40; g++) for (const k of ATTRS) if (k !== 'iq' && k !== body && a[k] > 40) a[k]--;
+  if (game?.fit) game.fit(a);
+  a.potential = Math.max(a.potential ?? 0, overall(a));
+}
+/** The rookie class a league's last summer made, as people another of its sports can meet. root: this is the league's first sport. */
+export const classOf = (league, root) => { const speed = useSport(league.sport)?.speedPlace, ids = new Set(league.rookieClass || []);
+  return league.board.filter((c) => c.kind === 'athlete' && ids.has(c.id)).map((a) => ({ pid: a.pid ?? (root ? a.id : `${league.sport}:${a.id}`), name: a.name, face: a.face, age: a.age, iq: a.iq, body: speed ? a[speed] : a.athleticism })); };
 export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', league = 'My league', color = null, set = {}, sport = 'hoops', people = null } = {}) {
   const game = useSport(sport), r = rng(seed), board = [], used = new Set();
   const faces = Array.from({ length: FACES }, (_, i) => i); for (let i = FACES - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
@@ -561,8 +573,8 @@ export function develop(r, a, trains) {
  * and the draft order is set by the lottery. keep(team, card) says whether a franchise re-signs an expiring card (at its price tag).
  * drop(team, rule) says a manager let a house rule go; house rules never expire by themselves.
  */
-export function endSeason(league, result, { keep, drop, work = [] } = {}) {
-  useSport(league.sport);
+export function endSeason(league, result, { keep, drop, work = [], rookies = null, taken = null } = {}) {
+  const game = useSport(league.sport);
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
@@ -595,8 +607,13 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   league.board = league.board.filter((c) => { if (c.kind !== 'coach') return true; c.unsigned = (c.unsigned ?? 0) + 1; if (c.unsigned < COACH_WAIVER_YEARS) return true; league.log.push(`${c.name} retired from coaching.`); return false; });
   { const have = league.board.filter((c) => c.kind === 'coach').length, r3 = rng(league.seed * 53 + league.season), taken = new Set([...league.teams.map((t) => t.coach), ...league.board].filter((c) => c?.kind === 'coach').map((c) => c.name));
     for (let k = have; k < COACHES_SPARE; k++) { const i = 100 + league.season * 10 + k, name = COACH.find((n, j) => j >= (i * 7) % COACH.length && !taken.has(n)) ?? COACH.find((n) => !taken.has(n)); if (name) taken.add(name); const c = newCoach(r3, i, name); c.unsigned = 0; league.board.push(c); } }
-  const used = firstNames(league);
-  for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true, used }); a.face = nextFace(league, r); league.board.push(a); }
+  // One rookie class for a league that plays several sports (Miles 2027-01-01): rookies is the class another of its sports already
+  // met this year, so the same people arrive here, with this sport's own numbers. taken is first names in use in its other sports.
+  const used = firstNames(league); for (const n of taken || []) used.add(n);
+  const here = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.pid).filter(Boolean)), made = [];
+  for (let i = 0; i < ROOKIES_A_SEASON; i++) { const a = newAthlete(r, 'a' + league.next++, { rookie: true, used }); a.face = nextFace(league, r);
+    const p = rookies?.[i]; if (p && !here.has(p.pid)) samePerson(a, p, game); league.board.push(a); made.push(a.id); }
+  league.rookieClass = made;
   const aw = awards(league); league.lastRate = aw.rate;
   (league.book ||= []).push({ season: league.season, champion: result.champion.name, awards: aw.list, allLeague: aw.allLeague, manager: aw.manager, table: standings(league).map((t) => ({ name: t.name, region: t.region?.name, w: t.w, l: t.l, you: !!t.you })) });
   const order = lottery(result.out, league.seed + league.season).map((t) => t.id);

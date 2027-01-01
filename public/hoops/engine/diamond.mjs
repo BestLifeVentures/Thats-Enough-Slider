@@ -37,6 +37,8 @@ export function bestPlanD(mine, theirs, setting = {}) {
   const big = (O.power - D.throwing) - (D.throwing - O.contact) * 0.6, small = (O.contact - D.fielding) + (D.throwing - O.contact) * 0.3;
   return big > small + 2 && big > 2 ? 'swing big' : small > big + 2 && small > 2 ? 'put it in play' : 'balanced';
 }
+/** Who throws for a nine: its best arm (Miles 2027-01-01: the best arm of the ones who start; nobody picks). The first of equals. */
+export const throwerOf = (nine, key = 'rebounding') => nine.reduce((b, a) => (a[key] > b[key] ? a : b));   // the league keeps Throwing in that place
 /**
  * One game. home and away are nines, batting in the order given. setting = { floor, crowd, rules, plans, mults, throwers: [id, id] }.
  * Every batter is a play: what happened, who is on base after it (on: three names or null), the inning and the outs.
@@ -46,7 +48,7 @@ export function playDiamond(home, away, setting = {}, seed = 1, { log = false } 
   const r = rng(seed), rules = setting.rules || {}, amp = K.ampOf(D_RULES, rules), plans = setting.plans || [], nt = K.night(r, rules);
   const T = [nt(K.totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0, mult: setting.mults?.[0] })), nt(K.totals(away, { floor: setting.floor, mult: setting.mults?.[1] }))];
   const P = T.map((t) => t.map((a) => ({ ...a, ...K.one(a, amp) }))), S = T.map((t) => K.sideOf(t, amp));
-  const arm = P.map((t, i) => t.find((a) => a.id === setting.throwers?.[i]) || t.reduce((b, a) => (a.throwing > b.throwing ? a : b)));
+  const arm = P.map((t, i) => t.find((a) => a.id === (setting.throwers?.[i] ?? throwerOf(i ? away : home, 'throwing').id)) || t[0]);
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { h: 0, hr: 0, r: 0, rbi: 0, k: 0, e: 0 };
   const score = [0, 0], line = { hits: [0, 0], errors: [0, 0], extra: false, innings: 0 }, plays = [], at = [0, 0]; let pos = 0;
   const half = (side, inning) => { pos++; let outs = 0, bases = [null, null, null]; const O = P[side], D = S[1 - side], p = arm[1 - side], plan = D_PLANS[plans[side]] || 0;

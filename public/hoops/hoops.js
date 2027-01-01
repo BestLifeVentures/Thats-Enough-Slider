@@ -3,12 +3,12 @@
 import { ATTRS as PLACES6, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS, useSport, lineupNow as N5, squadNow as N8, plansNow, planFor } from './engine/game.mjs';
 import './engine/football.mjs';
 import './engine/soccer.mjs';
-import './engine/diamond.mjs';
+import { throwerOf } from './engine/diamond.mjs';
 import './engine/volleyball.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
-import { peopleOf } from './engine/league.mjs';
+import { peopleOf, classOf, firstNames } from './engine/league.mjs';
 import { LENS, textThrough } from './lens.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, growAfterGame, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
@@ -488,7 +488,7 @@ function lineupView(m) {
   const bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
   if (ui.line && ui.line.some((id) => !m.athletes.some((a) => a.id === id))) ui.line = null;   // someone left the team
   const kept = lineupOf(m), broke = !kept && Array.isArray(m.lineup), sel = ui.line ||= [...(kept || bestIds)], same = kept && sel.length === N5() && sel.every((id) => kept.includes(id)), isBest = sel.length === N5() && sel.every((id) => bestIds.includes(id));
-  const mine = fiveOf(m, sel), tg = sel.length === N5() ? totals(mine, { floor: st.floor }) : [];
+  const mine = fiveOf(m, sel), tg = sel.length === N5() ? totals(mine, { floor: st.floor }) : [], arm = L.sport === 'diamond' && sel.length ? throwerOf(sel.map((id) => m.athletes.find((a) => a.id === id))).id : null;
   const odds = (five) => { const o = pickFive(coached(next.opp, next.opp.athletes), st); return Math.round((next.host.id === m.id ? winChance(five, o, st, 7, 200) : 1 - winChance(o, five, st, 7, 200)) * 100); };
   const ch = at === 'next' && sel.length === N5() ? odds(mine) : null, bestCh = at === 'next' && !isBest && sel.length === N5() ? odds(fiveOf(m, bestIds)) : null;
   return `<div class="card dark"><b style="font-size:16px">${kept ? 'Your lineup plays every game' : 'The game picks your best five'}</b><div class="dim sm-t" style="margin-top:3px">${kept ? 'These five start every season game until you change them. Athletes who play are judged on what they do, so this is how you bring someone along.' : broke ? 'Someone in the lineup you set has left, so the game is picking again. Set a new five to take it back.' : 'Each game, the best five for that floor. Tap athletes below to build your own five, then set it to play every game.'}</div>
@@ -499,8 +499,8 @@ function lineupView(m) {
   ${fiveCard(mine, sel.length === N5() ? st : null, ch, isBest, 'bestline', bestCh == null ? '' : `<div class="dim sm-t" style="margin-top:8px">Your best five wins about <b class="num" style="color:var(--ink)">${bestCh} of 100</b>. This five: <b class="num ${ch > bestCh ? 'up' : ch < bestCh ? 'down' : ''}">${ch} of 100</b>.</div>`)}
   <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of ${N5()} in</span></div>
   ${[...m.athletes].sort((a, b) => sel.includes(b.id) - sel.includes(a.id)).map((a) => { const on = sel.includes(a.id), t = tg.find((x) => x.id === a.id), full = !on && sel.length >= N5();
-    return `<button class="r" style="grid-template-columns:22px 1fr auto 44px;${on ? '' : 'opacity:.55'}" data-act="ltog" data-v="${a.id}"><span class="rank" style="${on ? 'background:var(--ink);color:#fff' : ''}">${on ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${on ? 'plays' : full ? 'sits · take someone out first' : 'sits'}</small></div></div>${eq(t || onFloor(a, st))}<b class="num rt">${t ? `<span class="dim" style="font-weight:500">${overall(a)}→</span>${Math.round(ATTRS.reduce((x, k) => x + t[k], 0) / 6)}` : overall(a)}</b></button>`; }).join('')}
-  <div class="dim sm-t" style="margin-top:9px">For the ones playing, the bars and the second number count their teammates in.</div></div>`;
+    return `<button class="r" style="grid-template-columns:22px 1fr auto 44px;${on ? '' : 'opacity:.55'}" data-act="ltog" data-v="${a.id}"><span class="rank" style="${on ? 'background:var(--ink);color:#fff' : ''}">${a.id === arm ? 'P' : on ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${a.id === arm ? 'plays · throws' : on ? 'plays' : full ? 'sits · take someone out first' : 'sits'}</small></div></div>${eq(t || onFloor(a, st))}<b class="num rt">${t ? `<span class="dim" style="font-weight:500">${overall(a)}→</span>${Math.round(ATTRS.reduce((x, k) => x + t[k], 0) / 6)}` : overall(a)}</b></button>`; }).join('')}
+  <div class="dim sm-t" style="margin-top:9px">For the ones playing, the bars and the second number count their teammates in.${arm ? ' <b style="color:var(--ink)">P</b> throws: the best Throwing of the ones you play. Nobody else has a set place.' : ''}</div></div>`;
 }
 // The trading board: say you are open to trading something you hold (Miles 2026-12-30).
 const onBlock = (c) => blockOf(L, me()).includes(c.id);
@@ -1193,9 +1193,13 @@ const acts = {
   keep(v) { ui.keep[v] = ui.keep[v] === false; },
   lottery() { const po = L.po, out = po.out.map(team), fin = Object.fromEntries(L.teams.map((t) => [t.name, finishOf(po, t.id)?.line])); if (!L.shared || !(L.summer ||= {})[me().id]) acts.ready();
     const fits = (t, c, tag) => spent(t) - c.paid + tag <= capNow();
-    ui.changes = endSeason(L, { out, champion: team(po.champion) }, { work: Object.fromEntries(Object.entries(L.summer).map(([id, x]) => [id, x.work || []])),
+    // One rookie class across a league's sports: the first sport to end its year makes the class, the others meet the same people.
+    const many = ROOT && sportsIn().length > 1, sid = L.sport || 'hoops', y0 = ROOT?.year || 1, yr = ROOT?.done?.[sid] === y0 ? y0 + 1 : y0, cls = many ? ROOT.classes?.[yr] : null;
+    const taken = many && !cls ? sportsIn().flatMap((id) => [...firstNames(id === rootSport() ? ROOT : ROOT.more[id])]) : null;
+    ui.changes = endSeason(L, { out, champion: team(po.champion) }, { rookies: cls, taken, work: Object.fromEntries(Object.entries(L.summer).map(([id, x]) => [id, x.work || []])),
       drop: (t, c) => human(t) && L.summer[t.id]?.drop?.[c.id] === true,
       keep: (t, c, tag) => (human(t) ? L.summer[t.id]?.keep?.[c.id] !== false && fits(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && fits(t, c, tag)) });
+    if (many && !cls) ROOT.classes = { [yr]: classOf(L, sid === rootSport()) };   // only this year's class is kept
     sportDone(out.map((t) => t.id));
     for (const r of L.book[L.book.length - 1].table) r.po = fin[r.name]; ui.work = []; ui.devNote = '';
     for (const [id, x] of Object.entries(L.summer)) if (x.dev) { try { const g = developRegion(L, id, x.dev); if (id === me().id) ui.devNote = x.dev.track === 'trains' ? `${g.name} now trains ${W[g.trains]}.` : x.dev.track === 'plus' || x.dev.track === 'minus' ? `${g.name}'s floor is now ${Object.entries(g.floor).sort((p, q) => q[1] - p[1]).map(([k, n]) => `${W[k]} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(', ')}.` : `${g.name}: ${regionTracks(g).find((t) => t.id === x.dev.track).now}.`; } catch (e) { if (id === me().id) ui.devNote = `Your region did not change: ${e.message}`; } }
