@@ -15,10 +15,13 @@ test('two athletes with the same number give the same multiplier to different at
   assert.equal(withJuno.scoring.toFixed(1), '74.9'); assert.equal(withJuno.athleticism, 70);
   assert.equal(withSol.athleticism.toFixed(1), '74.9'); assert.equal(withSol.scoring, 70);
 });
-test('Teamwork multiplies the total last; the floor and crowd are added first', () => {
+test('Teamwork multiplies the total last; the floor stretches a number from the league average, then the crowd is added', () => {
   const a = plain('a'); a.teamwork = 1.1;
+  const flat = totals([a], { floor: { athleticism: 4, scoring: -3 }, crowd: 3 })[0];
+  assert.equal(flat.athleticism.toFixed(1), '80.3'); assert.equal(flat.scoring.toFixed(1), '80.3');   // an average athlete is unchanged by a floor
+  a.athleticism = 80; a.scoring = 60;
   const t = totals([a], { floor: { athleticism: 4, scoring: -3 }, crowd: 3 })[0];
-  assert.equal(t.athleticism.toFixed(1), '84.7'); assert.equal(t.scoring.toFixed(1), '77.0');
+  assert.equal(t.athleticism.toFixed(1), '94.6'); assert.equal(t.scoring.toFixed(1), '71.8');   // 70 + 10 x 1.30, and 70 - 10 x 0.775
 });
 test('an athlete is made with six numbers and one target for each', () => {
   const a = makeAthlete(rng(5), { id: 'x' });

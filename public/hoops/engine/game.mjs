@@ -47,6 +47,12 @@ export function makeAthlete(r, { id, name, numbers } = {}) {
 }
 export const averageAthlete = () => { const a = { id: 'average', name: 'League average', gives: {}, teamwork: 1 }; for (const k of ATTRS) { a[k] = AVERAGE; a.gives[k] = k; } return a; };
 
+/**
+ * A region's floor is a multiplier, not a plus (Miles 2027-01-01: "Regions should be multipliers, not pluses"; measured that day, a plus
+ * for both teams moved who wins by under 1 game in 100). It makes a number count for more or less there: each athlete's distance from
+ * the league average in that number is stretched or squeezed, for both teams. A team built for it gains; an average one is unchanged.
+ */
+export const FLOOR_STEP = 0.075, FLOOR_MID = 70 /* the league average */, floorX = (v) => 1 + (v || 0) * FLOOR_STEP, onFloor = (n, v) => (v ? FLOOR_MID + (n - FLOOR_MID) * floorX(v) : n);
 /** The six totals of each athlete in a five: the floor and crowd added first, then every teammate's multipliers, then Teamwork. */
 export function totals(five, { floor = {}, crowd = 0, mult = null } = {}) {
   if (NOW?.totals) return NOW.totals(five, { floor, crowd, mult });
@@ -58,7 +64,7 @@ export function totals(five, { floor = {}, crowd = 0, mult = null } = {}) {
       // crowd is a number here. A whole game setting carries the crowd as a word ('loud'); added as a word it made every total NaN,
       // so pickFive scored nothing and returned the first five on the roster (found 2026-12-29). A word counts as 0: the crowd's
       // lift is given to the home side only, in playGame.
-      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (mult?.[k] ?? 1);   // mult: the head coach's six multipliers
+      t[k] = (onFloor(a[k], floor[k]) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (mult?.[k] ?? 1);   // mult: the head coach's six multipliers
     }
     return t;
   });

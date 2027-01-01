@@ -1,5 +1,5 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, CONF_WORDS, COACH_MOST, confOf, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights, useSport, sportNow, squadNow, ruleIds } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, CONF_WORDS, COACH_MOST, confOf, floorX, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights, useSport, sportNow, squadNow, ruleIds } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
@@ -308,7 +308,7 @@ export function regionTracks(g) {
   const c = CROWDS.indexOf(g.crowd), pk = plusKey(g), tl = trainLevel(g);
   return [
     { id: 'crowd', name: 'Crowd', now: `${g.crowd}: +${c + 1} to every number at home`, next: c < 2 ? `${CROWDS[c + 1]}: +${c + 2} to every number at home` : null, cost: upgradeCost(g, 'crowd'), step: c + 1, of: 3 },
-    { id: 'floor', name: 'Floor', now: `${WORD[pk]} +${g.floor[pk]} for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} +${g.floor[pk] + 1} for both fives` : null, cost: upgradeCost(g, 'floor'), step: g.floor[pk] - 3, of: 3 },
+    { id: 'floor', name: 'Floor', now: `${WORD[pk]} counts ×${floorX(g.floor[pk]).toFixed(2)} at home, for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} counts ×${floorX(g.floor[pk] + 1).toFixed(2)}` : null, cost: upgradeCost(g, 'floor'), step: g.floor[pk] - 3, of: 3 },
     { id: 'training', name: 'Training room', now: `${WORD[g.trains]}: +${Math.round(trainBoost(g) * 100)}% chance to gain, 3 times a season`, next: tl < 3 ? `+${Math.round(TRAIN_BOOST[tl] * 100)}% chance to gain` : null, cost: 1, step: tl, of: 3 },
   ];
 }

@@ -2,7 +2,7 @@
 // many play, and how one game goes; the kit gives it the rest: how athletes lift each other, good and bad nights, house rules
 // that raise or reduce a number, the computer's lineup, and the turning of the league's place names into the sport's own and
 // back. The league code then runs it like any other (see game.mjs, registerSport).
-import { AVERAGE, PER_POINT, TEAMWORK, registerSport, coachLift } from './game.mjs';
+import { AVERAGE, PER_POINT, TEAMWORK, registerSport, coachLift, onFloor } from './game.mjs';
 
 export function kit({ id, attrs, place, play, squad }) {
   // More teammates lift each athlete than in hoops' five. Each lift is scaled so a whole side's lift adds up to the same.
@@ -17,7 +17,7 @@ export function kit({ id, attrs, place, play, squad }) {
   /** Each athlete's numbers with teammates in: the region and crowd first, then every teammate's multipliers, Teamwork and the coach. */
   const totals = (list, { floor = {}, crowd = 0, mult: coach = null } = {}) => list.map((a, i) => { const t = { id: a.id, name: a.name };
     for (const k of attrs) { let m = 1; list.forEach((b, j) => { if (j !== i) for (const from of attrs) if (b.gives?.[from] === k) m *= mult(b[from]); });
-      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (coach?.[k] ?? 1); } return t; });
+      t[k] = (onFloor(a[k], floor[k]) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (coach?.[k] ?? 1); } return t; });
   /** What the house rules do to each number: above 1 it counts for more, below 1 for less. */
   const ampOf = (RULES, rules = {}) => { const w = Object.fromEntries(attrs.map((k) => [k, 1])); for (const rid of Object.keys(rules)) { const x = rules[rid] && RULES[rid]; if (x?.on) w[x.on] *= x.amp; } return w; };
   // A side's averages with the house rules applied: a number's distance from the league average is stretched or squeezed.

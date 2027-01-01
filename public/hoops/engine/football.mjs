@@ -3,7 +3,7 @@
 // are the same as hoops; only the game itself is football. Nothing here is real football: no league, team or player.
 // Agreed with Miles 2026-12-31 (BLV specs/OPEN_LIST.md, Draft Hoops football).
 
-import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK, registerSport, coachLift } from './game.mjs';
+import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK, registerSport, coachLift, onFloor } from './game.mjs';
 
 export const F_ATTRS = ['skill', 'speed', 'tackling', 'strength', 'iq'];
 export const F_PLAY = 7, F_SQUAD = 10;
@@ -58,7 +58,7 @@ export function totalsF(seven, { floor = {}, crowd = 0, mult: coach = null } = {
     for (const k of F_ATTRS) {
       let m = 1;
       seven.forEach((b, j) => { if (j !== i) for (const from of F_ATTRS) if (b.gives?.[from] === k) m *= mult(b[from]); });
-      t[k] = (a[k] + (floor[k] || 0) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (coach?.[k] ?? 1);
+      t[k] = (onFloor(a[k], floor[k]) + (typeof crowd === 'number' ? crowd : 0)) * m * (a.teamwork ?? 1) * (coach?.[k] ?? 1);
     }
     return t;
   });
