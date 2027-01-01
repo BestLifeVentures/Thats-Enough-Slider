@@ -1,11 +1,13 @@
 // Draft Hoops — a league over many seasons: the one draft board, contracts, the cap, growth and aging, Shift points.
-import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, CONF_WORDS, COACH_MOST, confOf, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights } from './game.mjs';
+import { ATTRS, RULES, REGIONS, CAP, SYSTEMS, CONF_WORDS, COACH_MOST, confOf, makeAthlete, overall, price, rng, rulePrice, pickFive, totals, weights, useSport, sportNow, squadNow, ruleIds } from './game.mjs';
 import { standings, playoffs, lottery } from './season.mjs';
 
 /** Athlete pictures: 144 faces, each a different kind of animal, on twelve sheets of twelve. A face is a number 0 to 143. */
 export const FACES = 192;
 export function nextFace(league, r) { const used = new Set([...league.teams.flatMap((t) => t.athletes), ...league.board].map((c) => c.face).filter((f) => f != null)); const start = Math.floor(r() * FACES); for (let i = 0; i < FACES; i++) { const f = (start + i * 7) % FACES; if (!used.has(f)) return f; } return start; }
 export const WAIVER_YEARS = 3, ROSTER = 8, RULE_CARDS = 3, RETIRE_AT = 34, ROOKIES_A_SEASON = 20, SHIFT_MOST = 5;
+// ROSTER and RETIRE_AT are hoops'. The league code asks these, so a sport with a bigger squad or a later retiring age runs on the same code.
+const roster = () => squadNow(), retireAt = () => sportNow()?.retireAt ?? RETIRE_AT;
 // One first name to an athlete: nobody in a league shares one (Miles 2026-12-30). 242 names; a league holds about 170 athletes at most.
 export const FIRST = ['Juno', 'Sol', 'Bex', 'Odie', 'Rue', 'Tam', 'Wes', 'Ivo', 'Kade', 'Nia', 'Pax', 'Lio', 'Ari', 'Dez', 'Fen', 'Gia', 'Hal', 'Io', 'Jax', 'Kit', 'Lux', 'Mo', 'Noa', 'Oz', 'Pia', 'Quin', 'Ren', 'Sky', 'Tov', 'Uma', 'Van', 'Wyn', 'Xan', 'Yul', 'Zed', 'Bo', 'Cy', 'Dot', 'Eli', 'Fox', 'Ace', 'Abel', 'Ada', 'Alba', 'Amos', 'Andre', 'Anya', 'Arlo', 'Asa', 'Ash', 'Aya', 'Bea', 'Beck', 'Blu', 'Bram', 'Bree', 'Brio', 'Cade', 'Cal', 'Cam', 'Cato', 'Ciro', 'Clay', 'Cleo', 'Cole', 'Dara', 'Dash', 'Dax', 'Dean', 'Deja', 'Demi', 'Dion', 'Drew', 'Duke', 'Ebo', 'Eden', 'Edie', 'Elio', 'Ember', 'Emre', 'Enzo', 'Esme', 'Ezra', 'Faye', 'Finn', 'Flo', 'Ford', 'Gabe', 'Gale', 'Gem', 'Gio', 'Grey', 'Gus', 'Hana', 'Hugo', 'Ike', 'Ines', 'Iris', 'Isa', 'Jace', 'Jade', 'Jai', 'Jem', 'Jett', 'Joss', 'Jude', 'Kai', 'Kali', 'Kato', 'Keo', 'Kian', 'Koa', 'Kya', 'Lane', 'Lev', 'Lexi', 'Liv', 'Loa', 'Lola', 'Luca', 'Lyle', 'Mack', 'Mae', 'Mali', 'Mars', 'Maz', 'Mika', 'Milo', 'Mira', 'Nash', 'Nell', 'Neo', 'Nico', 'Niko', 'Noor', 'Nova', 'Nyx', 'Obi', 'Omar', 'Ona', 'Orin', 'Otis', 'Otto', 'Paz', 'Penn', 'Perry', 'Poe', 'Remy', 'Reza', 'Rhys', 'Rio', 'Roan', 'Roux', 'Rory', 'Rumi', 'Ryo', 'Sage', 'Saul', 'Seb', 'Shai', 'Shea', 'Sia', 'Silas', 'Sora', 'Suki', 'Taj', 'Tala', 'Teo', 'Tess', 'Theo', 'Tia', 'Tobi', 'Trey', 'Tru', 'Tye', 'Ugo', 'Uri', 'Vada', 'Veda', 'Vic', 'Vito', 'Wade', 'Wren', 'Yael', 'Yara', 'Yuki', 'Zane', 'Zara', 'Zeke', 'Zia', 'Zola', 'Zuri', 'Amara', 'Baz', 'Bodhi', 'Caio', 'Dre', 'Eamon', 'Femi', 'Goran', 'Hiro', 'Imani', 'Jovi', 'Kenji', 'Lazlo', 'Malik', 'Nadia', 'Osric', 'Pilar', 'Quade', 'Rafa', 'Soren', 'Tariq', 'Ulla', 'Vesper', 'Waylon', 'Xiomara', 'Yosef', 'Zenon', 'Anouk', 'Bruno', 'Cosmo', 'Dalia', 'Elan', 'Fable', 'Gideon', 'Indy', 'Jonah', 'Leif', 'Mateo', 'Nyla', 'Ozzy', 'Priya', 'Rocco', 'Stellan', 'Tatum', 'Umi', 'Viggo', 'Wilder', 'Xavi', 'Yves', 'Zephyr'];
 const LAST = ['Vale', 'Reyes', 'Okafor', 'Hart', 'Lin', 'Brooks', 'Dalton', 'Mare', 'Moss', 'Calder', 'Oyelaran', 'Santos', 'Quill', 'Navarro', 'Ashby', 'Tran', 'Bellamy', 'Cruz', 'Darrow', 'Eze', 'Frost', 'Greer', 'Hollis', 'Idris', 'Juarez', 'Kovac', 'Lark', 'Mbeki', 'North', 'Osei'];
@@ -110,27 +112,49 @@ export function dedupeNames(league) {
   return dup.length;
 }
 export const capOf = (league) => league?.set?.cap ?? CAP;
-export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', league = 'My league', color = null, set = {} } = {}) {
-  const r = rng(seed), board = [], used = new Set();
+/**
+ * The people of a league, for a sport it adds: who they are and the two things that go with them into every sport.
+ * Taken from the league's first sport: everyone on a franchise or on the board.
+ */
+export const peopleOf = (league) => { const speed = useSport(league.sport)?.speedPlace; return [...league.teams.flatMap((t) => t.athletes), ...league.board.filter((c) => c.kind === 'athlete')]
+  .map((a) => ({ pid: a.pid ?? a.id, name: a.name, face: a.face, age: a.age, iq: a.iq, body: speed ? a[speed] : a.athleticism })); };
+// The board's athletes become the league's people, best known first: same name, picture and age; IQ is the same number in
+// every sport; the body (hoops Athleticism) sets Speed where the sport has it. Everything else is the sport's own roll.
+function sameAthletes(board, people, game) {
+  const mine = board.filter((c) => c.kind === 'athlete');
+  people.slice(0, mine.length).forEach((p, i) => { const a = mine[i];
+    Object.assign(a, { pid: p.pid, name: p.name, face: p.face, age: p.age, iq: p.iq, rookie: false, known: true });
+    if (game?.speedPlace && p.body != null) a[game.speedPlace] = p.body;
+    a.potential = Math.max(a.potential ?? 0, overall(a)); });
+}
+export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', league = 'My league', color = null, set = {}, sport = 'hoops', people = null } = {}) {
+  const game = useSport(sport), r = rng(seed), board = [], used = new Set();
   const faces = Array.from({ length: FACES }, (_, i) => i); for (let i = FACES - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
-  for (let i = 0; i < size * ROSTER + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2, used }); a.face = faces[i % FACES]; board.push(a); }
+  for (let i = 0; i < size * roster() + 24; i++) { const a = newAthlete(r, 'a' + i, { rookie: r() < 0.2, used }); a.face = faces[i % FACES]; board.push(a); }
   REGIONS.slice(0, Math.max(size, 12)).forEach((g, i) => board.push({ kind: 'region', id: 'g' + i, ...g }));
   for (let i = 0; i < size + 2; i++) board.push(newCoach(r, i));
   const r2 = rng(seed * 31 + 7); for (let i = size + 2; i < size + COACHES_SPARE; i++) board.push(newCoach(r2, i));   // six coaches nobody holds, so there is a choice (their own rolls, so the rest of the league is as before)
   topUp(board);
-  for (const id of Object.keys(RULES)) for (let c = 0; c < 2; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: rulePrice(id) });
+  // Another sport in a league that already plays one: the same athletes, with the same name, picture and age, and this sport's
+  // own numbers. After the stars are lifted, so a person's IQ is the same number in every sport whoever they are.
+  if (people) sameAthletes(board, people, game);
+  if (game?.fit) for (const a of board) if (a.kind === 'athlete') { game.fit(a); a.potential = Math.max(a.potential ?? 0, overall(a)); }
+  // Two of each house rule, or more where a sport has few rules, so every franchise can hold three.
+  const copies = Math.max(2, Math.ceil(size * RULE_CARDS * 1.3 / ruleIds().length));
+  for (const id of ruleIds()) for (let c = 0; c < copies; c++) board.push({ kind: 'rule', id: `r-${id}-${c}`, rule: id, name: RULES[id].name, line: RULES[id].line, favors: RULES[id].favors, price: rulePrice(id) });
   const teams = Array.from({ length: size }, (_, i) => ({ id: 't' + i, name: i === you ? name : 'Team ' + (i + 1), you: i === you, ...(i === you && color ? { color } : {}), region: null, coach: null, rules: [], home: [], away: null, athletes: [], w: 0, l: 0, pf: 0, pa: 0, shift: 0 }));
   const order = teams.map((t) => t.id); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  return { name: league, seed, season: 1, round: 0, games: [], teams, board, next: size * ROSTER + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { versus: !!set.versus, cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake', series: SETTINGS.series.includes(set.series) ? set.series : 1 }, phase: 'draft', log: [] };
+  return { name: league, ...(sport !== 'hoops' ? { sport } : {}), seed, season: 1, round: 0, games: [], teams, board, next: size * roster() + 24, draft: { order, pick: 0, snake: set.order !== 'straight' }, set: { versus: !!set.versus, cap: SETTINGS.cap.includes(set.cap) ? set.cap : CAP, seconds: SETTINGS.seconds.includes(set.seconds) ? set.seconds : null, order: set.order === 'straight' ? 'straight' : 'snake', series: SETTINGS.series.includes(set.series) ? set.series : 1 }, phase: 'draft', log: [] };
 }
 
 export const priceOf = (league, card) => (card.kind !== 'athlete' ? card.price : card.rookie && league.phase === 'draft' ? Math.max(2, 9 - Math.floor(league.draft.pick / league.teams.length)) : price(card));
 export const spent = (t) => [...t.athletes, ...t.rules, t.region, t.coach, ...(t.dead || [])].filter(Boolean).reduce((s, c) => s + (c.paid ?? 0), 0);
-export const needs = (t) => ({ athlete: ROSTER - t.athletes.length, region: t.region ? 0 : 1, coach: t.coach ? 0 : 1, rule: RULE_CARDS - t.rules.length });
+export const needs = (t) => ({ athlete: roster() - t.athletes.length, region: t.region ? 0 : 1, coach: t.coach ? 0 : 1, rule: RULE_CARDS - t.rules.length });
 const needCount = (t) => Object.values(needs(t)).reduce((a, b) => a + b, 0);
 const floorCost = { athlete: 2, region: 4, coach: 3, rule: 1 };
 /** Whose pick it is. The founding draft turns around each round (a snake); every later draft keeps the lottery's order, round after round. A franchise with nothing left to fill is passed over. */
 export function onClock(league) {
+  useSport(league.sport);
   const n = league.teams.length, by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
   for (let guard = 0; guard < n * 2; guard++) {
     const round = Math.floor(league.draft.pick / n), i = league.draft.pick % n;
@@ -151,7 +175,7 @@ export function minimumFor(league, team, card) {
   // for one season, so every franchise always ends a draft with its three.
   if (card.kind === 'rule') { if (team.rules.length >= RULE_CARDS || league.board.some((c) => c.kind === 'rule' && fits(league, team, c))) return false;
     return league.board.filter((c) => c.kind === 'rule' && !team.rules.some((x) => x.rule === c.rule)).sort((a, b) => a.price - b.price).slice(0, 3).includes(card); }
-  if (card.kind !== 'athlete' || team.athletes.length >= ROSTER) return false;
+  if (card.kind !== 'athlete' || team.athletes.length >= roster()) return false;
   // In the draft the minimum contract opens only when no athlete left fits under the cap, so a team can always finish its eight.
   if (league.phase === 'draft' && league.board.some((c) => c.kind === 'athlete' && fits(league, team, c))) return false;
   return league.board.filter((c) => c.kind === 'athlete').sort((a, b) => overall(a) - overall(b)).slice(0, 3).includes(card);
@@ -167,6 +191,7 @@ export function cannotTake(league, team, card) {
 }
 /** Take one card for one to three seasons. */
 export function take(league, teamId, cardId, seasons = 2) {
+  useSport(league.sport);
   const team = league.teams.find((t) => t.id === teamId), card = league.board.find((c) => c.id === cardId);
   if (!team || !card) throw new Error('No such card.');
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
@@ -192,7 +217,7 @@ export function autoPick(league, teamId) {
   const other = need.region * floorCost.region + need.coach * floorCost.coach + need.rule * floorCost.rule, share = need.athlete ? (capOf(league) - spent(team) - other) / need.athlete : 0;
   const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.price : c.kind === 'region' ? c.price : 1);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
-  const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c)).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];
+  const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c) && !(sportNow() && c.kind === 'rule' && team.rules.some((x) => x.rule === c.rule))).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];   // outside hoops a franchise never holds the same house rule twice
   if (!best) {   // nothing this team can take: move on, and end the draft when nobody can take anything (it must never wait forever)
     const anyone = league.teams.some((t) => league.board.some((c) => !cannotTake(league, t, c)));
     league.draft.pick++; if (!anyone || !onClock(league)) (league.phase = 'season', league.picks = {}); return null; }
@@ -202,8 +227,10 @@ export function autoDraft(league, until = () => false) { for (let t; league.phas
 
 /** Move one point between two attributes of one athlete. Costs one Shift point; five at most on an athlete a season. */
 export function spendShift(league, teamId, athleteId, from, to) {
+  useSport(league.sport);
   const team = league.teams.find((t) => t.id === teamId), a = team?.athletes.find((x) => x.id === athleteId);
-  if (!a || from === to || !ATTRS.includes(from) || !ATTRS.includes(to)) throw new Error('Pick an athlete and two different attributes.');
+  const has = (k) => ATTRS.includes(k) && (!sportNow()?.places || sportNow().places.includes(k));
+  if (!a || from === to || !has(from) || !has(to)) throw new Error('Pick an athlete and two different attributes.');
   if (team.shift < 1) throw new Error('No Shift points left.');
   if ((a.shifted || 0) >= SHIFT_MOST) throw new Error(`${a.name} has been moved ${SHIFT_MOST} times this season.`);
   if (a[from] <= 40 || a[to] >= 99) throw new Error('That number cannot move further.');
@@ -322,12 +349,14 @@ export function look(league, teamId, athleteId) {
 export const TRADE_DEADLINE = 15;   // no trades once the second stretch has been played, until the playoffs are over
 /** Why the next games cannot be played yet, or null. Nobody plays with a short roster. */
 export function cannotPlay(league) {
-  const short = league.teams.filter((t) => t.human || t.you).find((t) => t.athletes.length < ROSTER);
-  return short ? `${short.name} needs ${ROSTER - short.athletes.length} more athlete${ROSTER - short.athletes.length > 1 ? 's' : ''} before anyone plays.` : null;
+  useSport(league.sport);
+  const short = league.teams.filter((t) => t.human || t.you).find((t) => t.athletes.length < roster());
+  return short ? `${short.name} needs ${roster() - short.athletes.length} more athlete${roster() - short.athletes.length > 1 ? 's' : ''} before anyone plays.` : null;
 }
 /** Franchises the computer runs sign the best free agents they can afford until they are full. */
 export function fillRosters(league) {
-  for (const t of league.teams) if (!(t.human || t.you)) for (let guard = 0; t.athletes.length < ROSTER && guard < ROSTER; guard++) {
+  useSport(league.sport);
+  for (const t of league.teams) if (!(t.human || t.you)) for (let guard = 0; t.athletes.length < roster() && guard < roster(); guard++) {
     const free = league.board.filter((x) => x.kind === 'athlete'), fit = free.filter((x) => spent(t) + price(x) <= capOf(league)).sort((x, y) => overall(y) - overall(x))[0];
     const c = fit || free.sort((x, y) => overall(x) - overall(y))[0]; if (!c) break;   // nothing fits: the minimum contract
     c.paid = fit ? price(c) : 1; c.seasons = 1; c.rookie = false; league.board.splice(league.board.indexOf(c), 1); t.athletes.push(c);
@@ -342,26 +371,29 @@ export function setManager(team, character) {
 }
 /** Every athlete's season added up from the games played. */
 export function seasonStats(league) {
-  const by = {};
-  for (const g of league.games) [g.home, g.away].forEach((tid, side) => { for (const id of g.fives[side]) { const st = g.stat?.[id]; if (!st) continue; const a = (by[id] ||= { id, team: tid, g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }); a.g++; a.team = tid; for (const k of ['pts', 'ast', 'reb', 'stl', 'blk', 'to']) a[k] += st[k]; } });
+  const by = {}, extra = useSport(league.sport)?.statKeys || [];   // a sport's own counts, added up beside the ones every sport has
+  for (const g of league.games) [g.home, g.away].forEach((tid, side) => { for (const id of g.fives[side]) { const st = g.stat?.[id]; if (!st) continue; const a = (by[id] ||= { id, team: tid, g: 0, pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0, ...Object.fromEntries(extra.map((k) => [k, 0])) }); a.g++; a.team = tid; for (const k of ['pts', 'ast', 'reb', 'stl', 'blk', 'to', ...extra]) a[k] += st[k] || 0; } });
   return by;
 }
 /** What an athlete is worth a game, from results only: the number the awards rank by, shown all season on the stats tables. */
-export const rateOf = (a) => (a.pts + 1.5 * a.ast + 1.2 * a.reb + 2 * a.stl + 2 * a.blk - 2 * a.to) / a.g;
+export const rateOf = (a) => (sportNow()?.rate ? sportNow().rate(a) : (a.pts + 1.5 * a.ast + 1.2 * a.reb + 2 * a.stl + 2 * a.blk - 2 * a.to) / a.g);
 /** The season's awards, all from results: what real leagues give out. */
 export function awards(league) {
+  useSport(league.sport);
   const by = seasonStats(league), teams = Object.fromEntries(league.teams.map((t) => [t.id, t])), all = league.teams.flatMap((t) => t.athletes);
   const who = (id) => all.find((a) => a.id === id), list = Object.values(by).filter((a) => a.g >= 10 && who(a.id));
   const rate = rateOf, pg = (a, k) => a[k] / a.g;
   const value = (a) => rate(a) * (0.5 + teams[a.team].w / Math.max(1, teams[a.team].w + teams[a.team].l));
   const top = (f, pool = list) => [...pool].sort((x, y) => f(y) - f(x))[0], out = [];
   const add = (name, a, line) => { if (a) out.push({ name, id: a.id, who: who(a.id).name, team: teams[a.team].name, line }); };
-  const mvp = top(value); add('Most Valuable', mvp, mvp && `${pg(mvp, 'pts').toFixed(1)} points, ${pg(mvp, 'ast').toFixed(1)} assists, ${pg(mvp, 'reb').toFixed(1)} rebounds a game`);
-  for (const [k, name, word] of [['pts', 'Scoring champion', 'points'], ['ast', 'Assists leader', 'assists'], ['reb', 'Rebounding leader', 'rebounds'], ['stl', 'Steals leader', 'steals'], ['blk', 'Blocks leader', 'blocks']]) { const a = top((x) => pg(x, k)); add(name, a, a && `${pg(a, k).toFixed(1)} ${word} a game`); }
-  const d = top((x) => pg(x, 'stl') + pg(x, 'blk')); add('Defender of the Year', d, d && `${pg(d, 'stl').toFixed(1)} steals and ${pg(d, 'blk').toFixed(1)} blocks a game`);
-  const rk = top(value, list.filter((a) => who(a.id).rookieSeason === league.season)); add('Rookie of the Year', rk, rk && `${pg(rk, 'pts').toFixed(1)} points a game in a first season`);
+  const S = sportNow()?.awards;   // another sport names its own leaders; the awards themselves are the same
+  const mvp = top(value); add('Most Valuable', mvp, mvp && (S ? S.mvp(mvp, pg) : `${pg(mvp, 'pts').toFixed(1)} points, ${pg(mvp, 'ast').toFixed(1)} assists, ${pg(mvp, 'reb').toFixed(1)} rebounds a game`));
+  for (const [k, name, word] of S?.leaders || [['pts', 'Scoring champion', 'points'], ['ast', 'Assists leader', 'assists'], ['reb', 'Rebounding leader', 'rebounds'], ['stl', 'Steals leader', 'steals'], ['blk', 'Blocks leader', 'blocks']]) { const a = top((x) => pg(x, k)); add(name, a, a && `${pg(a, k).toFixed(1)} ${word} a game`); }
+  const [d1, d2, w1, w2] = S?.defender || ['stl', 'blk', 'steals', 'blocks'];
+  const d = top((x) => pg(x, d1) + pg(x, d2)); add('Defender of the Year', d, d && `${pg(d, d1).toFixed(1)} ${w1} and ${pg(d, d2).toFixed(1)} ${w2} a game`);
+  const rk = top(value, list.filter((a) => who(a.id).rookieSeason === league.season)); add('Rookie of the Year', rk, rk && (S ? S.rookie(rk, pg) : `${pg(rk, 'pts').toFixed(1)} points a game in a first season`));
   const was = league.lastRate || {}, imp = top((a) => rate(a) - was[a.id], list.filter((a) => was[a.id] != null)); if (imp && rate(imp) - was[imp.id] > 0) add('Most Improved', imp, 'the biggest jump from last season');
-  const five = [...list].sort((x, y) => value(y) - value(x)).slice(0, 5).map((a) => ({ id: a.id, who: who(a.id).name, team: teams[a.team].name }));
+  const five = [...list].sort((x, y) => value(y) - value(x)).slice(0, S?.size ?? 5).map((a) => ({ id: a.id, who: who(a.id).name, team: teams[a.team].name }));
   const avgAll = all.reduce((x, a) => x + overall(a), 0) / Math.max(1, all.length), over = (t) => t.w - (11 + (t.athletes.reduce((x, a) => x + overall(a), 0) / Math.max(1, t.athletes.length) - avgAll) * 1.2);
   const boss = [...league.teams].sort((x, y) => over(y) - over(x))[0];
   return { list: out, allLeague: five, manager: boss ? { team: boss.name, line: `${boss.w}–${boss.l} with a roster expected to win ${Math.round(boss.w - over(boss))}` } : null, rate: Object.fromEntries(list.map((a) => [a.id, rate(a)])) };
@@ -396,10 +428,10 @@ export function cannotTrade(league, aId, bId, giveA = [], giveB = [], shiftA = 0
   const sum = (l) => l.reduce((x, c) => x + (c.paid ?? 0), 0), n = (l, k) => l.filter((c) => c.kind === k).length;
   for (const [T, out, inn] of [[A, fromA, fromB], [B, fromB, fromA]]) {
     const athletes = T.athletes.length - n(out, 'athlete') + n(inn, 'athlete');
-    if (athletes > ROSTER) return `${T.name} would have ${athletes} athletes. A franchise holds at most eight.`;
-    if (athletes < ROSTER) {   // a short roster must be fillable: enough free agents it could still afford
-      const room = capOf(league) - (spent(T) - sum(out) + sum(inn)), cheapest = league.board.filter((c) => c.kind === 'athlete').map((c) => price(c)).sort((x, y) => x - y).slice(0, ROSTER - athletes);
-      if (cheapest.length < ROSTER - athletes || cheapest.reduce((x, y) => x + y, 0) > room) return `${T.name} would be short and could not afford free agents to fill the roster.`;
+    if (athletes > roster()) return `${T.name} would have ${athletes} athletes. A franchise holds at most ${{ 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve' }[roster()] || roster()}.`;
+    if (athletes < roster()) {   // a short roster must be fillable: enough free agents it could still afford
+      const room = capOf(league) - (spent(T) - sum(out) + sum(inn)), cheapest = league.board.filter((c) => c.kind === 'athlete').map((c) => price(c)).sort((x, y) => x - y).slice(0, roster() - athletes);
+      if (cheapest.length < roster() - athletes || cheapest.reduce((x, y) => x + y, 0) > room) return `${T.name} would be short and could not afford free agents to fill the roster.`;
     }
     if ((T.region ? 1 : 0) - n(out, 'region') + n(inn, 'region') !== 1) return `${T.name} must end with one region. Trade a region for a region.`;
     if ((T.coach ? 1 : 0) - n(out, 'coach') + n(inn, 'coach') > 1) return `${T.name} would have two head coaches.`;
@@ -465,6 +497,7 @@ const GAINS_A_STRETCH = 3, CATCH_MOST = 4, CATCH_PER = 3;
  */
 export const GROW_WINDOW = 7;
 export function growAfterGame(league, focus = {}, { keep = false } = {}) {
+  useSport(league.sport);
   const to = league.round, from = Math.max(0, to - GROW_WINDOW), was = keep ? league.growth?.changes || [] : [];
   // nobody rockets: at most GAINS_A_STRETCH + 1 gains in any GROW_WINDOW games, the same ceiling a stretch had
   const log = (league.grew ||= {}); for (const id of Object.keys(log)) { log[id] = log[id].filter((r) => r > to - GROW_WINDOW && r <= to); if (!log[id].length) delete log[id]; }
@@ -524,6 +557,7 @@ export function develop(r, a, trains) {
  * drop(team, rule) says a manager let a house rule go; house rules never expire by themselves.
  */
 export function endSeason(league, result, { keep, drop, work = [] } = {}) {
+  useSport(league.sport);
   const r = rng(league.seed * 97 + league.season), changes = [];
   for (const t of league.teams) {
     for (const a of t.athletes) changes.push({ team: t.id, ...develop(r, a, t.region?.trains) });
@@ -538,8 +572,8 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
       // fills the open place.
       if (c.kind === 'rule') { if (!(drop && drop(t, c))) continue; t.rules.splice(t.rules.indexOf(c), 1); const ids = t.rules.map((x) => x.rule); t.home = [ids[0], ids[1] ?? ids[0]]; t.away = ids[2] ?? ids[0]; delete c.paid; c.unsigned = 0; league.board.push(c); league.log.push(`${t.name} let ${c.name} go.`); continue; }
       c.seasons--;
-      if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= RETIRE_AT)) continue;
-      const retiring = c.kind === 'athlete' && c.age >= RETIRE_AT;
+      if (c.seasons > 0 && !(c.kind === 'athlete' && c.age >= retireAt())) continue;
+      const retiring = c.kind === 'athlete' && c.age >= retireAt();
       const tag = resignTag(t, c);
       const stay = !retiring && (keep ? keep(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && spent(t) - c.paid + tag <= capOf(league));
       if (stay) { c.paid = tag; c.seasons = 2; continue; }
@@ -550,7 +584,7 @@ export function endSeason(league, result, { keep, drop, work = [] } = {}) {
   }
   for (const t of league.teams) { const m = abilities(t); for (const k of Object.keys(m)) m[k] = Math.min(10, m[k] + 1); }
   league.looks = {};
-  league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) < WAIVER_YEARS && c.age < RETIRE_AT));   // three seasons unsigned, or 34, and they retire
+  league.board = league.board.filter((c) => c.kind !== 'athlete' || ((c.known === false ? (c.age++, 0) : develop(r, c)), (c.unsigned = (c.unsigned ?? 0) + 1) < WAIVER_YEARS && c.age < retireAt()));   // three seasons unsigned, or 34, and they retire
   for (const t of league.teams) if (!(t.human || t.you)) computerSummer(league, t);
   // A coach nobody signs for three seasons retires and a new one arrives: always six to choose from. A coach with a franchise never retires.
   league.board = league.board.filter((c) => { if (c.kind !== 'coach') return true; c.unsigned = (c.unsigned ?? 0) + 1; if (c.unsigned < COACH_WAIVER_YEARS) return true; league.log.push(`${c.name} retired from coaching.`); return false; });

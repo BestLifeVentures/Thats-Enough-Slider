@@ -1,5 +1,5 @@
 // Draft Hoops — a season: who plays whom, the standings, the playoffs and the draft lottery. No screens, no AI.
-import { REGIONS, RULES, makeAthlete, pickFive, playGame, shiftPoints, rng } from './game.mjs';
+import { REGIONS, RULES, makeAthlete, pickFive, playGame, shiftPoints, rng, useSport, lineupNow } from './game.mjs';
 
 export const STRETCHES = [8, 7, 7];   // 22 rounds: everyone twice, once at home and once away
 
@@ -27,7 +27,7 @@ export function schedule(ids) {
 }
 
 /** The floor, crowd and house rules of a game: the home side's two rules and the one the away side brought. */
-export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true }, systems: [coachNow(home.coach), coachNow(away.coach)] });
+export const settingOf = (home, away) => ({ floor: home.region.floor, crowd: home.region.crowd, rules: { [home.home[0]]: true, [home.home[1]]: true, [away.away]: true }, systems: [coachNow(home.coach), coachNow(away.coach)], ...(home.plan || away.plan ? { plans: [home.plan || null, away.plan || null] } : {}) });
 /** The coach as they are tonight, kept with the game so a replay stays the same after the coach changes. */
 export const coachNow = (c) => (c?.system ? { system: c.system, strength: c.strength, conf: c.conf, cat: c.cat ? { ...c.cat } : undefined } : null);
 
@@ -47,11 +47,12 @@ const book = (team, mine, theirs) => { team.pf += mine; team.pa += theirs; if (m
 /** Play the next round of the regular season. Shift points are earned here and never taken away. */
 /** fives: { teamId: [five athlete ids] } hand-picked for this round (the versus setting); anything missing or not five of that team's own plays the best five. */
 export function playRound(league, { fives = {} } = {}) {
+  useSport(league.sport);
   const rounds = schedule(league.teams.map((t) => t.id)), by = Object.fromEntries(league.teams.map((t) => [t.id, t]));
   if (league.round >= rounds.length) return [];
   const out = rounds[league.round].map(([h, a], i) => {
     // a five chosen for this one game comes first; then the lineup a manager set to play every game; else the best five
-    const hand = (t) => { const ids = fives[t.id] ?? t.lineup, five = Array.isArray(ids) && new Set(ids).size === 5 ? ids.map((id) => t.athletes.find((x) => x.id === id)) : null; return five && five.every(Boolean) ? five : undefined; };
+    const hand = (t) => { const ids = fives[t.id] ?? t.lineup, five = Array.isArray(ids) && new Set(ids).size === lineupNow() ? ids.map((id) => t.athletes.find((x) => x.id === id)) : null; return five && five.every(Boolean) ? five : undefined; };
     const g = playMatch(by[h], by[a], league.seed * 1000 + league.round * 50 + i, { homeFive: hand(by[h]), awayFive: hand(by[a]) });
     book(by[h], g.score[0], g.score[1]); book(by[a], g.score[1], g.score[0]);
     const { plays, ...kept } = g; league.games.push({ round: league.round, ...kept }); return g;
@@ -69,6 +70,7 @@ export const standings = (league) => [...league.teams].sort((a, b) => b.w - a.w 
  * choose(picker, options) returns the franchise picked (default: the lowest ranked). fives(team, setting) may hand-pick a five.
  */
 export function playoffs(league, { choose, fives } = {}) {
+  useSport(league.sport);
   const rank = standings(league), place = Object.fromEntries(rank.map((t, i) => [t.id, i + 1]));
   let size = 1; while (size * 2 <= rank.length) size *= 2;                 // 12 → 8
   const byes = size * 2 > rank.length && size < rank.length ? rank.slice(0, 2 * size - rank.length) : [];

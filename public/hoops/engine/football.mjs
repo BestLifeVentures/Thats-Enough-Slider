@@ -3,17 +3,17 @@
 // are the same as hoops; only the game itself is football. Nothing here is real football: no league, team or player.
 // Agreed with Miles 2026-12-31 (BLV specs/OPEN_LIST.md, Draft Hoops football).
 
-import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK } from './game.mjs';
+import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK, registerSport, coachMult } from './game.mjs';
 
 export const F_ATTRS = ['skill', 'speed', 'tackling', 'strength', 'iq'];
 export const F_PLAY = 7, F_SQUAD = 10;
 export const DRIVES = 10;                       // each side has the ball this many times
 export const PLANS = { run: 0.72, balanced: 0.5, pass: 0.28 };   // how much of a side's attack goes on the ground
 
-// Every percentage in a drive. Tuned so an average side scores about 21 and a point of any number is worth about the same
+// Every percentage in a drive. Tuned so two plain sides score about 20 each, and drafted sides that pick their best plan about 24, and a point of any number is worth about the same
 // as a point of a hoops number (five points better at everything wins about 19 games in 20, in both).
 export const FP = {
-  td: 0.265, fg: 0.17,            // an even drive: touchdown, field goal; the rest punt
+  td: 0.245, fg: 0.17,            // an even drive: touchdown, field goal; the rest punt
   tdEdge: 0.009, fgEdge: 0.003, edgeIq: 0.15,   // what each point of edge adds
   lost: 0.12, lostIq: 0.006, lostTackling: 0.0014, lostPass: 0.03,   // a turnover; throwing risks a little more
   pickSix: 0.3,                    // under Pick six, how many takeaways come back for 7
@@ -117,7 +117,7 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
   const big = rules.steadyNights ? 0 : rules.wildNights ? 2 : 1;
   const night = (t) => { const side = (r() * 2 - 1) * FP.nightSide * big; return t.map((a) => { const n = { ...a }; for (const k of F_ATTRS) n[k] = a[k] + side + (r() * 2 - 1) * FP.night * big; return n; }); };
   const T = [night(totalsF(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0, mult: setting.mults?.[0] })), night(totalsF(away, { floor: setting.floor, mult: setting.mults?.[1] }))];
-  const S = T.map((t) => sideOf(t, amp));
+  const S = T.map((t) => sideOf(t, amp)), mid = (S[0].iq + S[1].iq + S[0].tackling + S[1].tackling) / 4;
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { yds: 0, td: 0, rec: 0, tkl: 0, tka: 0 };
   const score = [0, 0], line = { td: [0, 0], fg: [0, 0], punt: [0, 0], lost: [0, 0], yds: [0, 0] }, plays = [];
   let pos = 0;
@@ -129,14 +129,15 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
     const runner = pickBy(r, O, (a) => a.strength * 0.5 + a.speed * 0.5); stat[runner.id].yds += ground;
     let left = air, catcher = runner;
     while (left > 0) { catcher = pickBy(r, O, (a) => a.skill * 0.6 + a.speed * 0.4); const got = Math.min(left, 6 + Math.floor(r() * 14)); stat[catcher.id].yds += got; stat[catcher.id].rec++; left -= got; }
-    for (let k = 0, n = 2 + Math.floor(yards / 9); k < n; k++) stat[pickBy(r, D, (a) => a.tackling).id].tkl++;
+    for (let k = 0, n = 1 + Math.floor(yards / 14); k < n; k++) stat[pickBy(r, D, (a) => a.tackling).id].tkl++;
     line.yds[side] += yards;
     return air > ground ? catcher : runner;
   };
   const drive = (side) => {
     const O = S[side], D = S[1 - side], g = PLANS[plans[side]] ?? 0.5; pos++;
     const edge = edgeOf(O, D, plans[side]);
-    const pLost = clamp(FP.lost + (0.5 - g) * 2 * FP.lostPass - (O.iq - AVERAGE) * FP.lostIq + (D.tackling - AVERAGE) * FP.lostTackling, 0.03, 0.35);
+    // Measured against the two sides in this game, not the league: two smart, hard-tackling sides still turn it over as often as two plain ones.
+    const pLost = clamp(FP.lost + (0.5 - g) * 2 * FP.lostPass - (O.iq - mid) * FP.lostIq + (D.tackling - mid) * FP.lostTackling, 0.03, 0.35);
     if (r() < pLost) {
       const yard = Math.round(FP.start + r() * 50), by = pickBy(r, T[1 - side], (a) => a.tackling * 0.6 + a.iq * 0.4), from = credit(side, yard - FP.start);
       stat[by.id].tka++; line.lost[side]++;
@@ -160,3 +161,52 @@ export function winChanceF(home, away, setting = {}, seed = 1, games = 400) {
   let w = 0; for (let i = 0; i < games; i++) if (playFootball(home, away, setting, seed * 7919 + i).won === 'home') w++;
   return w / games;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Football as a league sport. The league code keeps every athlete's numbers by PLACE on the card (hoops' six names), so
+// the draft, cap, trades, contracts, growth, regions and coaches run unchanged. Football has a number in five of the six
+// places; this is where place names turn into football's own and back.
+// ---------------------------------------------------------------------------------------------------------------------
+export const F_PLACE = { skill: 'scoring', speed: 'playmaking', tackling: 'defense', strength: 'rebounding', iq: 'iq' };
+const F_KEY = Object.fromEntries(Object.entries(F_PLACE).map(([k, p]) => [p, k]));
+const F_PLACES = Object.values(F_PLACE);
+// An athlete as the league keeps them → as football plays them.
+const asF = (a) => ({ id: a.id, name: a.name, teamwork: a.teamwork, ...Object.fromEntries(F_ATTRS.map((k) => [k, a[F_PLACE[k]]])), gives: Object.fromEntries(F_ATTRS.map((k) => [k, F_KEY[a.gives?.[F_PLACE[k]]]])) });
+// A lift by place → by football number. A lift on the place football has no number in is spread over all five.
+const liftF = (by = {}, none = 0, join = (x, y) => x + y, part = (v) => v / F_ATTRS.length) => { const out = Object.fromEntries(F_ATTRS.map((k) => [k, none]));
+  for (const [place, v] of Object.entries(by || {})) { if (F_KEY[place]) out[F_KEY[place]] = join(out[F_KEY[place]], v); else for (const k of F_ATTRS) out[k] = join(out[k], part(v)); } return out; };
+const multF = (c) => { const m = coachMult(c); return m ? liftF(m, 1, (x, y) => x * y, (v) => 1 + (v - 1) / F_ATTRS.length) : null; };
+const settingF = (setting = {}) => ({ floor: liftF(setting.floor), crowd: setting.crowd, rules: setting.rules || {}, mults: [multF(setting.systems?.[0]), multF(setting.systems?.[1])] });
+
+/** One league game of football: the same call the league code makes for hoops. A side with no plan plays the one that suits it. */
+function playAsLeague(home, away, setting = {}, seed = 1, { log = false } = {}) {
+  const H = home.map(asF), A = away.map(asF), s = settingF(setting);
+  const plans = [setting.plans?.[0] || bestPlan(H, A, { ...s, mult: s.mults[0] }), setting.plans?.[1] || bestPlan(A, H, { floor: {}, rules: s.rules, mult: s.mults[1] })];
+  const g = playFootball(H, A, { ...s, plans }, seed, { log });
+  // The league code adds up points, so each athlete's are kept too: seven for a touchdown.
+  for (const st of Object.values(g.stat)) Object.assign(st, { pts: st.td * 7, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 });
+  return { ...g, plans };
+}
+/** The computer's seven from a squad, returned as the league's own athletes. */
+function pickAsLeague(squad, setting = {}) {
+  const ids = new Set(pickSeven(squad.map(asF), { floor: liftF(setting.floor), rules: setting.rules || {}, mult: multF(setting.coach) }, setting.plan || 'balanced').map((a) => a.id));
+  return squad.filter((a) => ids.has(a.id));
+}
+// The house rules as cards: which place they sit under (for the card's color) and what they weigh when the computer chooses.
+const cardRules = Object.fromEntries(Object.entries(F_RULES).filter(([, x]) => x.on).map(([id, x]) => [id, { favors: F_PLACE[x.on], name: x.name, line: x.line, weigh: { [F_PLACE[x.on]]: x.amp }, suits: x.amp > 1 ? `Pick it if your seven has more of it than theirs.` : `Pick it if their seven has more of it than yours.` }]));
+
+registerSport('football', {
+  squad: F_SQUAD, lineup: F_PLAY, places: F_PLACES, speedPlace: F_PLACE.speed,
+  ruleIds: Object.keys(F_RULES), rules: cardRules,
+  priceScale: 8 / F_SQUAD, shiftEvery: 7, retireAt: 33,
+  play: playAsLeague, pick: pickAsLeague,
+  // The sixth place has no football number. It is kept at the athlete's average so an Overall means the same thing everywhere.
+  fit: (a) => { a.athleticism = Math.round(F_PLACES.reduce((s, p) => s + a[p], 0) / F_PLACES.length); return a; },
+  statKeys: ['yds', 'td', 'rec', 'tkl', 'tka'],
+  rate: (a) => (a.yds / 10 + 6 * a.td + 0.5 * a.rec + 0.5 * a.tkl + 3 * a.tka) / a.g,
+  awards: {
+    mvp: (a, pg) => `${pg(a, 'yds').toFixed(0)} yards and ${pg(a, 'td').toFixed(1)} touchdowns a game`,
+    leaders: [['yds', 'Yards leader', 'yards'], ['td', 'Touchdown leader', 'touchdowns'], ['rec', 'Catches leader', 'catches'], ['tkl', 'Tackles leader', 'tackles'], ['tka', 'Takeaways leader', 'takeaways']],
+    defender: ['tkl', 'tka', 'tackles', 'takeaways'], rookie: (a, pg) => `${pg(a, 'yds').toFixed(0)} yards a game in a first season`, size: F_PLAY,
+  },
+});

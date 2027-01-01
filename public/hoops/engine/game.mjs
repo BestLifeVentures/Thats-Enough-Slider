@@ -18,6 +18,19 @@ export const P = {
   nightScoring: 8, nightOther: 2,
 };
 
+// The sport being played. Hoops is built into this file. Another sport registers its own game here and the league code
+// (the draft, the cap, trades, contracts, seasons, playoffs) runs it through the same calls. One league is open at a
+// time, so the league code says which sport before it acts: useSport(league.sport).
+const GAMES = {};
+let NOW = null;
+export function registerSport(id, x) { GAMES[id] = x; for (const [k, v] of Object.entries(x.rules || {})) if (!RULES[k]) RULES[k] = v; }   // a rule two sports share keeps its first entry
+export function useSport(id) { NOW = id && id !== 'hoops' ? GAMES[id] || null : null; return NOW; }
+export const sportNow = () => NOW;
+/** How many athletes a franchise holds and how many play, in the sport being played. */
+export const squadNow = () => NOW?.squad ?? 8, lineupNow = () => NOW?.lineup ?? 5;
+/** The house rules a league of this sport drafts from. */
+export const ruleIds = () => NOW?.ruleIds ?? HOOPS_RULE_IDS;
+
 export function rng(seed) {
   let a = (seed >>> 0) || 1;
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -78,12 +91,14 @@ const hard = (c) => (c?.cat ? confOf(c) + 1 : c?.strength || 1);
 const on = (c, name) => (c && c.system === name ? hard(c) : 0);
 export function weights(rules = {}, coach = null) {
   const w = { scoring: 1, playmaking: 1, defense: 1, rebounding: 1, athleticism: 1, iq: 1 };
+  if (NOW?.places) for (const k of ATTRS) if (!NOW.places.includes(k)) w[k] = 0;   // a place this sport has no number in is worth nothing
   for (const id of Object.keys(rules)) if (rules[id]) for (const [k, v] of Object.entries(RULES[id]?.weigh || {})) w[k] *= v;
   if (coach?.system) for (const [k, v] of Object.entries(SYSTEMS[coach.system]?.weigh || {})) w[k] *= 1 + (v - 1) * hard(coach) / 2;
   return w;
 }
 /** The computer's five: the best of the eight for this floor and these rules. It never sees the other side. */
 export function pickFive(eight, setting = {}) {
+  if (NOW?.pick) return NOW.pick(eight, setting);
   const w = weights(setting.rules, setting.coach); let best = null;
   const n = eight.length, idx = [0, 1, 2, 3, 4];
   for (;;) {
@@ -108,6 +123,7 @@ const night = (r, t, rules) => t.map((a) => { const n = { ...a }; for (const k o
  * Returns the score, each athlete's normal stats, and every turn as it happened (the play-by-play costs nothing extra).
  */
 export function playGame(home, away, setting = {}, seed = 1, { log = false } = {}) {
+  if (NOW?.play) return NOW.play(home, away, setting, seed, { log });
   const r = rng(seed), rules = setting.rules || {};
   const H = night(r, totals(home, { floor: setting.floor, crowd: CROWD[setting.crowd] || 0, mult: coachMult(setting.systems?.[0]) }), rules);
   const A = night(r, totals(away, { floor: setting.floor, mult: coachMult(setting.systems?.[1]) }), rules);
@@ -207,6 +223,8 @@ export const RULES = {
 
 /** What a house rule costs under the cap: 1 for a small change (a number moves up to 20%), 2 for a medium one (up to 50%), 3 for a big
  * one (a number counts twice, or for almost nothing). A rule with no number behind it costs 1. (Miles 2026-12-29: "between 1 and 3".) */
+/** Hoops' own house rules, listed before any other sport adds its rules to the table. */
+export const HOOPS_RULE_IDS = Object.keys(RULES);
 export const rulePrice = (id) => { const d = Math.max(0, ...Object.values(RULES[id]?.weigh || {}).map((v) => Math.abs(v - 1))); return d > 0.5 ? 3 : d > 0.2 ? 2 : 1; };
 
 /** The twelve regions: the floor (for both fives), the crowd (home only) and what the training room grows. */
@@ -221,6 +239,6 @@ export const REGIONS = [
 ];
 export const CAP = 120;
 /** An athlete's price tag: half a point for each point of Overall above 50. No tiers. */
-export const price = (a) => Math.max(1, (overall(a) - 50) * 0.5);
+export const price = (a) => Math.max(1, (overall(a) - 50) * 0.5 * (NOW?.priceScale ?? 1));   // a bigger squad pays less each, so a full squad takes the same share of the cap
 /** Shift points from one game: 1 for every 5 points of the winning margin, 4 at most. Losing takes none away. */
-export const shiftPoints = (mine, theirs) => (mine > theirs ? Math.min(4, Math.floor((mine - theirs) / 5)) : 0);
+export const shiftPoints = (mine, theirs) => (mine > theirs ? Math.min(4, Math.floor((mine - theirs) / (NOW?.shiftEvery || 5))) : 0);
