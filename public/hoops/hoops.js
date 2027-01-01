@@ -2,6 +2,9 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS as PLACES6, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS, useSport, lineupNow as N5, squadNow as N8, plansNow, planFor } from './engine/game.mjs';
 import './engine/football.mjs';
+import './engine/soccer.mjs';
+import './engine/diamond.mjs';
+import './engine/volleyball.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
@@ -36,23 +39,66 @@ const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.sha
 // place and color and take that sport's word; a count of who plays follows the sport; and hoops words left in a sentence
 // are swapped as the page is written. What a sport needs that words cannot do (its field, its result line) it supplies.
 const HOOPS_W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
+// One lens per sport. `text` is made from the sport's counts and words; `extra` adds what is its own.
+const NUM = { 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve' }, cap1 = (w) => w[0].toUpperCase() + w.slice(1), ZW = '\u200b';
+// A word that must not be changed again by a later rule is written with an unseen break inside it.
+const keepWord = (w) => w.slice(0, 2) + ZW + w.slice(2);
+function mkLens({ id, words, nick, cols, ground = 'field', unit, start, how, kick, small, forDefense = [], why, moments, names, extra = [] }) {
+  const sp = SPORTS[id], n = NUM[sp.play], q = NUM[sp.squad], list = sp.numbers.map((k) => sp.words[k]), said = list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
+  const places = Object.keys(sp.places), [Pts, Ast, Reb, Stl, Blk, TO] = cols;
+  return { words, nick, places, how, kick, small, forDefense, why, moments, names,
+    exact: { Pts, Ast, Reb, Stl, Blk, TO, PTS: Pts.toUpperCase(), AST: Ast.toUpperCase(), REB: Reb.toUpperCase(), STL: Stl.toUpperCase(), BLK: Blk.toUpperCase(), 'Tip-off': start },
+    text: [[/\bScoring, Playmaking, Defense, Rebounding, Athleticism and IQ\b/g, said], [/\bSix things\b/g, 'Five things'], [/\bSix numbers\b/g, 'Five numbers'], [/\bsix numbers\b/g, keepWord('five') + ' numbers'], [/\ball six\b/g, 'all ' + keepWord('five')], [/\bthe five numbers\b/g, 'the ' + keepWord('five') + ' numbers'], [/\bMove the five numbers\b/g, 'Move the ' + keepWord('five') + ' numbers'],
+      [/\bfive to eight\b/g, `${n} to ${q}`], [/\bfives\b/g, n + 's'], [/\bfive\b/g, n], [/\bFive\b/g, cap1(n)], [/\bthe 5 who\b/g, `the ${sp.play} who`], [/\btheir 8\b/g, `their ${sp.squad}`], [/\b8 athletes\b/g, `${sp.squad} athletes`], [/\beight\b/g, q],
+      [/\bMade-up basketball\b/g, 'Made-up ' + sp.name.toLowerCase()], [/\bbasketball\b/g, sp.name.toLowerCase()], ...(ground === 'court' ? [] : [[/\bcourt\b/g, ground], [/\bon the floor\b/g, 'on the ' + ground]]),
+      [/\bpossessions\b/g, unit + 's'], [/\bpossession\b/g, unit], [/\bPossession\b/g, cap1(unit)], [/\bTip-off\b/g, start], [/\bfor every 5 points\b/g, names.shift], [/\bWin by 5 or more\b/g, names.win],
+      [/\bpoints a game\b/g, names.pts + ' a game'], [/\bassists\b/g, names.ast], [/\brebounds\b/g, names.reb], [/\bsteals\b/g, names.stl], [/\bblocks\b/g, names.blk], [/\blost balls\b/g, names.to], ...extra] };
+}
 const LENS = {
-  football: {
+  football: mkLens({ id: 'football', unit: 'drive', start: 'Kickoff', cols: ['Yds', 'TD', 'Rec', 'Tka', 'Tkl', 'Lost'],
     words: { scoring: 'Skill', playmaking: 'Speed', defense: 'Tackling', rebounding: 'Strength', athleticism: 'Every number', iq: 'IQ' },
     nick: { scoring: 'The Playmaker', playmaking: 'The Burner', defense: 'The Hammer', rebounding: 'The Bull', athleticism: 'The Rocket', iq: 'The Professor' },
-    places: ['scoring', 'playmaking', 'defense', 'rebounding', 'iq'],
-    exact: { Pts: 'Yds', Ast: 'TD', Reb: 'Rec', Stl: 'Tka', Blk: 'Tkl', TO: 'Lost', PTS: 'YDS', AST: 'TD', REB: 'REC', STL: 'TKA', BLK: 'TKL', 'Tip-off': 'Kickoff' },
-    text: [[/\bfive to eight\b/g, 'seven to ten'], [/\bfives\b/g, 'sevens'], [/\bfive\b/g, 'seven'], [/\bFive\b/g, 'Seven'], [/\bthe 5 who\b/g, 'the 7 who'], [/\btheir 8\b/g, 'their 10'], [/\b8 athletes\b/g, '10 athletes'], [/\beight\b/g, 'ten'],
-      [/\bMade-up basketball\b/g, 'Made-up football'], [/\bbasketball\b/g, 'football'], [/\bcourt\b/g, 'field'], [/\bon the floor\b/g, 'on the field'], [/\bpossessions\b/g, 'drives'], [/\bpossession\b/g, 'drive'], [/\bPossession\b/g, 'Drive'], [/\bOne drive a tap\b/g, 'One drive a tap'],
-      [/\bpoints a game\b/g, 'yards a game'], [/\bassists\b/g, 'touchdowns'], [/\brebounds\b/g, 'catches'], [/\bsteals\b/g, 'takeaways'], [/\bblocks\b/g, 'tackles'], [/\blost balls\b/g, 'giveaways'],
-      [/\bScoring, Playmaking, Defense, Rebounding, Athleticism and IQ\b/g, 'Skill, Speed, Tackling, Strength and IQ'], [/\bSix numbers\b/g, 'Five numbers'], [/\bfor every 5 points\b/g, 'for every 7 points'], [/\bWin by 5 or more\b/g, 'Win by 7 or more'], [/\ball six\b/g, 'all five'], [/\bsix numbers\b/g, 'five numbers'], [/\bSix things\b/g, 'Five things'], [/\bTip-off\b/g, 'Kickoff'], [/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
+    names: { pts: 'yards', ast: 'touchdowns', reb: 'catches', stl: 'takeaways', blk: 'tackles', to: 'giveaways', shift: 'for every 7 points', win: 'Win by 7 or more' },
+    extra: [[/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
     how: 'Each team has the ball ten times. A drive ends in a touchdown (7), a field goal (3), a punt or a takeaway. On the ground it is your Strength and Speed against their Strength and Tackling. In the air it is your Skill and Speed against their Tackling and Speed. IQ keeps the ball safe. Level at the end, both sides get one more drive.',
     kick: { td: 'Touchdown', fg: 'Field goal', punt: 'Stopped', takeaway: 'Takeaway', picksix: 'Pick six' },
     small: (p) => (p.ev === 'punt' ? `stopped ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : ''),
     forDefense: ['punt', 'takeaway', 'picksix'],
     why: (who, won, A, B) => { const e = [['stl', 1, `${who} took the ball away: ${A.stl} takeaways to ${B.stl}.`], ['pts', 60, `${who} moved the ball: ${A.pts} yards to ${B.pts}.`], ['blk', 8, `${who} hit harder: ${A.blk} tackles to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
-      return e[0] >= 0.5 ? e[1] : won ? 'You finished your drives. The rest was even.' : 'They finished their drives. The rest was even.'; },
-  },
+      return e[0] >= 0.5 ? e[1] : won ? 'You finished your drives. The rest was even.' : 'They finished their drives. The rest was even.'; } }),
+  soccer: mkLens({ id: 'soccer', unit: 'attack', start: 'Kickoff', cols: ['G', 'A', 'Sh', 'Tkl', 'Ch', 'Lost'],
+    words: { scoring: 'Shooting', playmaking: 'Passing', defense: 'Defending', rebounding: 'Speed', athleticism: 'Every number', iq: 'IQ' },
+    nick: { scoring: 'The Finisher', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Burner', athleticism: 'The Rocket', iq: 'The Professor' },
+    names: { pts: 'goals', ast: 'assists', reb: 'shots', stl: 'tackles', blk: 'chances made', to: 'balls lost', shift: 'for every goal', win: 'Win by a goal or more' },
+    extra: [[/\bshot better\b/g, 'took your chances']],
+    how: 'Each side attacks about twelve times. An attack gets through on Passing and Speed against their Defending and Speed. If it does, the shot is Shooting against their Defending. About one attack in six is a goal. Level at the end, it goes to a shootout, five kicks each.',
+    kick: { goal: 'Goal', shot: 'Shot', stop: 'Won it', shootout: 'Shootout' },
+    small: (p) => (p.ev === 'goal' ? (p.other ? `from ${p.other}` : '') : p.ev === 'shot' ? 'no goal' : p.ev === 'stop' ? `from ${p.other}` : p.ev === 'shootout' ? `${p.so[0]}–${p.so[1]} on kicks` : ''),
+    forDefense: ['stop'],
+    why: (who, won, A, B) => { const e = [['reb', 3, `${who} made more chances: ${A.reb} shots to ${B.reb}.`], ['stl', 3, `${who} won the ball: ${A.stl} tackles to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
+      return e[0] >= 0.6 ? e[1] : won ? 'You took your chances. The rest was even.' : 'They took their chances. The rest was even.'; } }),
+  diamond: mkLens({ id: 'diamond', unit: 'half inning', start: 'Play ball', cols: ['H', 'HR', 'R', 'RBI', 'K', 'E'],
+    words: { scoring: 'Power', playmaking: 'Contact', defense: 'Fielding', rebounding: 'Throwing', athleticism: 'Every number', iq: 'IQ' },
+    nick: { scoring: 'The Slugger', playmaking: 'The Hit Machine', defense: 'The Glove', rebounding: 'The Arm', athleticism: 'The Rocket', iq: 'The Professor' },
+    names: { pts: 'hits', ast: 'home runs', reb: 'runs', stl: 'runs batted in', blk: 'strikeouts', to: 'errors', shift: 'for every 2 runs', win: 'Win by 2 or more' },
+    extra: [[/\bshot better\b/g, 'hit when it counted'], [/\bwho starts\b/g, 'who bats']],
+    how: 'Seven innings, three outs a side, batter by batter. The best arm on each nine throws. A batter strikes out on their Contact against the thrower\u2019s Throwing, walks on their IQ, and gets a hit on Contact against the nine\u2019s Fielding. Power turns a hit into extra bases or a home run. Level after seven, they play on.',
+    kick: { hr: 'Home run', double: 'Double', single: 'Single', bb: 'Walk', k: 'Strikeout', error: 'Error', out: 'Out' },
+    small: (p) => (p.ev === 'k' ? `gets ${p.other}` : p.ev === 'error' ? `${p.other} is safe` : p.ev === 'out' ? `${p.other} is out` : p.pts ? `${p.pts} run${p.pts > 1 ? 's' : ''} in` : ''),
+    forDefense: ['k', 'out'], moments: (p) => p.big,
+    why: (who, won, A, B) => { const e = [['ast', 1, `${who} hit it out: ${A.ast} home runs to ${B.ast}.`], ['pts', 3, `${who} out-hit ${won ? 'them' : 'you'}: ${A.pts} hits to ${B.pts}.`], ['blk', 3, `${who} threw better: ${A.blk} strikeouts to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
+      return e[0] >= 0.6 ? e[1] : won ? 'You got the hit when it counted. The rest was even.' : 'They got the hit when it counted. The rest was even.'; } }),
+  volleyball: mkLens({ id: 'volleyball', unit: 'run of points', start: 'First serve', ground: 'court', cols: ['K', 'A', 'Dig', 'Ace', 'Blk', 'Err'],
+    words: { scoring: 'Hitting', playmaking: 'Passing', defense: 'Blocking', rebounding: 'Digging', athleticism: 'Every number', iq: 'IQ' },
+    nick: { scoring: 'The Cannon', playmaking: 'The Setter', defense: 'The Roof', rebounding: 'The Floor General', athleticism: 'The Rocket', iq: 'The Professor' },
+    names: { pts: 'kills', ast: 'assists', reb: 'digs', stl: 'aces', blk: 'blocks', to: 'errors', shift: 'for every set you win by', win: 'Win a match' },
+    extra: [[/\bshot better\b/g, 'hit better']],
+    how: 'Best of three sets to 15, win by two. Every rally is a point. A hit lands on Hitting and Passing against their Blocking and Digging. A ball that does not land can be blocked back or dug up, and then they hit. An ace is the server\u2019s Hitting against their Passing. IQ keeps hits in.',
+    kick: { kill: 'Kill', ace: 'Ace', block: 'Block', out: 'Hit out', fault: 'Serve out' },
+    small: (p) => `${p.ev === 'kill' && p.other ? `set ${p.other} · ` : p.ev === 'block' ? `on ${p.other} · ` : ''}set ${p.set}${p.setEnd ? ' is over' : ''}`,
+    forDefense: ['out', 'fault'], moments: (p) => p.big,
+    why: (who, won, A, B) => { const e = [['pts', 6, `${who} hit through: ${A.pts} kills to ${B.pts}.`], ['blk', 2.5, `${who} owned the net: ${A.blk} blocks to ${B.blk}.`], ['stl', 2, `${who} served them off the court: ${A.stl} aces to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
+      return e[0] >= 0.6 ? e[1] : won ? 'You won the long rallies. The rest was even.' : 'They won the long rallies. The rest was even.'; } }),
 };
 const lens = () => (L?.sport && LENS[L.sport]) || null;
 const W = new Proxy(HOOPS_W, { get: (t, k) => lens()?.words[k] ?? t[k] });
@@ -647,12 +693,13 @@ function projectedCard() {
 // floors, house rules and the schedule. The chances are the game played many times over, kept until the team or the round changes.
 // The game plan (Miles 2026-12-31: "i need more input on game strategy"): one of three, or left to the game. It is the same
 // three things to set in every sport: who plays, the plan, the house rules. The card names the plan that goes at the next opponent.
-const PLAN_WORD = { inside: 'Inside', outside: 'Outside', balanced: 'Balanced', run: 'Run', pass: 'Pass' };
-const PLAN_AT = { inside: 'their Rebounding and Athleticism', outside: 'their Defense', run: 'their Strength and Tackling', pass: 'their Tackling and Speed' };
+const PLAN_WORD = { inside: 'Inside', outside: 'Outside', balanced: 'Balanced', run: 'Run', pass: 'Pass', attack: 'Attack', defend: 'Defend', 'swing big': 'Swing big', 'put it in play': 'Put it in play', power: 'Power', scrappy: 'Scrappy' };
+const PLAN_AT = { inside: 'their Rebounding and Athleticism', outside: 'their Defense', run: 'their Strength and Tackling', pass: 'their Tackling and Speed', 'swing big': 'their Throwing, with your Power', 'put it in play': 'their Fielding', power: 'their Blocking and Digging' };
+const PLAN_SAY = { attack: 'You finish better than they do, so open the game up.', defend: 'They finish better than you do, so keep the game tight.', scrappy: 'They hit harder than you do, so keep the ball up.' };
 function planCard(m) {
   const plans = plansNow(), cur = plans.includes(m.plan) ? m.plan : null, g = nextGame(); let tip = '';
   if (g && g.opp?.athletes?.length >= N5() && m.athletes.length >= N5() && g.host?.region) { try { const st = settingOf(g.host, g.away), mine = fiveOf(m, lineupOf(m) || pickFive(coached(m, m.athletes), st).map((a) => a.id)), theirs = pickFive(coached(g.opp, g.opp.athletes), st), best = planFor(mine, theirs, st);
-    tip = best === 'balanced' ? `Against ${esc(g.opp.name)} next, nothing stands out: Balanced.` : `Against ${esc(g.opp.name)} next: <b style="color:var(--ink)">${PLAN_WORD[best] || best}</b>. It goes at ${PLAN_AT[best] || 'their weak side'}.`; } catch {} }
+    tip = best === 'balanced' ? `Against ${esc(g.opp.name)} next, nothing stands out: Balanced.` : `Against ${esc(g.opp.name)} next: <b style="color:var(--ink)">${PLAN_WORD[best] || best}</b>. ${PLAN_SAY[best] || `It goes at ${PLAN_AT[best] || 'their weak side'}.`}`; } catch {} }
   return `<div class="card"><div class="eye"><span>Game plan</span><span>${cur ? PLAN_WORD[cur] || cur : L.sport ? 'the game chooses' : 'balanced'}</span></div>
   <div class="seg" style="margin-bottom:8px">${L.sport ? `<button class="${cur ? '' : 'on'}" data-act="plan" data-v="">Auto</button>` : ''}${plans.map((p) => `<button class="${cur === p || (!cur && !L.sport && p === 'balanced') ? 'on' : ''}" data-act="plan" data-v="${p}">${PLAN_WORD[p] || p}</button>`).join('')}</div>
   <div class="dim sm-t">${tip || 'How your side attacks. The right plan depends on who you are playing.'}${L.sport ? ' Auto plays the best plan for each game.' : ''}</div></div>`;
@@ -788,8 +835,8 @@ function watchShow() {
   const ev = $('#wev'), s0 = $('#ws0'), s1 = $('#ws1'), wn = $('#wn'); if (!ev || !s0) return false;
   WATCH.fly?.cancel(); WATCH.fly = null;
   const p = WATCH.plays[WATCH.i - 1], prev = WATCH.plays[WATCH.i - 2]?.score || [0, 0], set = (sc) => { s0.textContent = sc[0]; s1.textContent = sc[1]; };
-  if (!p) { ev.innerHTML = `<div class="wt dim">${lens()?.exact['Tip-off'] || 'Tip-off'}</div>`; const y0 = $('#wyard'); if (y0) y0.hidden = true; set([0, 0]); wn.textContent = `${WATCH.plays.length} plays`; return true; }
-  const d = [p.score[0] - prev[0], p.score[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1;
+  if (!p) { ev.innerHTML = `<div class="wt dim">${lens()?.exact['Tip-off'] || 'Tip-off'}</div>`; for (const el of document.querySelectorAll('#wyard,#wspot,.wbase')) el.hidden = true; set([0, 0]); wn.textContent = `${WATCH.plays.length} plays`; return true; }
+  const was = WATCH.plays[WATCH.i - 2], d = p.total ? [p.total[0] - (was?.total?.[0] || 0) > 0 ? 1 : 0, p.total[1] - (was?.total?.[1] || 0) > 0 ? 1 : 0] : [p.score[0] - prev[0], p.score[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1;   // a sport played in sets counts the point, not the set's score
   // Miles 2026-12-30: "steal gem brooks" · "gem brooks 2 points (assist mo junior)"
   const X = lens(), kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', ...(X?.kick || {}) }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
   const small = X?.kick?.[p.ev] ? X.small(p) : p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
@@ -799,6 +846,11 @@ function watchShow() {
   wn.textContent = `play ${WATCH.i} of ${WATCH.plays.length}`;
   // The light on the field: how far this drive got, from the end its side attacks.
   const yd = $('#wyard'); if (yd) { yd.hidden = p.yard == null; if (p.yard != null) { yd.style.left = (p.side ? 100 - p.yard : p.yard) + '%'; yd.style.background = '#' + WATCH.colors[p.side]; yd.classList.remove('go'); void yd.offsetWidth; yd.classList.add('go'); } }
+  // A spot: where this play happened. It is for show: the game picks a place that fits, the same on every screen.
+  const spt = $('#wspot'); if (spt) { spt.hidden = p.x == null; if (p.x != null) { const flip = L.sport !== 'diamond' && p.side; spt.style.left = (flip ? 100 - p.x : p.x) + '%'; spt.style.top = p.y + '%'; spt.style.background = '#' + WATCH.colors[at]; spt.classList.remove('go'); void spt.offsetWidth; spt.classList.add('go'); } }
+  // Who is on base, from the game's own record of the inning.
+  document.querySelectorAll('.wbase').forEach((b, i) => { const who = p.on?.[i]; b.hidden = !p.on; b.classList.toggle('on', !!who); b.style.background = who ? '#' + WATCH.colors[p.side] : ''; b.innerHTML = who && WATCH.faces?.[who] ? `<img src="${WATCH.faces[who]}" alt="">` : ''; b.title = who || ''; });
+  const wsets = $('#wsets'); if (wsets) wsets.textContent = p.sets ? `sets ${p.sets[0]}–${p.sets[1]}` : '';
   const badge = $('#wp'), to = who === 0 ? s0 : s1;
   if (who < 0 || !WATCH.playing || !badge?.animate) { set(p.score); return true; }
   // the +N waits beside the play, then flies into that team's score, and the score takes it in
@@ -871,7 +923,7 @@ function pbpBody(g, h, a, hf, af, full) {
 function gameSheet(idx) {
   const g = (typeof idx === 'string' ? poAll().find((x) => 'k:' + gKey(x) === idx) : idx >= 0 ? L.games[idx] : poGames()[-idx - 2]) || ui.lastPlayoff, { h, a, hf, af, full } = replay(g), m = me(), pov = h.id === m.id || a.id === m.id ? m : h, home = h.id === pov.id, mine = home ? hf : af;
   const my = g.score[home ? 0 : 1], their = g.score[home ? 1 : 0], names = Object.fromEntries([...hf, ...af].map((x) => [x.id, x.name]));
-  let body = ''; const moments = full.plays.filter((p) => p.ev !== 'miss' && p.ev !== 'dreb');   // Watch shows the moments; Play-by-play shows every possession
+  let body = ''; const moments = full.plays.filter(lens()?.moments || ((p) => p.ev !== 'miss' && p.ev !== 'dreb'));   // Watch shows the moments; Play-by-play shows every possession
   if (ui.gameView === 'Plays' && !g.po) ui.gameView = 'Watch';
   if (ui.gameView === 'Impact') {
     const imp = mine.map((x) => [x.name, Math.round(impact(hf, af, g.setting, x.id, g.seed, 250) * 100)]).sort((p, q) => q[1] - p[1]);
@@ -883,7 +935,7 @@ function gameSheet(idx) {
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
     const ledW = together() && !isHost() && LIVEC?.key === key && LIVEC.m === 'w'; if (g.po) castWatch(key, moments.length);
     Object.assign(WATCH, { plays: moments, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
-    body = `<div class="card" style="padding:10px"><div class="court ${L.sport ? 'fld' : ''}" id="court" ${L.sport ? `style="background:${GROUND[L.sport]}"` : ''}>${FIELDS[L.sport || 'hoops']}${L.sport ? '<i class="wyard" id="wyard" hidden></i>' : ''}
+    body = `<div class="card" style="padding:10px"><div class="court ${L.sport ? 'fld' : ''}" id="court" ${L.sport ? `style="background:${GROUND[L.sport]}"` : ''}>${FIELDS[L.sport || 'hoops']}${L.sport === 'football' ? '<i class="wyard" id="wyard" hidden></i>' : ''}<i class="wspot" id="wspot" hidden></i>${L.sport === 'diamond' ? '<i class="wbase b1" hidden></i><i class="wbase b2" hidden></i><i class="wbase b3" hidden></i>' : ''}${L.sport === 'volleyball' ? '<span class="wsets num" id="wsets"></span>' : ''}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
       ${ledW ? '<div class="pbtog" style="margin:10px 0 0">Watching together. The organizer runs it.</div>' : ''}<div style="display:${ledW ? 'none' : 'flex'};gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= moments.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[0.5, 1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n === 0.5 ? '.5x' : n + 'x'}</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
       <details class="card feed"><summary class="cap" style="cursor:pointer">Every play, as text</summary>${full.plays.slice(-80).map((p) => `<div><span>${esc(p.text)}</span><span class="num dim">${p.score[0]}–${p.score[1]}</span></div>`).join('')}</details>`; }

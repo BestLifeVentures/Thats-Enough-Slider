@@ -390,7 +390,7 @@ export function awards(league) {
   const mvp = top(value); add('Most Valuable', mvp, mvp && (S ? S.mvp(mvp, pg) : `${pg(mvp, 'pts').toFixed(1)} points, ${pg(mvp, 'ast').toFixed(1)} assists, ${pg(mvp, 'reb').toFixed(1)} rebounds a game`));
   for (const [k, name, word] of S?.leaders || [['pts', 'Scoring champion', 'points'], ['ast', 'Assists leader', 'assists'], ['reb', 'Rebounding leader', 'rebounds'], ['stl', 'Steals leader', 'steals'], ['blk', 'Blocks leader', 'blocks']]) { const a = top((x) => pg(x, k)); add(name, a, a && `${pg(a, k).toFixed(1)} ${word} a game`); }
   const [d1, d2, w1, w2] = S?.defender || ['stl', 'blk', 'steals', 'blocks'];
-  const d = top((x) => pg(x, d1) + pg(x, d2)); add('Defender of the Year', d, d && `${pg(d, d1).toFixed(1)} ${w1} and ${pg(d, d2).toFixed(1)} ${w2} a game`);
+  const d = top((x) => (S?.defend ? S.defend.score(x, pg) : pg(x, d1) + pg(x, d2))); add('Defender of the Year', d, d && (S?.defend ? S.defend.line(d, pg) : `${pg(d, d1).toFixed(1)} ${w1} and ${pg(d, d2).toFixed(1)} ${w2} a game`));
   const rk = top(value, list.filter((a) => who(a.id).rookieSeason === league.season)); add('Rookie of the Year', rk, rk && (S ? S.rookie(rk, pg) : `${pg(rk, 'pts').toFixed(1)} points a game in a first season`));
   const was = league.lastRate || {}, imp = top((a) => rate(a) - was[a.id], list.filter((a) => was[a.id] != null)); if (imp && rate(imp) - was[imp.id] > 0) add('Most Improved', imp, 'the biggest jump from last season');
   const five = [...list].sort((x, y) => value(y) - value(x)).slice(0, S?.size ?? 5).map((a) => ({ id: a.id, who: who(a.id).name, team: teams[a.team].name }));
