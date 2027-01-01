@@ -232,7 +232,10 @@ export function autoPick(league, teamId) {
   // The computer spends the cap it has: an athlete's price only counts against them above this team's share per open athlete slot,
   // so a team that took a cheap region uses the room on better athletes.
   const other = need.region * floorCost.region + need.coach * floorCost.coach + need.rule * floorCost.rule, share = need.athlete ? (capOf(league) - spent(team) - other) / need.athlete : 0;
-  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * 0.3 - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.price : c.kind === 'region' ? c.price : 1);
+  // A person who lets the game draft for them can say how (Miles 2027-01-01): win now looks only at today, build young at what an
+  // athlete can become and how long they have. No AI: the same arithmetic with other weights. The computer's teams stay balanced.
+  const how = team.autoPlan, up = how === 'now' ? 0 : how === 'young' ? 0.8 : 0.3, old = (c) => (how === 'young' ? Math.max(0, c.age - 24) * 0.7 : how === 'now' && c.rookie ? 3 : 0);
+  const worth = (c) => (c.kind === 'athlete' ? overall(c) + (c.potential - overall(c)) * up - old(c) - Math.max(0, priceOf(league, c) - share) * 1.5 : c.kind === 'coach' ? c.price : c.kind === 'region' ? c.price : 1);
   const ok = league.board.filter((c) => c.kind === kind && !cannotTake(league, team, c) && !(kind === 'rule' && team.rules.some((x) => x.rule === c.rule)));
   const best = ok.sort((a, b) => worth(b) - worth(a))[0] || league.board.filter((c) => !cannotTake(league, team, c) && !(sportNow() && c.kind === 'rule' && team.rules.some((x) => x.rule === c.rule))).sort((a, b) => priceOf(league, a) - priceOf(league, b))[0];   // outside hoops a franchise never holds the same house rule twice
   if (!best) {   // nothing this team can take: move on, and end the draft when nobody can take anything (it must never wait forever)
@@ -350,7 +353,7 @@ export const dealOff = (team) => Math.min(3, Math.ceil(abilities(team).dealing /
 export const resignTag = (team, c) => Math.max(1, (c.kind === 'athlete' ? price(c) : c.price) - dealOff(team));
 export const abilities = (team) => (team.manager ||= { scouting: 2, dealing: 2, plan: 2, development: 2 });
 export const looksLeft = (league, team) => 3 + Math.floor(abilities(team).scouting / 2) - (league.looks?.[team.id]?.length || 0);
-export const planSees = (team) => { const n = abilities(team).plan; return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
+export const planSees = (team) => { const n = abilities(team).plan; return n >= 8 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0; };
 export const workSlots = (team) => { const n = abilities(team).development; return n >= 9 ? 3 : n >= 5 ? 2 : n >= 1 ? 1 : 0; };
 /** Does this franchise know the athlete's true numbers and targets? Veterans: everyone does. Rookies: only after a look. */
 export const knows = (league, team, a) => a.known !== false || !!league.looks?.[team.id]?.includes(a.id);
@@ -380,10 +383,16 @@ export function fillRosters(league) {
   }
 }
 /** A manager is one of the Jive Life characters. The four abilities start from the character and gain 1 each season managed. */
+// Where each character starts (Miles 2027-01-01: "robot was literally the same outline as Toaster, but robot was better at everything";
+// a high number gave the same result as a low one). Set by hand: every character adds up to 14, has one or two clear strengths that
+// already do more on day one, and is weak somewhere. Order: scouting, dealing, plan, development. Anyone not listed uses the formula.
+export const MANAGER_START = { 'origin-owl': [6, 2, 5, 1], 'origin-fox': [4, 4, 5, 1], 'origin-otter': [4, 5, 3, 2], 'origin-cactus': [2, 6, 3, 3], 'origin-robot': [2, 1, 5, 6],
+  'origin-toaster': [5, 2, 2, 5], 'origin-mushroom': [5, 2, 5, 2], 'origin-octopus': [2, 3, 6, 3], 'seasonal-santa': [2, 4, 2, 6], 'seasonal-elf': [4, 1, 4, 5] };
 export function setManager(team, character) {
   const c = character.capabilities, p = character.personality, start = (x, y) => Math.max(1, Math.min(6, Math.round(((x + y) / 2 - 30) / 10)));
   team.character = { id: character.id, name: character.name, portrait: character.portrait };
-  team.manager = { scouting: start(c.Discernment, p.Patience), dealing: start(c.Communication, p.Assertiveness), plan: start(c.Reasoning, p.Adaptability), development: start(c.Execution, p.Trust) };
+  const set = MANAGER_START[character.id];
+  team.manager = set ? { scouting: set[0], dealing: set[1], plan: set[2], development: set[3] } : { scouting: start(c.Discernment, p.Patience), dealing: start(c.Communication, p.Assertiveness), plan: start(c.Reasoning, p.Adaptability), development: start(c.Execution, p.Trust) };
   return team.manager;
 }
 /** Every athlete's season added up from the games played. */
