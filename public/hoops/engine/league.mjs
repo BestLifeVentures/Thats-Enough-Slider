@@ -309,7 +309,7 @@ export function regionTracks(g) {
   return [
     { id: 'crowd', name: 'Crowd', now: `${g.crowd}: +${c + 1} to every number at home`, next: c < 2 ? `${CROWDS[c + 1]}: +${c + 2} to every number at home` : null, cost: upgradeCost(g, 'crowd'), step: c + 1, of: 3 },
     { id: 'floor', name: 'Floor', now: `${WORD[pk]} +${g.floor[pk]} for both fives`, next: g.floor[pk] < FLOOR_MOST ? `${WORD[pk]} +${g.floor[pk] + 1} for both fives` : null, cost: upgradeCost(g, 'floor'), step: g.floor[pk] - 3, of: 3 },
-    { id: 'training', name: 'Training room', now: `${WORD[g.trains]}: +${Math.round(trainBoost(g) * 100)}% chance to grow`, next: tl < 3 ? `+${Math.round(TRAIN_BOOST[tl] * 100)}% chance to grow` : null, cost: 1, step: tl, of: 3 },
+    { id: 'training', name: 'Training room', now: `${WORD[g.trains]}: +${Math.round(trainBoost(g) * 100)} in 100 to grow`, next: tl < 3 ? `+${Math.round(TRAIN_BOOST[tl] * 100)} in 100 to grow` : null, cost: 1, step: tl, of: 3 },
   ];
 }
 /**
