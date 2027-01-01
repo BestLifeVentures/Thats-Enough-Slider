@@ -1,4 +1,4 @@
-// Draft Sports: the sports a league can play, each defined once, here. Rules that are the same in every sport stay in the
+// Draft Party: the sports a league can play, each defined once, here. Rules that are the same in every sport stay in the
 // shared engine; a sport's own game lives in its own file. Only a sport marked live can be started.
 // Agreed with Miles 2026-12-31 (BLV specs/OPEN_LIST.md, Draft Hoops).
 

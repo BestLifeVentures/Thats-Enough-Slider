@@ -1,4 +1,4 @@
-// Draft Sports, Diamond: one game, batter by batter, seven innings. Nine a side, no positions: the nine bat in order and the
+// Draft Party, Diamond: one game, batter by batter, seven innings. Nine a side, no positions: the nine bat in order and the
 // best arm throws, unless the manager names who does. It is one bat-and-ball game, never called baseball or softball
 // (Miles 2026-12-31). Nothing here is a real league, team or player.
 import { rng, AVERAGE, CROWD } from './game.mjs';

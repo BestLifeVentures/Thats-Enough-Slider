@@ -1,4 +1,4 @@
-// Draft Sports: the words of each sport, shared by the phone screens and the league screen for a TV. Every screen is written
+// Draft Party: the words of each sport, shared by the phone screens and the league screen for a TV. Every screen is written
 // once, for hoops; a league of another sport looks through its lens. No rules live here.
 import { SPORTS } from './engine/sports.mjs';
 

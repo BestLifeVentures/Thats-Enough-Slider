@@ -1,4 +1,4 @@
-// Draft Sports, soccer: one game, attack by attack. Seven a side, no positions and no goalkeeper: the seven's Defending keeps
+// Draft Party, soccer: one game, attack by attack. Seven a side, no positions and no goalkeeper: the seven's Defending keeps
 // goals out. Nothing here is real soccer: no league, team or player. Agreed with Miles 2026-12-31.
 import { rng, AVERAGE, CROWD } from './game.mjs';
 import { kit } from './kit.mjs';

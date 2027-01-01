@@ -1,4 +1,4 @@
-// Draft Sports: what every sport after hoops shares. A sport names its numbers, which place on the card each sits in, how
+// Draft Party: what every sport after hoops shares. A sport names its numbers, which place on the card each sits in, how
 // many play, and how one game goes; the kit gives it the rest: how athletes lift each other, good and bad nights, house rules
 // that raise or reduce a number, the computer's lineup, and the turning of the league's place names into the sport's own and
 // back. The league code then runs it like any other (see game.mjs, registerSport).

@@ -1,4 +1,4 @@
-// Draft Sports, volleyball: one match, rally by rally, best of three sets to 15, win by two. Six a side, no positions. Every
+// Draft Party, volleyball: one match, rally by rally, best of three sets to 15, win by two. Six a side, no positions. Every
 // rally is a point. Nothing here is a real league, team or player. Agreed with Miles 2026-12-31.
 import { rng, AVERAGE, CROWD } from './game.mjs';
 import { kit } from './kit.mjs';

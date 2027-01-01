@@ -293,7 +293,7 @@ function joinScreen() {
   if (!ui.manager && MANAGERS.length) ui.manager = MANAGERS[Math.floor(Math.random() * MANAGERS.length)].id;   // Join is never grayed out: a manager is chosen, and can be changed
   const ch = MANAGERS.find((c) => c.id === ui.manager), n = (x, t, done) => `<div class="eye"><span>${t}</span><span>${done ? 'done' : 'step ' + x}</span></div>`;
   return `<div class="top"><b>Join a league</b><span>code ${esc(ui.joinCode)}</span></div>
-  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Sports league')}</b>
+  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Party league')}</b>
     <div class="dim sm-t" style="margin-top:6px">${bad ? `No league has the code ${esc(ui.joinCode)}. Check it with whoever sent it.` : people.length ? `${people.map((x) => esc(x.name)).join(', ')} ${people.length === 1 ? 'is' : 'are'} in. You get your own franchise to run on this phone.` : 'You get your own franchise to run on this phone.'}</div></div>
   ${bad ? `<div class="card"><div class="cap" style="margin-bottom:8px">Type the code again</div><div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode)}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Try it</button></div></div>`
   : !blv ? `<div class="card">${n(1, 'Sign in')}<b style="font-size:17px;display:block;margin-bottom:6px">So you can keep playing your team.</b><div class="sm-t" style="margin-bottom:10px">A league runs for weeks. Signing in is what saves your franchise to you, so it is still yours tomorrow, on a new phone, or if this page closes.</div>
@@ -348,7 +348,7 @@ function newYear() {
 function start() {
   if (ui.joinCode && !L) return joinScreen();
   const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv), have = SOLO.length + shared.length > 0, making = !have || ui.making || !!ui.joinCode;
-  return `<div class="top"><b>Draft Sports</b><span>Five made-up sports</span></div>
+  return `<div class="top"><b>Draft Party</b><span>The sports league for game night</span></div>
   <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Hoops, football, Diamond, soccer and volleyball. Draft a squad, a region, a head coach and three house rules. Athletes make each other better or worse. Build the side that fits.</div></div>
   ${have ? `<div class="card"><div class="eye"><span>Your leagues</span><span>${SOLO.length + shared.length} · you can be in several</span></div>
     ${[...SOLO].sort((a, b) => (b.lid === ui.last) - (a.lid === ui.last)).map((x) => `<div class="r" style="grid-template-columns:1fr auto auto"><button style="all:unset;cursor:pointer;display:block" data-act="open" data-v="${x.lid}"><b>${esc(x.name || 'My league')}</b><small>${esc(x.team || '')} · season ${x.season || 1} · just you${x.lid === ui.last ? ' · last played' : ''}</small></button><button class="chip" style="cursor:pointer" data-act="forget" data-v="${x.lid}">Remove</button><button class="btn sm" data-act="open" data-v="${x.lid}">Open</button></div>`).join('')}
@@ -1139,7 +1139,7 @@ const acts = {
     api('create', { name: st.name || mine.name + ' league', team: mine.id, state: outgoing() }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] });
       if (lid) { localStorage.removeItem(slot(lid)); SOLO = SOLO.filter((x) => x.lid !== lid); localStorage.setItem(IDX, JSON.stringify(SOLO)); localStorage.removeItem(CUR); }
       say(`League code ${d.code}. Send it to your friends.`); }).catch((e) => { delete st.shared; delete st.host; delete mine.human; say(e.message); }); return 'wait'; },
-  sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Sports', text: `Join my Draft Sports league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
+  sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Party', text: `Join my Draft Party league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
   copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },

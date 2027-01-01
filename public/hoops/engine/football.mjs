@@ -1,4 +1,4 @@
-// Draft Sports, football: one game, drive by drive. Seven a side, no positions: any seven can play, and the same seven
+// Draft Party, football: one game, drive by drive. Seven a side, no positions: any seven can play, and the same seven
 // play both ways. The shared rules (how athletes lift each other, Teamwork, the crowd, good and bad nights, the dice)
 // are the same as hoops; only the game itself is football. Nothing here is real football: no league, team or player.
 // Agreed with Miles 2026-12-31 (BLV specs/OPEN_LIST.md, Draft Hoops football).
