@@ -16,7 +16,7 @@ export const SPORTS = Object.freeze({
     plans: ['Inside', 'Balanced', 'Outside'], stats: ['Points', 'Assists', 'Rebounds', 'Steals', 'Blocks'], retireAt: 34, shiftEvery: 5,
   }),
   football: sport('football', 'Football', {
-    play: 7, squad: 10, turn: 'drive', line: 'Drive by drive',
+    live: true, play: 7, squad: 10, turn: 'drive', line: 'Drive by drive',
     numbers: ['skill', 'speed', 'tackling', 'strength', 'iq'],
     words: { skill: 'Skill', speed: 'Speed', tackling: 'Tackling', strength: 'Strength', iq: 'IQ' },
     places: { scoring: 'skill', playmaking: 'speed', defense: 'tackling', rebounding: 'strength', iq: 'iq' },

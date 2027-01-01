@@ -4,10 +4,10 @@ import { SPORTS, SPORT_ORDER, PLACES, sportOf, leagueSport, liveSports, priceSca
 import { ATTRS } from '../public/hoops/engine/game.mjs';
 import { ROSTER, RETIRE_AT } from '../public/hoops/engine/league.mjs';
 
-test('five sports, and only hoops can be started', () => {
+test('five sports; hoops and football can be started', () => {
   assert.deepEqual(SPORT_ORDER, ['hoops', 'football', 'diamond', 'soccer', 'volleyball']);
   assert.deepEqual(Object.keys(SPORTS), SPORT_ORDER);
-  assert.deepEqual(liveSports(), ['hoops']);
+  assert.deepEqual(liveSports(), ['hoops', 'football']);
 });
 test('hoops is as built: its numbers, its squad and its retiring age', () => {
   assert.deepEqual(SPORTS.hoops.numbers, ATTRS); assert.deepEqual(PLACES, ATTRS);

@@ -1,6 +1,7 @@
 // Draft Hoops — the screens. One league on this device: you and eleven franchises the computer runs.
 // Every rule lives in ./engine; this file only shows it and passes choices in.
-import { ATTRS, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS } from './engine/game.mjs';
+import { ATTRS as PLACES6, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS, useSport, lineupNow as N5, squadNow as N8 } from './engine/game.mjs';
+import './engine/football.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
@@ -18,7 +19,35 @@ let SOLO = readJ(IDX) || [];
 const openSolo = (lid = localStorage.getItem(CUR)) => { const x = lid ? readJ(slot(lid)) : null; if (x) { x.lid = lid; try { localStorage.setItem(CUR, lid); } catch {} } return x; };
 // League settings, chosen before the draft. Leagues begun before settings existed keep 120 cap and their old clock.
 const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.shared ? 75 : PICK_SECONDS), noLimit = () => secs() === 0;
-const W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
+// ---- The sport a league plays changes its words, not its screens (Miles 2026-12-31: "UI should look the same though?").
+// Every screen is written once, for hoops. A league of another sport looks through a lens: the numbers on a card keep their
+// place and color and take that sport's word; a count of who plays follows the sport; and hoops words left in a sentence
+// are swapped as the page is written. What a sport needs that words cannot do (its field, its result line) it supplies.
+const HOOPS_W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
+const LENS = {
+  football: {
+    words: { scoring: 'Skill', playmaking: 'Speed', defense: 'Tackling', rebounding: 'Strength', athleticism: 'Every number', iq: 'IQ' },
+    nick: { scoring: 'The Playmaker', playmaking: 'The Burner', defense: 'The Hammer', rebounding: 'The Bull', athleticism: 'The Rocket', iq: 'The Professor' },
+    places: ['scoring', 'playmaking', 'defense', 'rebounding', 'iq'],
+    exact: { Pts: 'Yds', Ast: 'TD', Reb: 'Rec', Stl: 'Tka', Blk: 'Tkl', TO: 'Lost', PTS: 'YDS', AST: 'TD', REB: 'REC', STL: 'TKA', BLK: 'TKL', 'Tip-off': 'Kickoff' },
+    text: [[/\bfive to eight\b/g, 'seven to ten'], [/\bfives\b/g, 'sevens'], [/\bfive\b/g, 'seven'], [/\bFive\b/g, 'Seven'], [/\bthe 5 who\b/g, 'the 7 who'], [/\btheir 8\b/g, 'their 10'], [/\b8 athletes\b/g, '10 athletes'], [/\beight\b/g, 'ten'],
+      [/\bMade-up basketball\b/g, 'Made-up football'], [/\bbasketball\b/g, 'football'], [/\bcourt\b/g, 'field'], [/\bon the floor\b/g, 'on the field'], [/\bpossessions\b/g, 'drives'], [/\bpossession\b/g, 'drive'], [/\bPossession\b/g, 'Drive'], [/\bOne drive a tap\b/g, 'One drive a tap'],
+      [/\bpoints a game\b/g, 'yards a game'], [/\bassists\b/g, 'touchdowns'], [/\brebounds\b/g, 'catches'], [/\bsteals\b/g, 'takeaways'], [/\bblocks\b/g, 'tackles'], [/\blost balls\b/g, 'giveaways'],
+      [/\ball six\b/g, 'all five'], [/\bsix numbers\b/g, 'five numbers'], [/\bSix things\b/g, 'Five things'], [/\bTip-off\b/g, 'Kickoff'], [/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
+    kick: { td: 'Touchdown', fg: 'Field goal', punt: 'Stopped', takeaway: 'Takeaway', picksix: 'Pick six' },
+    small: (p) => (p.ev === 'punt' ? `stopped ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : ''),
+    forDefense: ['punt', 'takeaway', 'picksix'],
+    why: (who, won, A, B) => { const e = [['stl', 1, `${who} took the ball away: ${A.stl} takeaways to ${B.stl}.`], ['pts', 60, `${who} moved the ball: ${A.pts} yards to ${B.pts}.`], ['blk', 8, `${who} hit harder: ${A.blk} tackles to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
+      return e[0] >= 0.5 ? e[1] : won ? 'You finished your drives. The rest was even.' : 'They finished their drives. The rest was even.'; },
+  },
+};
+const lens = () => (L?.sport && LENS[L.sport]) || null;
+const W = new Proxy(HOOPS_W, { get: (t, k) => lens()?.words[k] ?? t[k] });
+// The numbers a card shows: hoops' six, or the five places this sport has a number in. It behaves as a list.
+const ATTRS = new Proxy(PLACES6, { get: (t, k) => { const list = lens()?.places || t, v = list[k]; return typeof v === 'function' ? v.bind(list) : v; } });
+// Hoops words left in a sentence, swapped as the page is written. Only the words between tags are touched, never a tag.
+function sportText(html) { const x = lens(); if (!x || !html) return html;
+  return html.split(/(<[^>]*>)/).map((seg) => { if (!seg || seg[0] === '<') return seg; const bare = seg.trim(); if (x.exact[bare] != null) return seg.replace(bare, x.exact[bare]); let t = seg; for (const [re, to] of x.text) t = t.replace(re, to); return t; }).join(''); }
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let L = localStorage.getItem('draft-hoops-shared') ? null : openSolo();
 const ui = { who: 'solo', sport: 'hoops', set: { order: 'snake', seconds: 30, cap: 120, series: 1, auto: false }, teamView: 'Athletes', tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
@@ -85,7 +114,7 @@ const eq = (a) => `<div class="eq">${ATTRS.map((k) => `<i style="--c:var(--${k})
 const SWATCHES = ['e4572e', '2f6fde', '6b4fd8', '0f9aa8', 'd99a00', 'c2409a', '1f8a5b', 'c43d3d', '131a2b', 'f2c200', '7a4b1f', '5c6b80'];
 const face = (a, size = 40) => `<img class="face" src="${faceUrl(a, size <= 48 ? 96 : 240, colorOf(L.teams.find((t) => t.athletes.some((x) => x.id === a.id))))}" width="${size}" height="${size}" alt="" loading="lazy">`;
 // A nickname from what an athlete does best. How an athlete LOOKS is not decided yet (a jersey was tried and dropped 2026-12-29).
-const NICK = { scoring: 'The Bucket', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Vacuum', athleticism: 'The Rocket', iq: 'The Professor' };
+const NICK = new Proxy({ scoring: 'The Bucket', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Vacuum', athleticism: 'The Rocket', iq: 'The Professor' }, { get: (t, k) => lens()?.nick[k] ?? t[k] });
 const nickOf = (a, kn) => (kn ? NICK[[...ATTRS].sort((p, q) => a[q] - a[p])[0]] : 'The Prospect');
 const chip = (k, text, cls = 'f') => `<span class="chip ${cls}" style="--c:var(--${k})">${text}</span>`;
 const floorChips = (g) => Object.entries(g.floor).map(([k, v]) => chip(k, `${W[k]} ${v > 0 ? '+' : '−'}${Math.abs(v)}`, v > 0 ? 'f' : 'o')).join('');
@@ -142,7 +171,7 @@ const stretchSpan = () => { let r = 0; for (let i = 0; i < STRETCHES.length; i++
 const stretchNow = () => stretchSpan()[2];
 const foci = () => Object.fromEntries(L.teams.filter((t) => t.focus?.length).map((t) => [t.id, t.focus]));
 // The lineup a manager set to play every game (Miles 2026-12-30: "how do i choose to play people if i want them to develop").
-const lineupOf = (t) => (Array.isArray(t.lineup) && new Set(t.lineup).size === 5 && t.lineup.every((id) => t.athletes.some((a) => a.id === id)) ? t.lineup : null);
+const lineupOf = (t) => (Array.isArray(t.lineup) && new Set(t.lineup).size === N5() && t.lineup.every((id) => t.athletes.some((a) => a.id === id)) ? t.lineup : null);
 // Miles 2026-12-30: "sim (all, all but player v player)". The rounds are read off the schedule: a round where two real managers
 // meet is one to watch, so the middle button plays up to it and stops.
 const meets = (r) => (schedule(L.teams.map((t) => t.id))[r] || []).some(([x, y]) => human(team(x)) && human(team(y)));
@@ -188,20 +217,21 @@ function vsCard() {
 function vsScreen() {
   const g = nextGame(), m = me(); if (!vsOn(g)) { ui.vs = false; return leagueScreen(); }
   const st = settingOf(g.host, g.away), bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
-  const sel = ui.sel ||= [...(myFiveSet() || bestIds)], isBest = sel.length === 5 && sel.every((id) => bestIds.includes(id)), mine = fiveOf(m, sel);
+  const sel = ui.sel ||= [...(myFiveSet() || bestIds)], isBest = sel.length === N5() && sel.every((id) => bestIds.includes(id)), mine = fiveOf(m, sel);
   return `<div class="top"><b>Your five</b><span>Season ${L.season} · game ${L.round + 1} of 22</span></div>
   <div class="card dark"><b style="font-size:16px">Against ${esc(ownerOf(g.opp))} · ${esc(g.opp.name)}</b><div class="dim sm-t" style="margin-top:3px">${g.host.id === m.id ? 'At home' : 'Away'}, at ${esc(g.host.region.name)}. Pick the 5 who play. They cannot see your five.</div></div>
-  ${fiveCard(mine, sel.length === 5 ? st : null, null, isBest, 'bestfive')}
+  ${fiveCard(mine, sel.length === N5() ? st : null, null, isBest, 'bestfive')}
   <div class="card"><div class="eye"><span>${esc(g.opp.name)} · their 8</span><span>you cannot see who starts</span></div>${[...g.opp.athletes].sort((x, y) => overall(y) - overall(x)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><div><b>${esc(a.name)}</b><small>${kindOf(a)}</small></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></div>`).join('')}</div>
   <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(g.host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}</div>
-  <button class="btn hot" data-act="vssave" ${sel.length === 5 ? '' : 'disabled'}>Play with these five</button><button class="btn line" data-act="vsclose" style="margin-top:8px">Back</button>`;
+  <button class="btn hot" data-act="vssave" ${sel.length === N5() ? '' : 'disabled'}>Play with these five</button><button class="btn line" data-act="vsclose" style="margin-top:8px">Back</button>`;
 }
 // Where a game was won (Miles 2026-12-30: "does it show how or why you're winning or losing"). No AI: it reads the game's own box
 // score and names the count with the widest edge for the side that won: rebounds, assists, steals, blocks or lost balls.
-const sideSum = (g, side) => { const o = { ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }; for (const id of g.fives[side]) for (const k of Object.keys(o)) o[k] += g.stat?.[id]?.[k] || 0; return o; };
+const sideSum = (g, side) => { const o = { pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 }; for (const id of g.fives[side]) for (const k of Object.keys(o)) o[k] += g.stat?.[id]?.[k] || 0; return o; };
 const EDGE = { reb: [8, 'the boards', 'rebounds'], ast: [6, 'the passing', 'assists'], stl: [3, 'the ball', 'steals'], blk: [2.5, 'the rim', 'blocks'], to: [3, 'care of the ball', 'lost balls'] };
 function whyLine(g) {
   const mineSide = g.home === me().id ? 0 : 1, won = g.score[mineSide] > g.score[1 - mineSide], w = won ? mineSide : 1 - mineSide, A = sideSum(g, w), B = sideSum(g, 1 - w);
+  if (lens()?.why) return lens().why(won ? 'You' : 'They', won, A, B);
   const best = Object.keys(EDGE).map((k) => [k, (k === 'to' ? B[k] - A[k] : A[k] - B[k]) / EDGE[k][0]]).sort((x, y) => y[1] - x[1])[0];
   if (!best || best[1] < 0.3) return won ? 'You shot better. The rest was even.' : 'They shot better. The rest was even.';
   const k = best[0], who = won ? 'You' : 'They';
@@ -372,9 +402,9 @@ function picksCard() {
 function myTeamCard() {
   const m = me(), n = m.athletes.length + (m.region ? 1 : 0) + (m.coach ? 1 : 0) + m.rules.length;
   const slot = (label) => `<div class="empty"><i class="pp"></i><span>${label}</span></div>`;
-  return `<div class="card"><div class="eye"><span>Your team so far</span><span>${n} of 13</span></div><div class="picks mineall" style="border-top:0;padding-top:0">
+  return `<div class="card"><div class="eye"><span>Your team so far</span><span>${n} of ${N8() + 5}</span></div><div class="picks mineall" style="border-top:0;padding-top:0">
     ${m.athletes.map((a) => `<div data-act="athlete" data-v="${a.id}"><img class="face" src="${faceUrl(a, 240, colorOf(m))}" width="30" height="30" alt=""><span><b>${overall(a)}</b> ${kindOf(a)}</span><small>${esc(a.name)}</small></div>`).join('')}
-    ${Array.from({ length: Math.max(0, 8 - m.athletes.length) }, (_, k) => k === 0 ? slot(`${8 - m.athletes.length} athlete${8 - m.athletes.length > 1 ? 's' : ''} to go`) : '').join('')}
+    ${Array.from({ length: Math.max(0, N8() - m.athletes.length) }, (_, k) => k === 0 ? slot(`${N8() - m.athletes.length} athlete${N8() - m.athletes.length > 1 ? 's' : ''} to go`) : '').join('')}
     ${m.region ? `<div data-act="teamgo" data-v="Region"><img class="face" src="${art(m.region.name, 'f_auto,q_auto,w_240,c_limit')}" width="45" height="30" alt=""><span>Region</span><small>${esc(m.region.name)}</small></div>` : slot('Region')}
     ${m.coach ? `<div data-act="teamgo" data-v="Coach"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="30" height="30" alt=""><span>Coach</span><small>${esc(m.coach.name)}</small></div>` : slot('Coach')}
     ${m.rules.map((r) => `<div data-act="teamgo" data-v="Rules"><i class="pp" style="background:var(--${r.favors})"></i><span>House rule</span><small>${esc(r.name)}</small></div>`).join('')}
@@ -422,23 +452,23 @@ function fiveCard(mine, st, ch, isBest, bestAct, note = '') {
 // changes"). The season plays your best five by itself, so this is a place to try fives, not a setting: swap anyone and the
 // team's six numbers and the chance to win the next game move. Each athlete in the five shows their own numbers with teammates in.
 function lineupView(m) {
-  if (m.athletes.length < 5) return teamSoFar(m);
+  if (m.athletes.length < N5()) return teamSoFar(m);
   const si = L.phase === 'season' && m.region ? stretchNow() : -1, rounds = si >= 0 ? schedule(L.teams.map((t) => t.id)).slice(L.round, stretchSpan()[1]) : [];
   const next = rounds.map((r) => r.find((g) => g.includes(m.id))).filter(Boolean).map(([h, a]) => ({ opp: team(h === m.id ? a : h), host: team(h), away: team(a) }))[0];
   const at = ui.lineAt === 'neutral' ? 'neutral' : 'home';
   const st = at === 'next' ? settingOf(next.host, next.away) : at === 'home' ? { floor: m.region?.floor || {}, rules: m.region && m.home ? { [m.home[0]]: true, [m.home[1]]: true } : {}, coach: m.coach } : { floor: {}, rules: {} };
   const bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
   if (ui.line && ui.line.some((id) => !m.athletes.some((a) => a.id === id))) ui.line = null;   // someone left the team
-  const kept = lineupOf(m), broke = !kept && Array.isArray(m.lineup), sel = ui.line ||= [...(kept || bestIds)], same = kept && sel.length === 5 && sel.every((id) => kept.includes(id)), isBest = sel.length === 5 && sel.every((id) => bestIds.includes(id));
-  const mine = fiveOf(m, sel), tg = sel.length === 5 ? totals(mine, { floor: st.floor }) : [];
+  const kept = lineupOf(m), broke = !kept && Array.isArray(m.lineup), sel = ui.line ||= [...(kept || bestIds)], same = kept && sel.length === N5() && sel.every((id) => kept.includes(id)), isBest = sel.length === N5() && sel.every((id) => bestIds.includes(id));
+  const mine = fiveOf(m, sel), tg = sel.length === N5() ? totals(mine, { floor: st.floor }) : [];
   const odds = (five) => { const o = pickFive(coached(next.opp, next.opp.athletes), st); return Math.round((next.host.id === m.id ? winChance(five, o, st, 7, 200) : 1 - winChance(o, five, st, 7, 200)) * 100); };
-  const ch = at === 'next' && sel.length === 5 ? odds(mine) : null, bestCh = at === 'next' && !isBest && sel.length === 5 ? odds(fiveOf(m, bestIds)) : null;
+  const ch = at === 'next' && sel.length === N5() ? odds(mine) : null, bestCh = at === 'next' && !isBest && sel.length === N5() ? odds(fiveOf(m, bestIds)) : null;
   return `<div class="card dark"><b style="font-size:16px">${kept ? 'Your lineup plays every game' : 'The game picks your best five'}</b><div class="dim sm-t" style="margin-top:3px">${kept ? 'These five start every season game until you change them. Athletes who play are judged on what they do, so this is how you bring someone along.' : broke ? 'Someone in the lineup you set has left, so the game is picking again. Set a new five to take it back.' : 'Each game, the best five for that floor. Tap athletes below to build your own five, then set it to play every game.'}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:11px">${same ? '<span class="chip" style="background:rgba(255,255,255,.16);color:#fff">This is your lineup</span>' : `<button class="btn sm" style="background:#fff;color:var(--ink)" data-act="lineset" ${sel.length === 5 ? '' : 'disabled'}>${sel.length === 5 ? 'Play this five every game' : `Choose ${5 - sel.length} more`}</button>`}${kept || broke ? '<button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="lineauto">Let the game pick</button>' : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:11px">${same ? '<span class="chip" style="background:rgba(255,255,255,.16);color:#fff">This is your lineup</span>' : `<button class="btn sm" style="background:#fff;color:var(--ink)" data-act="lineset" ${sel.length === N5() ? '' : 'disabled'}>${sel.length === N5() ? 'Play this five every game' : `Choose ${N5() - sel.length} more`}</button>`}${kept || broke ? '<button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="lineauto">Let the game pick</button>' : ''}</div>
     <div class="dim sm-t" style="margin-top:9px">A game against another person still uses the five you choose for that game. The playoffs ask you each game.</div></div>
   <div class="seg">${[['home', 'Home floor'], ['neutral', 'Neutral floor']].map(([k, n]) => `<button class="${at === k ? 'on' : ''}" data-act="lineat" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="card" style="padding:10px 14px"><div class="dim sm-t">${at === 'next' ? `Your next game, at ${esc(next.host.region.name)}.` : at === 'home' ? `Your floor, ${esc(m.region?.name || '')}, with your two home rules.` : 'A plain floor that changes nothing, to see the athletes as they are.'}</div>${at !== 'neutral' && Object.keys(st.floor || {}).length ? `<div class="chips" style="margin-top:7px">${floorChips({ floor: st.floor })}</div>` : ''}</div>
-  ${fiveCard(mine, sel.length === 5 ? st : null, ch, isBest, 'bestline', bestCh == null ? '' : `<div class="dim sm-t" style="margin-top:8px">Your best five wins about <b class="num" style="color:var(--ink)">${bestCh} of 100</b>. This five: <b class="num ${ch > bestCh ? 'up' : ch < bestCh ? 'down' : ''}">${ch} of 100</b>.</div>`)}
+  ${fiveCard(mine, sel.length === N5() ? st : null, ch, isBest, 'bestline', bestCh == null ? '' : `<div class="dim sm-t" style="margin-top:8px">Your best five wins about <b class="num" style="color:var(--ink)">${bestCh} of 100</b>. This five: <b class="num ${ch > bestCh ? 'up' : ch < bestCh ? 'down' : ''}">${ch} of 100</b>.</div>`)}
   <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div>
   ${[...m.athletes].sort((a, b) => sel.includes(b.id) - sel.includes(a.id)).map((a) => { const on = sel.includes(a.id), t = tg.find((x) => x.id === a.id), full = !on && sel.length >= 5;
     return `<button class="r" style="grid-template-columns:22px 1fr auto 44px;${on ? '' : 'opacity:.55'}" data-act="ltog" data-v="${a.id}"><span class="rank" style="${on ? 'background:var(--ink);color:#fff' : ''}">${on ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${on ? 'plays' : full ? 'sits · take someone out first' : 'sits'}</small></div></div>${eq(t || onFloor(a, st))}<b class="num rt">${t ? `<span class="dim" style="font-weight:500">${overall(a)}→</span>${Math.round(ATTRS.reduce((x, k) => x + t[k], 0) / 6)}` : overall(a)}</b></button>`; }).join('')}
@@ -561,7 +591,7 @@ function leagueScreen() {
 }
 
 // How strong a team's best five is on its own floor, a number for each attribute and one for all six.
-function strengthOf(t) { if (t.athletes.length < 5 || !t.region) return null; const st = { floor: t.region.floor, rules: t.home ? { [t.home[0]]: true, [t.home[1]]: true } : {}, coach: t.coach }, tg = totals(pickFive(coached(t, t.athletes), st), { floor: st.floor }); const by = Object.fromEntries(ATTRS.map((k) => [k, tg.reduce((x, a) => x + a[k], 0) / 5])); return { by, all: ATTRS.reduce((x, k) => x + by[k], 0) / 6 + (t.coach?.strength || 0) }; }
+function strengthOf(t) { if (t.athletes.length < N5() || !t.region) return null; const st = { floor: t.region.floor, rules: t.home ? { [t.home[0]]: true, [t.home[1]]: true } : {}, coach: t.coach }, tg = totals(pickFive(coached(t, t.athletes), st), { floor: st.floor }); const by = Object.fromEntries(ATTRS.map((k) => [k, tg.reduce((x, a) => x + a[k], 0) / 5])); return { by, all: ATTRS.reduce((x, k) => x + by[k], 0) / 6 + (t.coach?.strength || 0) }; }
 // Before the first game: where each team is expected to finish, beside where it finished last season.
 function projectedCard() {
   const rows = L.teams.map((t) => [t, strengthOf(t)]).filter(([, x]) => x).sort((a, b) => b[1].all - a[1].all); if (rows.length < 2) return '';
@@ -581,7 +611,7 @@ function strategyCard(m) {
   // the games left this stretch, each played many times
   const key = [L.season, L.round, ids.join(), m.athletes.length, m.coach?.id, m.away].join('|');
   if (ui.strat?.key !== key) { const out = []; if (L.phase === 'season') { const rounds = schedule(L.teams.map((t) => t.id)).slice(L.round, Math.min(22, L.round + 7));
-      for (const r of rounds) { const g = r.find((x) => x.includes(m.id)); if (!g) continue; const host = team(g[0]), away = team(g[1]), opp = host.id === m.id ? away : host; if (!host.region || opp.athletes.length < 5) continue;
+      for (const r of rounds) { const g = r.find((x) => x.includes(m.id)); if (!g) continue; const host = team(g[0]), away = team(g[1]), opp = host.id === m.id ? away : host; if (!host.region || opp.athletes.length < N5()) continue;
         const st = settingOf(host, away), a = fiveOf(m, ids), o = pickFive(coached(opp, opp.athletes), st), p = host.id === m.id ? winChance(a, o, st, 7, 120) : 1 - winChance(o, a, st, 7, 120);
         out.push({ opp, host, atHome: host.id === m.id, p: Math.round(p * 100) }); } }
     ui.strat = { key, games: out }; }
@@ -703,15 +733,17 @@ function watchShow() {
   const ev = $('#wev'), s0 = $('#ws0'), s1 = $('#ws1'), wn = $('#wn'); if (!ev || !s0) return false;
   WATCH.fly?.cancel(); WATCH.fly = null;
   const p = WATCH.plays[WATCH.i - 1], prev = WATCH.plays[WATCH.i - 2]?.score || [0, 0], set = (sc) => { s0.textContent = sc[0]; s1.textContent = sc[1]; };
-  if (!p) { ev.innerHTML = '<div class="wt dim">Tip-off</div>'; set([0, 0]); wn.textContent = `${WATCH.plays.length} plays`; return true; }
+  if (!p) { ev.innerHTML = `<div class="wt dim">${lens()?.exact['Tip-off'] || 'Tip-off'}</div>`; const y0 = $('#wyard'); if (y0) y0.hidden = true; set([0, 0]); wn.textContent = `${WATCH.plays.length} plays`; return true; }
   const d = [p.score[0] - prev[0], p.score[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1;
   // Miles 2026-12-30: "steal gem brooks" · "gem brooks 2 points (assist mo junior)"
-  const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound' }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
-  const small = p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
-  const good = p.ev === 'steal' || p.ev === 'block' || p.ev === 'miss' || p.ev === 'dreb' ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
+  const X = lens(), kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', ...(X?.kick || {}) }[p.ev] || '', name = p.who || p.text, pts = p.ev === 'score' ? `${p.pts} points` : '';
+  const small = X?.kick?.[p.ev] ? X.small(p) : p.ev === 'score' ? (p.other ? `(assist ${p.other})` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
+  const good = p.ev === 'steal' || p.ev === 'block' || p.ev === 'miss' || p.ev === 'dreb' || X?.forDefense?.includes(p.ev) ? 1 - p.side : p.side, at = who >= 0 ? who : good, col = WATCH.colors[at];   // on the half of the team it went well for
   const pic = WATCH.faces?.[p.who];   // the athlete the play is about, in their team's color
   ev.innerHTML = `<div class="wpop ${at ? 'rt' : 'lf'} ${pic ? 'f' : ''}">${pic ? `<img class="wf" src="${pic}" alt="">` : ''}${kick ? `<div class="wk" style="color:#${col}">${kick}</div>` : ''}<div class="wt">${esc(name)}${pts ? ` <span style="color:#${col}">${pts}</span>` : ''}</div>${small ? `<div class="ws">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="wp" id="wp" style="background:#${WATCH.colors[who]}">+${d[who]}</div>` : ''}</div>`;
   wn.textContent = `play ${WATCH.i} of ${WATCH.plays.length}`;
+  // The light on the field: how far this drive got, from the end its side attacks.
+  const yd = $('#wyard'); if (yd) { yd.hidden = p.yard == null; if (p.yard != null) { yd.style.left = (p.side ? 100 - p.yard : p.yard) + '%'; yd.style.background = '#' + WATCH.colors[p.side]; yd.classList.remove('go'); void yd.offsetWidth; yd.classList.add('go'); } }
   const badge = $('#wp'), to = who === 0 ? s0 : s1;
   if (who < 0 || !WATCH.playing || !badge?.animate) { set(p.score); return true; }
   // the +N waits beside the play, then flies into that team's score, and the score takes it in
@@ -775,7 +807,7 @@ function pbpBody(g, h, a, hf, af, full) {
   const side = (n) => `<div class="pbt ${cur && cur.side === n ? 'has' : ''}" style="--c:#${cols[n]}"><small>${esc(T[n].name)}</small><b class="num ${got[n] > 0 ? 'bump' : ''}">${sc[n]}</b>${got[n] > 0 ? `<em>+${got[n]}</em>` : ''}<span>${cur && cur.side === n ? 'has the ball' : cur ? 'defending' : ''}</span></div>`;
   const done = PBP.k >= list.length, led = together() && !isHost() && LIVEC?.key === key; if (together() && isHost()) cast();
   return `<div class="card pbp">${together() ? `<div class="pbtog">${isHost() ? 'Everyone is watching with you. Your taps move every screen.' : led ? 'Watching together. The organizer taps.' : 'On your own. The organizer is not showing this game.'}</div>` : ''}<div class="pbs">${side(0)}${side(1)}</div>
-    ${`<div class="court pbc">${COURT}<i class="pbdot ${cur ? (cur.side ? 'r' : 'l') : ''}"></i><div class="pbm ${cur ? 'new' : ''}" data-k="${PBP.k}">${cur ? `<div class="cap">Possession ${cur.pos} of ${list[list.length - 1].pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="cap">Tip-off</div><b style="font-size:18px;display:block;margin-top:4px">${esc(a.name)} at ${esc(h.name)}</b><div class="dim sm-t" style="margin-top:4px">One possession a tap. The score moves as points are scored.</div>`}</div></div>
+    ${`<div class="court pbc ${L.sport ? 'fld' : ''}" ${L.sport ? `style="background:${GROUND[L.sport]}"` : ''}>${FIELDS[L.sport || 'hoops']}<i class="pbdot ${cur ? (cur.side ? 'r' : 'l') : ''}"></i><div class="pbm ${cur ? 'new' : ''}" data-k="${PBP.k}">${cur ? `<div class="cap">Possession ${cur.pos} of ${list[list.length - 1].pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="cap">Tip-off</div><b style="font-size:18px;display:block;margin-top:4px">${esc(a.name)} at ${esc(h.name)}</b><div class="dim sm-t" style="margin-top:4px">One possession a tap. The score moves as points are scored.</div>`}</div></div>
     <div class="meter" style="margin:10px 0"><i style="width:${Math.round((PBP.k / list.length) * 100)}%"></i></div>
     ${done || led ? '' : `<button class="btn hot" data-act="pbpnext">${cur ? 'Next possession' : 'First possession'}</button><button class="btn line sm" data-act="pbpend" style="margin-top:8px">Skip to the end</button>`}
     ${together() && isHost() && g.po?.final && !done ? `<div class="eye" style="margin-top:14px"><span>Call it out loud</span><span>uses your O credits</span></div><div class="seg" style="margin-bottom:6px">${[['off', 'Off'], ['phone', 'This phone'], ['tv', 'The TV']].map(([k, n]) => `<button class="${(ui.voice || 'off') === k ? 'on' : ''}" data-act="voice" data-v="${k}">${n}</button>`).join('')}</div><div class="dim sm-t">One short line a possession, in the narrator's voice. A whole final is about 12 cents. For the TV, tap Sound on there first.</div>` : ''}</div>`}
@@ -796,7 +828,7 @@ function gameSheet(idx) {
   } else { const key = g.seed + ':' + g.home; if (WATCH.key !== key) Object.assign(WATCH, { key, i: 0, playing: true });
     const ledW = together() && !isHost() && LIVEC?.key === key && LIVEC.m === 'w'; if (g.po) castWatch(key, moments.length);
     Object.assign(WATCH, { plays: moments, names: [h.name, a.name], colors: [colorOf(h), colorOf(a)], faces: Object.fromEntries([...hf.map((x) => [x.name, faceUrl(x, 96, colorOf(h))]), ...af.map((x) => [x.name, faceUrl(x, 96, colorOf(a))])]) });
-    body = `<div class="card" style="padding:10px"><div class="court" id="court">${COURT}
+    body = `<div class="card" style="padding:10px"><div class="court ${L.sport ? 'fld' : ''}" id="court" ${L.sport ? `style="background:${GROUND[L.sport]}"` : ''}>${FIELDS[L.sport || 'hoops']}${L.sport ? '<i class="wyard" id="wyard" hidden></i>' : ''}
       <div class="wsb"><span><i style="background:#${WATCH.colors[0]}"></i>${esc(h.name)}</span><b class="num"><span id="ws0">0</span> – <span id="ws1">0</span></b><span>${esc(a.name)}<i style="background:#${WATCH.colors[1]}"></i></span></div><div class="wev" id="wev"></div><div class="wn dim" id="wn"></div></div>
       ${ledW ? '<div class="pbtog" style="margin:10px 0 0">Watching together. The organizer runs it.</div>' : ''}<div style="display:${ledW ? 'none' : 'flex'};gap:8px;margin-top:10px"><button class="btn sm" data-act="wplay" style="flex:1">${WATCH.playing ? 'Pause' : WATCH.i >= moments.length ? 'Watch again' : 'Play'}</button><div class="seg spd">${[0.5, 1, 2, 3].map((n) => `<button class="${WATCH.speed === n ? 'on' : ''}" data-act="wspeed" data-v="${n}">${n === 0.5 ? '.5x' : n + 'x'}</button>`).join('')}</div><button class="btn sm line" data-act="wend">Skip</button></div></div>
       <details class="card feed"><summary class="cap" style="cursor:pointer">Every play, as text</summary>${full.plays.slice(-80).map((p) => `<div><span>${esc(p.text)}</span><span class="num dim">${p.score[0]}–${p.score[1]}</span></div>`).join('')}</details>`; }
@@ -911,15 +943,15 @@ function playoffScreen() {
     // just blindly picked"): what this screen is, the five as ONE team (alone → together, per number), the chance to win with
     // them, and a way back to the best five. It opens on the best five, so doing nothing is a fine choice.
     const st = settingOf(host, team(myPair[1])), bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
-    const sel = ui.sel ||= [...bestIds], isBest = sel.length === 5 && sel.every((id) => bestIds.includes(id));
+    const sel = ui.sel ||= [...bestIds], isBest = sel.length === N5() && sel.every((id) => bestIds.includes(id));
     const mine = fiveOf(m, sel), oppFive = pickFive(coached(opp, opp.athletes), st);
-    const ch = sel.length === 5 ? Math.round((host.id === you ? winChance(mine, oppFive, st, 7, 200) : 1 - winChance(oppFive, mine, st, 7, 200)) * 100) : null;
+    const ch = sel.length === N5() ? Math.round((host.id === you ? winChance(mine, oppFive, st, 7, 200) : 1 - winChance(oppFive, mine, st, 7, 200)) * 100) : null;
     return `${head}<div class="card dark"><b style="font-size:16px">Playoff ${seriesOf() === 1 ? 'game' : 'round'} against ${esc(opp.name)}</b><div class="dim sm-t" style="margin-top:3px">${seriesOf() === 1 ? 'One game: lose and your season is over.' : `Best of ${seriesOf()}: first to ${Math.ceil(seriesOf() / 2)} wins. These five play every game of it.`} Pick the 5 who play. Your other ${m.athletes.length - 5} sit out. At ${esc(host.region.name)}. They cannot see your five.</div>
       <button class="btn sm" style="background:#fff;color:var(--ink);margin-top:11px" data-act="fivebest" data-v="${bestIds.join(',')}">Pick my best five and play</button><div class="dim sm-t" style="margin-top:7px">The game chooses the strongest five for this floor. Or build your own below.</div></div>
-    ${fiveCard(mine, sel.length === 5 ? st : null, ch, isBest, 'bestfive')}
+    ${fiveCard(mine, sel.length === N5() ? st : null, ch, isBest, 'bestfive')}
     <div class="card"><div class="eye"><span>${esc(opp.name)} · their 8</span><span>${planSees(m) ? `Game plan ${abilities(m).plan}: you see ${planSees(m)} who start` : 'you cannot see who starts'}</span></div>${[...opp.athletes].sort((x, y) => overall(y) - overall(x)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><div><b>${esc(a.name)}</b><small>${kindOf(a)}${oppFive.slice(0, planSees(m)).some((x) => x.id === a.id) ? ' · <b class="yours">starts</b>' : ''}</small></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></div>`).join('')}<div class="dim sm-t" style="margin-top:9px">Five of these play. A higher Game plan shows you more of the five.</div></div>
     <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}<div class="dim sm-t" style="margin-top:9px">Every bar here is after this floor's changes.</div></div>
-    <button class="btn hot" data-act="five" ${sel.length === 5 ? '' : 'disabled'}>Play with these five</button>`;
+    <button class="btn hot" data-act="five" ${sel.length === N5() ? '' : 'disabled'}>Play with these five</button>`;
   }
   if (po.left && po.left[0] === you && po.left.length > 1) {
     const opts = po.left.slice(1);
@@ -972,18 +1004,18 @@ function lotteryScreen() {
 // ---------- draw and act ----------
 function render() { try { draw(); } catch (e) { console.error(e); if (ui.sheet) { ui.sheet = null; try { draw(); } catch {} } } }
 function draw() {
-  const app = $('#app');
+  const app = $('#app'); useSport(L?.sport);
   if (!L) { app.innerHTML = start(); $('#tabs').innerHTML = ''; return; }
   if (L.phase === 'draft' && ui.tab === 'League') ui.tab = 'Draft';
   // Outside a draft the Draft tab is where free agents are signed. With a full franchise there is nothing you can take, so the tab
   // is dimmed, not hidden (Miles 2026-12-29: "just dim the draft tab dont hide it"); you can still open it to look.
   const inDraft = L.phase === 'draft' || L.phase === 'lobby';
-  app.innerHTML = { League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Help: helpScreen }[ui.tab === 'Rules' ? 'Help' : ui.tab]();
+  app.innerHTML = sportText({ League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Help: helpScreen }[ui.tab === 'Rules' ? 'Help' : ui.tab]());
   $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Help'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t === 'Draft' && !inDraft ? 'Trade' : t}</button>`).join('');
   let land = $('#landed'); if (!land) { land = document.createElement('div'); land.id = 'landed'; document.body.appendChild(land); }
   land.hidden = !ui.landed; if (ui.landed && land.dataset.at !== String(ui.landed.at)) { land.dataset.at = ui.landed.at; land.innerHTML = `<div class="lcard">${ui.landed.img ? `<img src="${ui.landed.img}" alt="">` : ''}<div class="cap" style="color:rgba(255,255,255,.7)">${L.phase === 'draft' || !L ? 'You picked' : 'Signed'}</div><b>${esc(ui.landed.name)}</b><span>${esc(ui.landed.kind)}</span></div>`; }
   const sh = $('#sheet'), keep = ui.sheet && ui.sheetKey === String(ui.sheet) ? sh.querySelector('.in')?.scrollTop || 0 : 0;   // adding to a trade must not jump back to the top
-  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = `<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet, rules: () => '<button class="close" data-act="close">×</button>' + rulesScreen(), tv: tvSheet }[ui.sheet[0]](ui.sheet[1])}</div>`;
+  sh.hidden = !ui.sheet; if (ui.sheet) sh.innerHTML = sportText(`<div class="in ${ui.sheetKey === String(ui.sheet) ? '' : 'new'}">${{ athlete: athleteSheet, game: gameSheet, team: teamSheet, trade: tradeSheet, rules: () => '<button class="close" data-act="close">×</button>' + rulesScreen(), tv: tvSheet }[ui.sheet[0]](ui.sheet[1])}</div>`);
   if (ui.sheet && ui.sheetKey !== String(ui.sheet)) for (const el of sh.querySelectorAll('.score b')) { const to = +el.textContent, t0 = performance.now(); if (!to) continue; const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   if (keep) { const box = sh.querySelector('.in'); if (box) box.scrollTop = keep; }
   if (ui.sheet?.[0] === 'game' && ui.gameView === 'Watch') watchRun(); else clearTimeout(WATCH.t);
@@ -1023,7 +1055,7 @@ const acts = {
   set(v) { const [k, x] = v.split(':'); ui.set[k] = k === 'order' ? x : k === 'auto' || k === 'versus' ? x === '1' : +x; ui.setTouched = true; },
   auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },
   sharednew() { const name = (ui.teamname || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager), lname = (ui.leaguename || '').trim() || name + ' league';
-    const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds } }), mine = st.teams.find((t) => t.you); st.sport = ui.sport;
+    const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds }, sport: ui.sport }), mine = st.teams.find((t) => t.you);
     setManager(mine, ch); Object.assign(mine, { human: true, owner: blv.name, auto: !!ui.set.auto }); Object.assign(st, { shared: true, host: mine.id, phase: 'lobby', offers: [], summer: {} });
     api('create', { name: lname, team: mine.id, state: { ...st, teams: st.teams.map((t) => ({ ...t, you: undefined })) } }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] }); ui.tab = 'League'; render(); }).catch((e) => say(e.message)); return 'wait'; },
   joingo() { const v = ($('#joincode')?.value || '').trim().toUpperCase(); if (!/^[A-Z0-9]{6}$/.test(v)) throw new Error('A league code is six letters or numbers.'); ui.joinCode = v; ui.joinInfo = null; joinLook(); },
@@ -1056,7 +1088,7 @@ const acts = {
   tradeget(v) { const T = L.teams.find((t) => !t.you && assetsOf(L, t).some((c) => c.id === v)); if (!T) return; ui.sheet = ['trade', T.id]; ui.back = null; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
   cyc(v) { const c = ui.cycle || [], i = c.indexOf(ui.sheet[1]); if (i >= 0) ui.sheet = ['athlete', c[(i + +v + c.length) % c.length]]; },
   back() { ui.sheet = ui.back; ui.back = null; },
-  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.sport = ui.sport; L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
+  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set, sport: ui.sport }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
   voice(v) { ui.voice = v; liveSent = ''; if (v === 'phone' && VO) { VO.src = SILENT; VO.play().catch(() => {}); } render(); return 'wait'; },   // the tap is what lets a phone play sound later
@@ -1091,8 +1123,8 @@ const acts = {
   wplay() { if (!WATCH.playing && WATCH.i >= WATCH.plays.length) WATCH.i = 0; WATCH.playing = !WATCH.playing; }, wspeed(v) { WATCH.speed = +v || 1; }, wend() { WATCH.i = WATCH.plays.length; WATCH.playing = false; }, pgame(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = 'Impact'; }, ponext() { const had = poGames().length; stepPlayoffs(); poOpen(had); },
   opp(v) { soft = true; const had = poGames().length; L.po.choice[me().id] = v; ui.peek = null; stepPlayoffs(); poOpen(had); }, peek(v) { ui.peek = ui.peek === v ? null : v; },
   bestfive() { ui.sel = null; }, vsopen() { ui.sel = null; ui.vs = true; }, vsclose() { ui.vs = false; ui.sel = null; },
-  vssave() { soft = true; (L.nextFive ||= {})[me().id] = { round: L.round, ids: [...ui.sel] }; ui.vs = false; ui.sel = null; }, bestline() { ui.line = null; }, lineat(v) { ui.lineAt = v; ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < 5 && x.push(v); },
-  tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < 5 && s.push(v); },
+  vssave() { soft = true; (L.nextFive ||= {})[me().id] = { round: L.round, ids: [...ui.sel] }; ui.vs = false; ui.sel = null; }, bestline() { ui.line = null; }, lineat(v) { ui.lineAt = v; ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < N5() && x.push(v); },
+  tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < N5() && s.push(v); },
   five() { soft = true; const had = poGames().length; L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); poOpen(had); },
   fivebest(v) { ui.sel = v.split(','); acts.five(); },   // Miles 2026-12-30: "an option that says pick best"
   pgamew(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = ui.gameView === 'Plays' || poGames()[+v]?.po?.final ? 'Plays' : 'Watch'; },
@@ -1133,7 +1165,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   if (e.target.id === 'sheet') return;
   for (const [id, k] of [['teamname', 'teamname'], ['leaguename', 'leaguename'], ['joincode', 'joinCode']]) { const el = $('#' + id); if (el) ui[k] = k === 'joinCode' ? el.value.toUpperCase() : el.value; }   // what was typed survives the redraw
-  let out; try { out = acts[b.dataset.act](b.dataset.v); } catch (err) { alert(err.message); }
+  let out; useSport(L?.sport); try { out = acts[b.dataset.act](b.dataset.v); } catch (err) { alert(err.message); }
   if (out === 'wait') return; if (L) save(); render();
 });
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') { ui.sheet = null; ui.back = null; render(); } });

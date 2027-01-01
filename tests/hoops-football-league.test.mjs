@@ -44,7 +44,7 @@ test('its season: sevens play, scores are football scores, the better sides fini
   const each = all.flatMap((g) => g.score).reduce((a, b) => a + b, 0) / all.length / 2; assert.ok(each > 18 && each < 30, String(each));
   assert.equal(fb.teams.reduce((s, t) => s + t.w, 0), 132); assert.ok(standings(fb)[0].w >= 14);
   useSport('football'); assert.equal(shiftPoints(28, 7), 3); assert.equal(shiftPoints(24, 21), 0); assert.equal(shiftPoints(7, 28), 0); useSport(null);
-  const st = Object.values(seasonStats(fb)); assert.ok(st.every((a) => a.yds >= 0 && a.pts === a.td * 7)); assert.ok(st.some((a) => a.td > 5));
+  const st = Object.values(seasonStats(fb)); assert.ok(st.every((a) => a.yds >= 0 && a.pts === a.yds && a.ast === a.td && a.reb === a.rec && a.stl === a.tka && a.blk === a.tkl && a.to === a.gave)); assert.ok(st.some((a) => a.td > 5));
 });
 test('its awards name football\'s leaders; the playoffs crown a champion; the next season begins', () => {
   const fb = autoDraft(football(peopleOf(hoops()))); for (let i = 0; i < 22; i++) playRound(fb);

@@ -49,6 +49,7 @@ export const averageAthlete = () => { const a = { id: 'average', name: 'League a
 
 /** The six totals of each athlete in a five: the floor and crowd added first, then every teammate's multipliers, then Teamwork. */
 export function totals(five, { floor = {}, crowd = 0, mult = null } = {}) {
+  if (NOW?.totals) return NOW.totals(five, { floor, crowd, mult });
   return five.map((a, i) => {
     const t = { id: a.id, name: a.name };
     for (const k of ATTRS) {

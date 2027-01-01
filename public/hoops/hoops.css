@@ -219,3 +219,8 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 .sp.add .spf.plus i{width:30px;height:30px;border-radius:50%;border:2px solid var(--dim);position:relative;display:block}
 .sp.add .spf.plus i:before,.sp.add .spf.plus i:after{content:"";position:absolute;left:50%;top:50%;width:14px;height:2px;background:var(--dim);transform:translate(-50%,-50%)}
 .sp.add .spf.plus i:after{transform:translate(-50%,-50%) rotate(90deg)}
+
+/* A field under Watch: its lines in white, and the light that shows how far a drive got */
+.court.fld svg{stroke:rgba(255,255,255,.85)}.court.fld svg .fill{fill:rgba(255,255,255,.85)}
+.wyard{position:absolute;top:8%;bottom:8%;width:4px;margin-left:-2px;border-radius:3px;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 14px 4px rgba(255,255,255,.55);opacity:0;pointer-events:none}
+.wyard.go{animation:wyard .9s ease-out forwards}@keyframes wyard{0%{opacity:0;transform:scaleY(.3)}25%{opacity:1;transform:scaleY(1.08)}100%{opacity:.9;transform:scaleY(1)}}
