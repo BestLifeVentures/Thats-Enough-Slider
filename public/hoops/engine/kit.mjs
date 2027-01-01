@@ -2,7 +2,7 @@
 // many play, and how one game goes; the kit gives it the rest: how athletes lift each other, good and bad nights, house rules
 // that raise or reduce a number, the computer's lineup, and the turning of the league's place names into the sport's own and
 // back. The league code then runs it like any other (see game.mjs, registerSport).
-import { AVERAGE, PER_POINT, TEAMWORK, registerSport, coachMult } from './game.mjs';
+import { AVERAGE, PER_POINT, TEAMWORK, registerSport, coachLift } from './game.mjs';
 
 export function kit({ id, attrs, place, play, squad }) {
   // More teammates lift each athlete than in hoops' five. Each lift is scaled so a whole side's lift adds up to the same.
@@ -38,7 +38,7 @@ export function kit({ id, attrs, place, play, squad }) {
   const lift = (by = {}, none = 0, join = (x, y) => x + y, part = (v) => v / attrs.length) => { const out = Object.fromEntries(attrs.map((k) => [k, none]));
     for (const [p, v] of Object.entries(by || {})) { if (KEY[p]) out[KEY[p]] = join(out[KEY[p]], v); else for (const k of attrs) out[k] = join(out[k], part(v)); } return out; };
   const multOf = (m) => (m ? lift(m, 1, (x, y) => x * y, (v) => 1 + (v - 1) / attrs.length) : null);
-  const settingOf = (s = {}) => ({ floor: lift(s.floor), crowd: s.crowd, rules: s.rules || {}, mults: [multOf(coachMult(s.systems?.[0])), multOf(coachMult(s.systems?.[1]))], plans: s.plans || [null, null] });
+  const settingOf = (s = {}) => ({ floor: lift(s.floor), crowd: s.crowd, rules: s.rules || {}, mults: [multOf(coachLift(s.systems?.[0])), multOf(coachLift(s.systems?.[1]))], plans: s.plans || [null, null] });
   const back = (t) => t.map((x) => { const o = { id: x.id, name: x.name }; for (const k of attrs) o[place[k]] = x[k]; o.athleticism = attrs.reduce((s, k) => s + x[k], 0) / attrs.length; return o; });
   /**
    * Put the sport in front of the league code. x: { RULES, game(home, away, setting, seed, opts), weigh(plan), bestPlan(mine, theirs, setting),
@@ -51,7 +51,7 @@ export function kit({ id, attrs, place, play, squad }) {
     fit: (a) => { a.athleticism = Math.round(places.reduce((s, p) => s + a[p], 0) / places.length); return a; },
     totals: (list, o = {}) => back(totals(list.map(as), { floor: lift(o.floor), crowd: o.crowd, mult: multOf(o.mult) })),
     plan: (mine, theirs, s = {}) => x.bestPlan(mine.map(as), theirs.map(as), { floor: lift(s.floor), rules: s.rules || {} }),
-    pick: (list, s = {}) => { const w = x.weigh(s.plan || 'balanced'), amp = ampOf(x.RULES, s.rules), ids = new Set(choose(list.map(as), { floor: lift(s.floor), mult: multOf(coachMult(s.coach)) }, (t) => attrs.reduce((v, k) => v + w[k] * amp[k] * avg(t, k), 0)).map((a) => a.id)); return list.filter((a) => ids.has(a.id)); },
+    pick: (list, s = {}) => { const w = x.weigh(s.plan || 'balanced'), amp = ampOf(x.RULES, s.rules), ids = new Set(choose(list.map(as), { floor: lift(s.floor), mult: multOf(coachLift(s.coach)) }, (t) => attrs.reduce((v, k) => v + w[k] * amp[k] * avg(t, k), 0)).map((a) => a.id)); return list.filter((a) => ids.has(a.id)); },
     play: (home, away, s = {}, seed = 1, o = {}) => { const H = home.map(as), A = away.map(as), st = settingOf(s);
       st.plans = [st.plans[0] || x.bestPlan(H, A, st), st.plans[1] || x.bestPlan(A, H, { floor: {}, rules: st.rules })];
       const g = x.game(H, A, st, seed, o); for (const v of Object.values(g.stat)) Object.assign(v, x.slots(v)); return { ...g, plans: st.plans }; },

@@ -103,6 +103,12 @@ export const CONF_WORDS = ['Low', 'Steady', 'High'], CONF_PART = [0.5, 1, 1.5], 
 export const confOf = (c) => { const v = c?.conf ?? 50; return v < 34 ? 0 : v < 67 ? 1 : 2; };
 export const coachMult = (c) => (c?.cat ? Object.fromEntries(ATTRS.map((k) => [k, 1 + (c.cat[k] || 0) * COACH_POINT * CONF_PART[confOf(c)]])) : null);
 const hard = (c) => (c?.cat ? confOf(c) + 1 : c?.strength || 1);
+/**
+ * A head coach in a sport other than hoops. Their six numbers lift the same places on the card. Their system changes steps of
+ * a hoops game that another sport does not have, so there it does the plain thing: the number it favors counts a little more.
+ */
+export const SYSTEM_LIFT = 0.012;
+export const coachLift = (c) => { if (!c) return null; const m = { ...(coachMult(c) || {}) }, fav = SYSTEMS[c.system]?.favors; if (fav) m[fav] = (m[fav] ?? 1) * (1 + SYSTEM_LIFT * hard(c)); return Object.keys(m).length ? m : null; };
 const on = (c, name) => (c && c.system === name ? hard(c) : 0);
 export function weights(rules = {}, coach = null) {
   const w = { scoring: 1, playmaking: 1, defense: 1, rebounding: 1, athleticism: 1, iq: 1 };
@@ -147,7 +153,11 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
   const stat = {}; for (const a of [...home, ...away]) stat[a.id] = { pts: 0, ast: 0, reb: 0, stl: 0, blk: 0, to: 0 };
   const score = [0, 0], plays = [];
   let pos = 0;   // which possession this is, counted across both teams
-  const say = (side, text, ev) => { if (log) plays.push({ side, pos, text, score: [...score], ...ev }); };   // ev: what happened, for the court (kind, who, with)
+  // Where a play happened is for show (Miles 2026-12-31: "it could be random just a fun visual"): a place that fits the play,
+  // from dice of its own, so the game is the same game with or without it and every screen shows the same spot.
+  const r2 = log ? rng((seed ^ 0x9e3779b9) >>> 0) : null, between = (lo, hi) => Math.round(lo + r2() * (hi - lo));
+  const spot = (ev) => (ev?.ev === 'score' ? { x: ev.pts >= 3 ? between(60, 72) : between(78, 93) } : ev?.ev === 'miss' ? { x: between(64, 92) } : ev?.ev === 'block' ? { x: between(85, 93) } : ev?.ev === 'steal' ? { x: between(42, 72) } : { x: between(88, 95) });
+  const say = (side, text, ev) => { if (log) plays.push({ side, pos, text, score: [...score], ...ev, ...spot(ev), y: between(16, 84) }); };   // ev: what happened, for the court (kind, who, with)
   const sys = setting.systems || [null, null];
   const turn = (O, D, side, late = false) => {
     const mine = sys[side], theirs = sys[1 - side]; pos++;

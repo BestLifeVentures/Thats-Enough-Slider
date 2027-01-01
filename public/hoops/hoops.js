@@ -9,6 +9,7 @@ import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coa
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
 import { peopleOf } from './engine/league.mjs';
+import { LENS, textThrough } from './lens.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, growAfterGame, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -39,74 +40,12 @@ const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.sha
 // place and color and take that sport's word; a count of who plays follows the sport; and hoops words left in a sentence
 // are swapped as the page is written. What a sport needs that words cannot do (its field, its result line) it supplies.
 const HOOPS_W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
-// One lens per sport. `text` is made from the sport's counts and words; `extra` adds what is its own.
-const NUM = { 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve' }, cap1 = (w) => w[0].toUpperCase() + w.slice(1), ZW = '\u200b';
-// A word that must not be changed again by a later rule is written with an unseen break inside it.
-const keepWord = (w) => w.slice(0, 2) + ZW + w.slice(2);
-function mkLens({ id, words, nick, cols, ground = 'field', unit, start, how, kick, small, forDefense = [], why, moments, names, extra = [] }) {
-  const sp = SPORTS[id], n = NUM[sp.play], q = NUM[sp.squad], list = sp.numbers.map((k) => sp.words[k]), said = list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
-  const places = Object.keys(sp.places), [Pts, Ast, Reb, Stl, Blk, TO] = cols;
-  return { words, nick, places, how, kick, small, forDefense, why, moments, names,
-    exact: { Pts, Ast, Reb, Stl, Blk, TO, PTS: Pts.toUpperCase(), AST: Ast.toUpperCase(), REB: Reb.toUpperCase(), STL: Stl.toUpperCase(), BLK: Blk.toUpperCase(), 'Tip-off': start },
-    text: [[/\bScoring, Playmaking, Defense, Rebounding, Athleticism and IQ\b/g, said], [/\bSix things\b/g, 'Five things'], [/\bSix numbers\b/g, 'Five numbers'], [/\bsix numbers\b/g, keepWord('five') + ' numbers'], [/\ball six\b/g, 'all ' + keepWord('five')], [/\bthe five numbers\b/g, 'the ' + keepWord('five') + ' numbers'], [/\bMove the five numbers\b/g, 'Move the ' + keepWord('five') + ' numbers'],
-      [/\bfive to eight\b/g, `${n} to ${q}`], [/\bfives\b/g, n + 's'], [/\bfive\b/g, n], [/\bFive\b/g, cap1(n)], [/\bthe 5 who\b/g, `the ${sp.play} who`], [/\btheir 8\b/g, `their ${sp.squad}`], [/\b8 athletes\b/g, `${sp.squad} athletes`], [/\beight\b/g, q],
-      [/\bMade-up basketball\b/g, 'Made-up ' + sp.name.toLowerCase()], [/\bbasketball\b/g, sp.name.toLowerCase()], ...(ground === 'court' ? [] : [[/\bcourt\b/g, ground], [/\bon the floor\b/g, 'on the ' + ground]]),
-      [/\bpossessions\b/g, unit + 's'], [/\bpossession\b/g, unit], [/\bPossession\b/g, cap1(unit)], [/\bTip-off\b/g, start], [/\bfor every 5 points\b/g, names.shift], [/\bWin by 5 or more\b/g, names.win],
-      [/\bpoints a game\b/g, names.pts + ' a game'], [/\bassists\b/g, names.ast], [/\brebounds\b/g, names.reb], [/\bsteals\b/g, names.stl], [/\bblocks\b/g, names.blk], [/\blost balls\b/g, names.to], ...extra] };
-}
-const LENS = {
-  football: mkLens({ id: 'football', unit: 'drive', start: 'Kickoff', cols: ['Yds', 'TD', 'Rec', 'Tka', 'Tkl', 'Lost'],
-    words: { scoring: 'Skill', playmaking: 'Speed', defense: 'Tackling', rebounding: 'Strength', athleticism: 'Every number', iq: 'IQ' },
-    nick: { scoring: 'The Playmaker', playmaking: 'The Burner', defense: 'The Hammer', rebounding: 'The Bull', athleticism: 'The Rocket', iq: 'The Professor' },
-    names: { pts: 'yards', ast: 'touchdowns', reb: 'catches', stl: 'takeaways', blk: 'tackles', to: 'giveaways', shift: 'for every 7 points', win: 'Win by 7 or more' },
-    extra: [[/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
-    how: 'Each team has the ball ten times. A drive ends in a touchdown (7), a field goal (3), a punt or a takeaway. On the ground it is your Strength and Speed against their Strength and Tackling. In the air it is your Skill and Speed against their Tackling and Speed. IQ keeps the ball safe. Level at the end, both sides get one more drive.',
-    kick: { td: 'Touchdown', fg: 'Field goal', punt: 'Stopped', takeaway: 'Takeaway', picksix: 'Pick six' },
-    small: (p) => (p.ev === 'punt' ? `stopped ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : ''),
-    forDefense: ['punt', 'takeaway', 'picksix'],
-    why: (who, won, A, B) => { const e = [['stl', 1, `${who} took the ball away: ${A.stl} takeaways to ${B.stl}.`], ['pts', 60, `${who} moved the ball: ${A.pts} yards to ${B.pts}.`], ['blk', 8, `${who} hit harder: ${A.blk} tackles to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
-      return e[0] >= 0.5 ? e[1] : won ? 'You finished your drives. The rest was even.' : 'They finished their drives. The rest was even.'; } }),
-  soccer: mkLens({ id: 'soccer', unit: 'attack', start: 'Kickoff', cols: ['G', 'A', 'Sh', 'Tkl', 'Ch', 'Lost'],
-    words: { scoring: 'Shooting', playmaking: 'Passing', defense: 'Defending', rebounding: 'Speed', athleticism: 'Every number', iq: 'IQ' },
-    nick: { scoring: 'The Finisher', playmaking: 'The Maestro', defense: 'The Wall', rebounding: 'The Burner', athleticism: 'The Rocket', iq: 'The Professor' },
-    names: { pts: 'goals', ast: 'assists', reb: 'shots', stl: 'tackles', blk: 'chances made', to: 'balls lost', shift: 'for every goal', win: 'Win by a goal or more' },
-    extra: [[/\bshot better\b/g, 'took your chances']],
-    how: 'Each side attacks about twelve times. An attack gets through on Passing and Speed against their Defending and Speed. If it does, the shot is Shooting against their Defending. About one attack in six is a goal. Level at the end, it goes to a shootout, five kicks each.',
-    kick: { goal: 'Goal', shot: 'Shot', stop: 'Won it', shootout: 'Shootout' },
-    small: (p) => (p.ev === 'goal' ? (p.other ? `from ${p.other}` : '') : p.ev === 'shot' ? 'no goal' : p.ev === 'stop' ? `from ${p.other}` : p.ev === 'shootout' ? `${p.so[0]}–${p.so[1]} on kicks` : ''),
-    forDefense: ['stop'],
-    why: (who, won, A, B) => { const e = [['reb', 3, `${who} made more chances: ${A.reb} shots to ${B.reb}.`], ['stl', 3, `${who} won the ball: ${A.stl} tackles to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
-      return e[0] >= 0.6 ? e[1] : won ? 'You took your chances. The rest was even.' : 'They took their chances. The rest was even.'; } }),
-  diamond: mkLens({ id: 'diamond', unit: 'half inning', start: 'Play ball', cols: ['H', 'HR', 'R', 'RBI', 'K', 'E'],
-    words: { scoring: 'Power', playmaking: 'Contact', defense: 'Fielding', rebounding: 'Throwing', athleticism: 'Every number', iq: 'IQ' },
-    nick: { scoring: 'The Slugger', playmaking: 'The Hit Machine', defense: 'The Glove', rebounding: 'The Arm', athleticism: 'The Rocket', iq: 'The Professor' },
-    names: { pts: 'hits', ast: 'home runs', reb: 'runs', stl: 'runs batted in', blk: 'strikeouts', to: 'errors', shift: 'for every 2 runs', win: 'Win by 2 or more' },
-    extra: [[/\bshot better\b/g, 'hit when it counted'], [/\bwho starts\b/g, 'who bats']],
-    how: 'Seven innings, three outs a side, batter by batter. The best arm on each nine throws. A batter strikes out on their Contact against the thrower\u2019s Throwing, walks on their IQ, and gets a hit on Contact against the nine\u2019s Fielding. Power turns a hit into extra bases or a home run. Level after seven, they play on.',
-    kick: { hr: 'Home run', double: 'Double', single: 'Single', bb: 'Walk', k: 'Strikeout', error: 'Error', out: 'Out' },
-    small: (p) => (p.ev === 'k' ? `gets ${p.other}` : p.ev === 'error' ? `${p.other} is safe` : p.ev === 'out' ? `${p.other} is out` : p.pts ? `${p.pts} run${p.pts > 1 ? 's' : ''} in` : ''),
-    forDefense: ['k', 'out'], moments: (p) => p.big,
-    why: (who, won, A, B) => { const e = [['ast', 1, `${who} hit it out: ${A.ast} home runs to ${B.ast}.`], ['pts', 3, `${who} out-hit ${won ? 'them' : 'you'}: ${A.pts} hits to ${B.pts}.`], ['blk', 3, `${who} threw better: ${A.blk} strikeouts to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
-      return e[0] >= 0.6 ? e[1] : won ? 'You got the hit when it counted. The rest was even.' : 'They got the hit when it counted. The rest was even.'; } }),
-  volleyball: mkLens({ id: 'volleyball', unit: 'run of points', start: 'First serve', ground: 'court', cols: ['K', 'A', 'Dig', 'Ace', 'Blk', 'Err'],
-    words: { scoring: 'Hitting', playmaking: 'Passing', defense: 'Blocking', rebounding: 'Digging', athleticism: 'Every number', iq: 'IQ' },
-    nick: { scoring: 'The Cannon', playmaking: 'The Setter', defense: 'The Roof', rebounding: 'The Floor General', athleticism: 'The Rocket', iq: 'The Professor' },
-    names: { pts: 'kills', ast: 'assists', reb: 'digs', stl: 'aces', blk: 'blocks', to: 'errors', shift: 'for every set you win by', win: 'Win a match' },
-    extra: [[/\bshot better\b/g, 'hit better']],
-    how: 'Best of three sets to 15, win by two. Every rally is a point. A hit lands on Hitting and Passing against their Blocking and Digging. A ball that does not land can be blocked back or dug up, and then they hit. An ace is the server\u2019s Hitting against their Passing. IQ keeps hits in.',
-    kick: { kill: 'Kill', ace: 'Ace', block: 'Block', out: 'Hit out', fault: 'Serve out' },
-    small: (p) => `${p.ev === 'kill' && p.other ? `set ${p.other} · ` : p.ev === 'block' ? `on ${p.other} · ` : ''}set ${p.set}${p.setEnd ? ' is over' : ''}`,
-    forDefense: ['out', 'fault'], moments: (p) => p.big,
-    why: (who, won, A, B) => { const e = [['pts', 6, `${who} hit through: ${A.pts} kills to ${B.pts}.`], ['blk', 2.5, `${who} owned the net: ${A.blk} blocks to ${B.blk}.`], ['stl', 2, `${who} served them off the court: ${A.stl} aces to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
-      return e[0] >= 0.6 ? e[1] : won ? 'You won the long rallies. The rest was even.' : 'They won the long rallies. The rest was even.'; } }),
-};
 const lens = () => (L?.sport && LENS[L.sport]) || null;
 const W = new Proxy(HOOPS_W, { get: (t, k) => lens()?.words[k] ?? t[k] });
 // The numbers a card shows: hoops' six, or the five places this sport has a number in. It behaves as a list.
 const ATTRS = new Proxy(PLACES6, { get: (t, k) => { const list = lens()?.places || t, v = list[k]; return typeof v === 'function' ? v.bind(list) : v; } });
 // Hoops words left in a sentence, swapped as the page is written. Only the words between tags are touched, never a tag.
-function sportText(html) { const x = lens(); if (!x || !html) return html;
-  return html.split(/(<[^>]*>)/).map((seg) => { if (!seg || seg[0] === '<') return seg; const bare = seg.trim(); if (x.exact[bare] != null) return seg.replace(bare, x.exact[bare]); let t = seg; for (const [re, to] of x.text) t = t.replace(re, to); return t; }).join(''); }
+const sportText = (html) => textThrough(lens(), html);
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let L = localStorage.getItem('draft-hoops-shared') ? null : openSolo(); rooted();
 const ui = { who: 'solo', sport: 'hoops', set: { order: 'snake', seconds: 30, cap: 120, series: 1, auto: false }, teamView: 'Athletes', tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
@@ -219,7 +158,7 @@ const xOf = (n) => '×' + n.toFixed(3).replace(/0$/, '');
 const coachX = (c) => { const m = coachMult(c) || {}; return ATTRS.map((k) => [k, m[k] ?? 1, c.cat?.[k] || 0]); };
 const confChip = (c) => `<span class="chip ${confOf(c) === 1 ? 'o' : 'f'}" style="--c:var(--${['down', 'ink', 'up'][confOf(c)]})">${CONF_WORDS[confOf(c)]} confidence</span>`;
 const pips = (n) => `<span class="pips" aria-label="step ${n} of 3">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
-const coachLine = (c) => (SYSTEMS[c.system] ? `<div class="cz"><span class="chip f" style="--c:var(--${c.favors})">${SYSTEMS[c.system].name}</span>${c.cat ? confChip(c) : ''}</div><small>${COACH_KINDS[coachFace(c)]} · ${esc(SYSTEMS[c.system].line)}</small>${c.cat ? `<div class="chips" style="margin-top:5px">${coachX(c).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]).slice(0, 3).map(([k, x]) => `<span class="chip o" style="--c:var(--${k})">${W[k]} ${xOf(x)}</span>`).join('')}</div>` : ''}` : `<small>${COACH_KINDS[coachFace(c)]} · ${esc(c.line)}</small>`);
+const coachLine = (c) => (SYSTEMS[c.system] ? `<div class="cz"><span class="chip f" style="--c:var(--${c.favors})">${SYSTEMS[c.system].name}</span>${c.cat ? confChip(c) : ''}</div><small>${COACH_KINDS[coachFace(c)]} · ${esc(lens() ? `Your ${W[SYSTEMS[c.system].favors]} counts a little more.` : SYSTEMS[c.system].line)}</small>${c.cat ? `<div class="chips" style="margin-top:5px">${coachX(c).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]).slice(0, 3).map(([k, x]) => `<span class="chip o" style="--c:var(--${k})">${W[k]} ${xOf(x)}</span>`).join('')}</div>` : ''}` : `<small>${COACH_KINDS[coachFace(c)]} · ${esc(c.line)}</small>`);
 const ruleChips = (c) => { const w = Object.entries(RULES[c.rule]?.weigh || {}); return w.length ? `<div class="chips" style="margin-top:5px">${w.map(([k, v]) => `<span class="chip ${v >= 1 ? 'f' : 'o'}" style="--c:var(--${k})">${W[k]} counts ${v === 0 ? 'for nothing' : v >= 1 ? '+' + Math.round((v - 1) * 100) + '%' : '−' + Math.round((1 - v) * 100) + '%'}</span>`).join('')}</div>` : ''; };
 const cardLine = (c) => c.kind === 'region' ? `<div class="chips" style="margin-top:5px">${floorChips(c)}</div><small>${c.crowd[0].toUpperCase() + c.crowd.slice(1)} crowd · trains ${W[c.trains]}</small>` : c.kind === 'coach' ? coachLine(c) : `<small>${esc(RULES[c.rule]?.line || c.line)}</small>${ruleChips(c)}${RULES[c.rule]?.suits ? `<small style="margin-top:4px">${esc(RULES[c.rule].suits)}</small>` : ''}`;
 const kindCard = (c, right = '') => `<div class="kc"><div style="display:flex;align-items:center">${emblem(c)}</div><div><b>${esc(c.kind === 'rule' ? RULES[c.rule]?.name || c.name : c.name)}</b>${cardLine(c)}</div><div class="rt">${right}</div></div>`;
@@ -354,7 +293,7 @@ function joinScreen() {
   if (!ui.manager && MANAGERS.length) ui.manager = MANAGERS[Math.floor(Math.random() * MANAGERS.length)].id;   // Join is never grayed out: a manager is chosen, and can be changed
   const ch = MANAGERS.find((c) => c.id === ui.manager), n = (x, t, done) => `<div class="eye"><span>${t}</span><span>${done ? 'done' : 'step ' + x}</span></div>`;
   return `<div class="top"><b>Join a league</b><span>code ${esc(ui.joinCode)}</span></div>
-  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Hoops league')}</b>
+  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Sports league')}</b>
     <div class="dim sm-t" style="margin-top:6px">${bad ? `No league has the code ${esc(ui.joinCode)}. Check it with whoever sent it.` : people.length ? `${people.map((x) => esc(x.name)).join(', ')} ${people.length === 1 ? 'is' : 'are'} in. You get your own franchise to run on this phone.` : 'You get your own franchise to run on this phone.'}</div></div>
   ${bad ? `<div class="card"><div class="cap" style="margin-bottom:8px">Type the code again</div><div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode)}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Try it</button></div></div>`
   : !blv ? `<div class="card">${n(1, 'Sign in')}<b style="font-size:17px;display:block;margin-bottom:6px">So you can keep playing your team.</b><div class="sm-t" style="margin-bottom:10px">A league runs for weeks. Signing in is what saves your franchise to you, so it is still yours tomorrow, on a new phone, or if this page closes.</div>
@@ -409,8 +348,8 @@ function newYear() {
 function start() {
   if (ui.joinCode && !L) return joinScreen();
   const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv), have = SOLO.length + shared.length > 0, making = !have || ui.making || !!ui.joinCode;
-  return `<div class="top"><b>Draft Hoops</b><span>Made-up basketball</span></div>
-  <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Draft eight athletes, a region, a head coach and three house rules. Athletes make each other better or worse. Build the five that fits.</div></div>
+  return `<div class="top"><b>Draft Sports</b><span>Five made-up sports</span></div>
+  <div class="card dark"><b style="font-size:17px">Run a franchise.</b><div class="dim" style="margin-top:4px">Hoops, football, Diamond, soccer and volleyball. Draft a squad, a region, a head coach and three house rules. Athletes make each other better or worse. Build the side that fits.</div></div>
   ${have ? `<div class="card"><div class="eye"><span>Your leagues</span><span>${SOLO.length + shared.length} · you can be in several</span></div>
     ${[...SOLO].sort((a, b) => (b.lid === ui.last) - (a.lid === ui.last)).map((x) => `<div class="r" style="grid-template-columns:1fr auto auto"><button style="all:unset;cursor:pointer;display:block" data-act="open" data-v="${x.lid}"><b>${esc(x.name || 'My league')}</b><small>${esc(x.team || '')} · season ${x.season || 1} · just you${x.lid === ui.last ? ' · last played' : ''}</small></button><button class="chip" style="cursor:pointer" data-act="forget" data-v="${x.lid}">Remove</button><button class="btn sm" data-act="open" data-v="${x.lid}">Open</button></div>`).join('')}
     ${shared.map((x) => `<button class="r" style="grid-template-columns:1fr auto" data-act="sharedopen" data-v="${x.code}:${x.team_id}"><div><b>${esc(x.name)}</b><small>with other people${x.code === ui.last ? ' · last played' : ''}</small></div><span class="chip">${x.code}</span></button>`).join('')}</div>` : ''}
@@ -1200,7 +1139,7 @@ const acts = {
     api('create', { name: st.name || mine.name + ' league', team: mine.id, state: outgoing() }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] });
       if (lid) { localStorage.removeItem(slot(lid)); SOLO = SOLO.filter((x) => x.lid !== lid); localStorage.setItem(IDX, JSON.stringify(SOLO)); localStorage.removeItem(CUR); }
       say(`League code ${d.code}. Send it to your friends.`); }).catch((e) => { delete st.shared; delete st.host; delete mine.human; say(e.message); }); return 'wait'; },
-  sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Hoops', text: `Join my Draft Hoops league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
+  sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Sports', text: `Join my Draft Sports league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
   copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },

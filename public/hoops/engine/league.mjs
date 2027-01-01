@@ -190,6 +190,11 @@ export function cannotTake(league, team, card) {
   return null;
 }
 /** Take one card for one to three seasons. */
+/**
+ * A first contract (Miles 2026-12-31: "dont want to take too long"): nobody chooses years in a draft. An athlete's is read off
+ * their age, so contracts end in different summers; a region's and a coach's is one season, a tryout; a house rule's is two.
+ */
+export const firstContract = (c) => (c.kind === 'athlete' ? (c.age <= 24 ? 3 : c.age <= 29 ? 2 : 1) : c.kind === 'region' || c.kind === 'coach' ? 1 : 2);
 export function take(league, teamId, cardId, seasons = 2) {
   useSport(league.sport);
   const team = league.teams.find((t) => t.id === teamId), card = league.board.find((c) => c.id === cardId);
@@ -197,7 +202,7 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
   const why = cannotTake(league, team, card); if (why) throw new Error(why);
   const cheap = !fits(league, team, card) && minimumFor(league, team, card);
-  card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
+  card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : league.phase === 'draft' ? firstContract(card) : Math.min(3, Math.max(1, seasons));   // in a draft the card sets its own length if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
   league.board.splice(league.board.indexOf(card), 1);
   // when it was taken, for its card: a draft pick (season, round, pick) or signed as a free agent
   card.got = league.phase === 'draft' ? { season: league.season, pick: league.draft.pick + 1, round: Math.floor(league.draft.pick / league.teams.length) + 1, by: team.id } : { season: league.season, signed: true, by: team.id };

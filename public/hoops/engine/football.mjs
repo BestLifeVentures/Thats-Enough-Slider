@@ -3,7 +3,7 @@
 // are the same as hoops; only the game itself is football. Nothing here is real football: no league, team or player.
 // Agreed with Miles 2026-12-31 (BLV specs/OPEN_LIST.md, Draft Hoops football).
 
-import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK, registerSport, coachMult } from './game.mjs';
+import { rng, AVERAGE, PER_POINT, CROWD, TEAMWORK, registerSport, coachLift } from './game.mjs';
 
 export const F_ATTRS = ['skill', 'speed', 'tackling', 'strength', 'iq'];
 export const F_PLAY = 7, F_SQUAD = 10;
@@ -175,7 +175,7 @@ const asF = (a) => ({ id: a.id, name: a.name, teamwork: a.teamwork, ...Object.fr
 // A lift by place → by football number. A lift on the place football has no number in is spread over all five.
 const liftF = (by = {}, none = 0, join = (x, y) => x + y, part = (v) => v / F_ATTRS.length) => { const out = Object.fromEntries(F_ATTRS.map((k) => [k, none]));
   for (const [place, v] of Object.entries(by || {})) { if (F_KEY[place]) out[F_KEY[place]] = join(out[F_KEY[place]], v); else for (const k of F_ATTRS) out[k] = join(out[k], part(v)); } return out; };
-const multF = (c) => { const m = coachMult(c); return m ? liftF(m, 1, (x, y) => x * y, (v) => 1 + (v - 1) / F_ATTRS.length) : null; };
+const multF = (c) => { const m = coachLift(c); return m ? liftF(m, 1, (x, y) => x * y, (v) => 1 + (v - 1) / F_ATTRS.length) : null; };
 const settingF = (setting = {}) => ({ floor: liftF(setting.floor), crowd: setting.crowd, rules: setting.rules || {}, mults: [multF(setting.systems?.[0]), multF(setting.systems?.[1])] });
 
 /** One league game of football: the same call the league code makes for hoops. A side with no plan plays the one that suits it. */

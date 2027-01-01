@@ -2,13 +2,21 @@
 // play in (no sign-in; the server has already taken out everything private). With no code it shows the league kept on this device.
 import { standings, coached } from '../engine/season.mjs';
 import { seasonStats, onClock } from '../engine/league.mjs';
-import { RULES, overall, playGame } from '../engine/game.mjs';
-import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT, TEAM_COLORS, fillQr } from '../looks.js';
+import { RULES, overall, playGame, useSport } from '../engine/game.mjs';
+import '../engine/football.mjs'; import '../engine/soccer.mjs'; import '../engine/diamond.mjs'; import '../engine/volleyball.mjs';
+import { LENS, textIn } from '../lens.js';
+import { art, colorOf, faceUrl, kindOf, plusOf, coachUrl, MAP, COURT, TEAM_COLORS, fillQr, FIELDS, GROUND } from '../looks.js';
 
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const code = (new URLSearchParams(location.search).get('league') || '').toUpperCase();
 let L = null, members = [], version = -1, turn = 0, shown = '', problem = '', rawSeen = null;
 const team = (id) => L.teams.find((t) => t.id === id);
+// The sport on this screen. A league with several shows the one named in the address (?sport=), else one that is drafting, else its first.
+const wantSport = new URLSearchParams(location.search).get('sport');
+function pickSport() { if (!L) return; const R = L, more = R.more || {}, id = wantSport && (more[wantSport] || (R.sport || 'hoops') === wantSport) ? wantSport : Object.keys(more).find((k) => more[k].phase === 'draft' && R.phase !== 'draft');
+  if (id && more[id]) L = { ...more[id], name: R.name }; useSport(L.sport); }
+const X = () => (L?.sport && LENS[L.sport]) || null;
+const field = () => `<div class="lcourt" style="${L.sport ? `background:${GROUND[L.sport]}` : ''}">${FIELDS[L.sport || 'hoops']}`;
 const owner = (t) => members.find((m) => m.team_id === t.id)?.name || (t.human ? t.owner : t.you ? 'You' : 'Computer');
 const all = () => L.teams.flatMap((t) => t.athletes.map((a) => ({ a, t })));
 const face = (a, t, px) => `<img class="face" src="${faceUrl(a, 240, colorOf(t))}" width="${px}" height="${px}" alt="">`;
@@ -23,8 +31,8 @@ addEventListener('resize', fit); fit();
 
 async function load() {
   try {
-    if (code) { const r = await fetch('/api/hoops/show?code=' + code), d = await r.json(); if (!r.ok) throw new Error(d.error || 'That league could not be shown.'); if (d.version !== version) { L = d.state; members = d.members || []; version = d.version; shown = ''; } L.name = d.name; problem = ''; }
-    else { const raw = localStorage.getItem('draft-hoops-league-v1'); if (raw !== rawSeen) { rawSeen = raw; L = raw ? JSON.parse(raw) : null; shown = ''; version = raw ? raw.length : -1; } if (!L) problem = 'No league on this device yet. Start one on your phone, or open this page with a league code.'; }
+    if (code) { const r = await fetch('/api/hoops/show?code=' + code), d = await r.json(); if (!r.ok) throw new Error(d.error || 'That league could not be shown.'); if (d.version !== version) { L = d.state; L.name = d.name; members = d.members || []; version = d.version; shown = ''; pickSport(); } problem = ''; }
+    else { const raw = localStorage.getItem('draft-hoops-league-v1'); if (raw !== rawSeen) { rawSeen = raw; L = raw ? JSON.parse(raw) : null; shown = ''; version = raw ? raw.length : -1; pickSport(); } if (!L) problem = 'No league on this device yet. Start one on your phone, or open this page with a league code.'; }
   } catch (e) { problem = e.message; }
   notice(); draw();
 }
@@ -109,7 +117,7 @@ function startLive(g, opt = {}) {
     const full = playGame(five(h, g.fives[0]), five(a, g.fives[1]), g.setting, g.seed, { log: true }), end = full.plays[full.plays.length - 1]?.score;
     if (!end || end[0] !== g.score[0] || end[1] !== g.score[1]) return null;   // the fives have changed since: never show a different game
     const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
-    const moments = full.plays.filter((p) => p.ev !== 'miss' && p.ev !== 'dreb'), run = ++liveRun;
+    const moments = full.plays.filter(X()?.moments || ((p) => p.ev !== 'miss' && p.ev !== 'dreb')), run = ++liveRun;
     LIVE = { key: g.seed + ':' + g.home, h, a, plays: moments, i: Math.min(opt.i || 0, moments.length), done: false, faces, po: g.po || null, ms: opt.ms || 520, paused: !!opt.paused, fives: [five(h, g.fives[0]), five(a, g.fives[1])], stat: full.stat, score: end };
     // one run at a time: a newer start (the organizer changed speed, paused, or picked another game) retires the older one
     const step = () => { if (!LIVE || run !== liveRun || LIVE.paused) return;
@@ -149,19 +157,19 @@ async function togPoll() {
 setInterval(togPoll, 900);
 function togPanel() {
   const { h, a, list, k, faces } = TOG, cur = list[k - 1], prev = list[k - 2], sc = cur ? cur.ev[cur.ev.length - 1].score : [0, 0], was = prev ? prev.ev[prev.ev.length - 1].score : [0, 0], cols = [colorOf(h), colorOf(a)], T = [h, a], done = k >= list.length;
-  const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score' }[p.ev] || '', small = p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '', good = ['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side;
+  const line = (p) => { const kick = { steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', score: 'Score', ...(X()?.kick || {}) }[p.ev] || '', small = X()?.kick?.[p.ev] ? X().small(p) : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '', good = ['steal', 'block', 'miss', 'dreb', ...(X()?.forDefense || [])].includes(p.ev) ? 1 - p.side : p.side;
     return `<div class="tl">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : '<i></i>'}<div><div class="lk" style="color:#${cols[good]}">${kick}</div><div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[p.side]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}</div></div>`; };
   const side = (n) => `<div class="lt ${n ? 'rt' : ''} ${cur && cur.side === n && !done ? 'has' : ''}" style="--c:#${cols[n]}"><i style="background:#${cols[n]}"></i><div><b>${esc(T[n].name)}</b><small>${cur && cur.side === n && !done ? 'has the ball' : esc(isHuman(T[n]) ? owner(T[n]) : T[n].region?.name || '')}</small></div></div>`;
   return `<div class="live"><div class="lsb">${side(0)}<div class="lsc num"><span class="${sc[0] > was[0] ? 'up' : ''}">${sc[0]}</span><em>${done ? 'Final' : cur ? `${cur.pos} of ${list[list.length - 1].pos}` : 'Tip-off'}</em><span class="${sc[1] > was[1] ? 'up' : ''}">${sc[1]}</span></div>${side(1)}</div>
-  <div class="lcourt">${COURT}<div class="tpop" data-k="${k}">${done ? `<div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div>` : cur ? `<div class="tk">Possession ${cur.pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="ln dim">Tip-off</div><div class="ls">The organizer taps through the game.</div>`}</div></div></div>`;
+  ${field()}<div class="tpop" data-k="${k}">${done ? `<div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div>` : cur ? `<div class="tk">Possession ${cur.pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="ln dim">Tip-off</div><div class="ls">The organizer taps through the game.</div>`}</div></div></div>`;
 }
 function livePanel() {
-  const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], d = p ? [sc[0] - prev[0], sc[1] - prev[1]] : [0, 0], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
-  const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound' }[p.ev] || '') : '', small = !p ? '' : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
+  const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], was2 = plays[i - 2], d = !p ? [0, 0] : p.total ? [p.total[0] - (was2?.total?.[0] || 0) > 0 ? 1 : 0, p.total[1] - (was2?.total?.[1] || 0) > 0 ? 1 : 0] : [sc[0] - prev[0], sc[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
+  const kick = p ? ({ steal: 'Steal', block: 'Block', reb: 'Rebound', miss: 'Miss', dreb: 'Rebound', ...(X()?.kick || {}) }[p.ev] || '') : '', small = !p ? '' : X()?.kick?.[p.ev] ? X().small(p) : p.ev === 'score' ? (p.other ? `assist ${p.other}` : '') : p.ev === 'steal' ? `from ${p.other}` : p.ev === 'block' ? `on ${p.other}` : p.ev === 'reb' ? 'second try' : p.ev === 'miss' ? `rebound ${p.other}` : p.ev === 'dreb' ? 'takes it back' : '';
   const good = p ? (['steal', 'block', 'miss', 'dreb'].includes(p.ev) ? 1 - p.side : p.side) : 0, lastPos = plays[plays.length - 1]?.pos, at = who >= 0 ? who : good;
   const side = (t, n) => `<div class="lt ${n ? 'rt' : ''}"><i style="background:#${cols[n]}"></i><div><b>${esc(t.name)}</b><small>${esc(isHuman(t) ? owner(t) : t.region?.name || '')}</small></div></div>`;
   return `<div class="live"><div class="lsb">${side(h, 0)}<div class="lsc num"><span>${sc[0]}</span><em>${done ? 'Final' : 'Live'}</em><span>${sc[1]}</span></div>${side(a, 1)}</div>
-  <div class="lcourt">${COURT}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
+  ${field()}${done ? `<div class="lpop mid"><div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div></div>`
     : p ? `<div class="lpop ${at ? 'r' : 'l'} ${faces[p.who] ? 'f' : ''}" data-i="${i}">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : ''}${kick ? `<div class="lk" style="color:#${cols[at]}">${kick}</div>` : ''}<div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[at]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}${who >= 0 ? `<div class="lp" style="background:#${cols[who]}">+${d[who]}</div>` : ''}</div>` : '<div class="lpop mid"><div class="ln dim">Tip-off</div></div>'}</div></div>`;
 }
 // The league on its map: a real manager's name sits over their region in the team's color. A franchise the computer runs shows
@@ -200,7 +208,7 @@ function resultsPanel() {
 }
 function leadersPanel() {
   const by = Object.values(seasonStats(L)).filter((s) => s.g >= Math.min(3, L.round)), people = Object.fromEntries(all().map((x) => [x.a.id, x]));
-  return `<div class="cols">${[['pts', 'Points'], ['ast', 'Assists'], ['reb', 'Rebounds'], ['stl', 'Steals'], ['blk', 'Blocks']].map(([k, name], c) => `<div class="col" style="animation-delay:${c * 70}ms"><h3>${name}</h3>${by.filter((s) => people[s.id]).sort((x, y) => y[k] / y.g - x[k] / x.g).slice(0, 4).map((s, n) => { const p = people[s.id];
+  return `<div class="cols">${[['pts', 'Points'], ['ast', 'Assists'], ['reb', 'Rebounds'], ['stl', 'Steals'], ['blk', 'Blocks']].map(([k, n0]) => [k, X() ? X().names[k][0].toUpperCase() + X().names[k].slice(1) : n0]).map(([k, name], c) => `<div class="col" style="animation-delay:${c * 70}ms"><h3>${name}</h3>${by.filter((s) => people[s.id]).sort((x, y) => y[k] / y.g - x[k] / x.g).slice(0, 4).map((s, n) => { const p = people[s.id];
     return `<div class="lead ${n ? '' : 'first'}">${face(p.a, p.t, n ? 64 : 96)}<div><b>${esc(p.a.name)}</b><small>${esc(p.t.name)} · ${kindOf(p.a)}</small></div><div class="v num">${per(s[k], s.g)}</div></div>`; }).join('')}</div>`).join('')}</div>`;
 }
 function draftPanel() {
@@ -251,17 +259,21 @@ const SETS = { lobby: [['Waiting for people', lobbyPanel]], draft: [['The draft'
   playoffs: [['Playoffs', playoffPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], summer: [['The season', awardsPanel], ['Final standings', standingsPanel], ['The league', mapPanel]], lottery: [['The season', awardsPanel], ['Next draft', orderPanel]] };
 
 function draw() {
-  if (!L) { $('#head').innerHTML = '<h1><small>Draft Hoops</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
+  if (!L) { $('#head').innerHTML = '<h1><small>Draft Sports</small>League screen</h1>'; if (!code && $('#enter')) return; $('#panel').innerHTML = code ? `<div class="wait">${esc(problem || 'Loading…')}</div>` : `<form class="enter" id="enter"><div class="k">Type your league's code</div><input id="lc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" autofocus><button>Show the league</button><p>The code is on your phone: open the league, then Help → Put it on a TV.</p></form>`;
     if (!code) { $('#enter').onsubmit = (e) => { e.preventDefault(); const v = $('#lc').value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) location.search = '?league=' + v; }; clearInterval(loading); } return; }
-  if (TOG) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(TOG.a.name)} at ${esc(TOG.h.name)}</h1><div class="at">Season ${L.season} · ${TOG.po?.final ? 'The final' : 'Playoffs'}${TOG.po?.game > 1 ? ' · game ' + TOG.po.game : ''}</div>`; const box = $('#panel'), old = box.querySelector('.tpop')?.dataset.k; box.classList.remove('still'); box.innerHTML = togPanel(); if (old && box.querySelector('.tpop')?.dataset.k === old) box.querySelector('.tpop').style.animation = 'none'; shown = 'tog'; return; }
-  if (LIVE?.stats) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Final · ${LIVE.po ? 'Playoffs' : `game ${L.round} of 22`}</div>`; if (shown !== 'stats' + LIVE.key) { $('#panel').classList.remove('still'); $('#panel').innerHTML = statsPanel(LIVE); shown = 'stats' + LIVE.key; } return; }
-  if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · ${LIVE.po ? 'Playoffs · round ' + (LIVE.po.round + 1) + (LIVE.po.game > 1 ? ' · game ' + LIVE.po.game : '') : `game ${L.round} of 22`}</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
+  if (TOG) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Sports')}</small>${esc(TOG.a.name)} at ${esc(TOG.h.name)}</h1><div class="at">Season ${L.season} · ${TOG.po?.final ? 'The final' : 'Playoffs'}${TOG.po?.game > 1 ? ' · game ' + TOG.po.game : ''}</div>`; const box = $('#panel'), old = box.querySelector('.tpop')?.dataset.k; box.classList.remove('still'); box.innerHTML = togPanel(); if (old && box.querySelector('.tpop')?.dataset.k === old) box.querySelector('.tpop').style.animation = 'none'; shown = 'tog'; return; }
+  if (LIVE?.stats) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Sports')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Final · ${LIVE.po ? 'Playoffs' : `game ${L.round} of 22`}</div>`; if (shown !== 'stats' + LIVE.key) { $('#panel').classList.remove('still'); $('#panel').innerHTML = statsPanel(LIVE); shown = 'stats' + LIVE.key; } return; }
+  if (LIVE) { $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Sports')}</small>${esc(LIVE.a.name)} at ${esc(LIVE.h.name)}</h1><div class="at">Season ${L.season} · ${LIVE.po ? 'Playoffs · round ' + (LIVE.po.round + 1) + (LIVE.po.game > 1 ? ' · game ' + LIVE.po.game : '') : `game ${L.round} of 22`}</div>`; const box = $('#panel'), old = box.querySelector('.lpop')?.dataset.i; box.innerHTML = livePanel(); if (old && box.querySelector('.lpop')?.dataset.i === old) box.querySelector('.lpop').style.animation = 'none'; shown = 'live'; return; }
   let set = SETS[L.phase] || SETS.season; if (L.phase === 'season' && !L.games.length) set = [set[0]];
   if (pin != null && (pin >= set.length || pinPhase !== L.phase)) pin = null;   // a new part of the season: back to turning
   const i = pin != null ? pin : L.phase === 'draft' && L.draft?.started !== false ? (turn % 3 === 2 ? 1 : 0) : L.phase === 'draft' ? 0 : turn % set.length, key = L.phase + i + ':' + version;
   screens = set.length;
-  $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Hoops')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
+  $('#head').innerHTML = `<h1><small>${esc(L.name || 'Draft Sports')}</small>${set[i][0]}</h1><div class="at">Season ${L.season} · ${L.phase === 'season' ? `${L.round} of 22 played` : L.phase}${code ? `<br>Join with <b>${code}</b>` : ''}</div>`;
   if (key !== shown || L.phase === 'draft') { const p = $('#panel'); const fresh = key !== shown; p.classList.toggle('still', !fresh); p.innerHTML = set[i][1](); if (fresh) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; } shown = key; fillQr(p); }
   $('#foot').innerHTML = `<span>jivelife.bestlifeventures.com/hoops</span>${code ? `<button data-sound class="snd ${sound ? 'on' : ''}">${sound ? 'Sound on' : 'Sound off'}</button>` : ''}<span class="pick">${set.length > 1 ? `<button data-pin="auto" class="${pin == null ? 'on' : ''}">Auto</button>${set.map(([name], n) => `<button data-pin="${n}" class="${n === i ? (pin == null ? 'now' : 'on') : ''}">${esc(name)}</button>`).join('')}` : ''}</span>`;
 }
 loading = setInterval(load, code ? 5000 : 2000); load(); setInterval(() => { turn++; draw(); }, 12000); setInterval(() => { if (L?.phase === 'draft') draw(); }, 1000);
+
+// A league of another sport: the words on screen go through its lens whenever the page is written.
+{ const go = () => { const x = X(); if (!x) return; obs.disconnect(); for (const id of ['#panel', '#head', '#moment', '#foot']) textIn(x, $(id)); watch(); };
+  const obs = new MutationObserver(go), watch = () => { for (const id of ['#panel', '#head', '#moment', '#foot']) { const el = $(id); if (el) obs.observe(el, { childList: true, subtree: true, characterData: true }); } }; watch(); }

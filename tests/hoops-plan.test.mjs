@@ -31,3 +31,23 @@ test('a franchise\'s plan goes into its games; a league where nobody set one pla
   const mine = gb.find((g) => g.home === 't0' || g.away === 't0'); assert.ok(mine.setting.plans.includes('inside'));
 });
 test('football names its own plans', () => { useSport('football'); assert.deepEqual(plansNow(), ['run', 'balanced', 'pass']); useSport(null); assert.deepEqual(plansNow(), HOOPS_PLANS); });
+
+import { firstContract } from '../public/hoops/engine/league.mjs';
+import { coachLift, coachMult, SYSTEM_LIFT } from '../public/hoops/engine/game.mjs';
+test('a first contract is read off the card: athletes by age, a region and a coach one season, a house rule two', () => {
+  assert.deepEqual([19, 24, 25, 29, 30, 33].map((age) => firstContract({ kind: 'athlete', age })), [3, 3, 2, 2, 1, 1]);
+  assert.equal(firstContract({ kind: 'region' }), 1); assert.equal(firstContract({ kind: 'coach' }), 1); assert.equal(firstContract({ kind: 'rule' }), 2);
+  const lg = autoDraft(foundLeague(6));
+  for (const t of lg.teams) { assert.equal(t.region.seasons, 1); assert.equal(t.coach.seasons, 1); for (const a of t.athletes) if (a.paid > 1) assert.equal(a.seasons, a.age <= 24 ? 3 : a.age <= 29 ? 2 : 1, a.name + ' ' + a.age); }
+  assert.ok(new Set(lg.teams.flatMap((t) => t.athletes.map((a) => a.seasons))).size === 3);   // contracts end in different summers
+});
+test('where a hoops play happened is for show: the game is the same game with it, and it fits the play', () => {
+  const A = five('a'), B = five('b'), plain = playGame(A, B, {}, 21), shown = playGame(A, B, {}, 21, { log: true });
+  assert.deepEqual(shown.score, plain.score); assert.deepEqual(shown.stat, plain.stat);
+  assert.deepEqual(shown.plays, playGame(A, B, {}, 21, { log: true }).plays);
+  for (const p of shown.plays) { assert.ok(p.x >= 40 && p.x <= 96 && p.y >= 16 && p.y <= 84, p.text); if (p.ev === 'score' && p.pts >= 3) assert.ok(p.x <= 72); if (p.ev === 'score' && p.pts === 2) assert.ok(p.x >= 78); }
+});
+test('a coach in another sport: the six numbers lift their places and the system lifts the one it favors a little more', () => {
+  const c = { system: 'press', conf: 50, cat: { scoring: 0, playmaking: 0, defense: 4, rebounding: 0, athleticism: 0, iq: 0 } };
+  const m = coachLift(c); assert.ok(Math.abs(m.defense - coachMult(c).defense * (1 + SYSTEM_LIFT * 2)) < 1e-9); assert.equal(m.scoring, 1); assert.equal(coachLift(null), null);
+});
