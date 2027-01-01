@@ -2,7 +2,8 @@
 // Every rule lives in ./engine; this file only shows it and passes choices in.
 import { ATTRS, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS } from './engine/game.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
-import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr } from './looks.js';
+import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
+import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, growAfterGame, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -20,7 +21,7 @@ const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.sha
 const W = { scoring: 'Scoring', playmaking: 'Playmaking', defense: 'Defense', rebounding: 'Rebounding', athleticism: 'Athleticism', iq: 'IQ' };
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let L = localStorage.getItem('draft-hoops-shared') ? null : openSolo();
-const ui = { who: 'solo', set: { order: 'snake', seconds: 30, cap: 120, series: 1, auto: false }, teamView: 'Athletes', tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
+const ui = { who: 'solo', sport: 'hoops', set: { order: 'snake', seconds: 30, cap: 120, series: 1, auto: false }, teamView: 'Athletes', tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
 // ---------- playing with other people: the league lives in the BLV database, reached through the game's own server ----------
 const SHARED_KEY = 'draft-hoops-shared';
 let blv = null; try { blv = JSON.parse(localStorage.getItem('world-blv') || 'null'); } catch {}
@@ -277,6 +278,15 @@ function joinScreen() {
   <button class="btn line" data-act="ownleague" style="margin-top:14px">I want to start my own league instead</button>`;
 }
 function joinLook() { const code = ui.joinCode; if (!code) return; fetch('/api/hoops/show?code=' + code).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => { if (ui.joinCode !== code) return; ui.joinInfo = ok ? { name: d.name, members: d.members || [] } : { error: true }; render(); }).catch(() => {}); }
+// One tile per sport: its field drawn as lines, its icon and its name. A sport that is not built yet says Coming.
+const sportTile = (id, on, act, note) => { const sp = SPORTS[id]; return `<button class="sp ${on ? 'on' : ''} ${sp.live ? '' : 'soon'}" data-act="${act}" data-v="${id}"><span class="spf" style="background:${GROUND[id]}">${FIELDS[id]}</span><span class="spn">${sportIcon(id)}<b>${sp.name}</b></span><small>${note || (sp.live ? 'Ready now' : 'Coming')}</small></button>`; };
+// The league's sports, on its home: the one it plays, and Add a sport.
+function sportsCard() {
+  const cur = leagueSport(L), rest = SPORT_ORDER.filter((id) => id !== cur.id);
+  return `<div class="card"><div class="eye"><span>This league's sports</span><span>add any time</span></div>
+  <div class="sps">${sportTile(cur.id, true, 'sportnow', `Playing · season ${L.season || 1}`)}<button class="sp add" data-act="addsport"><span class="spf plus"><i></i></span><span class="spn"><b>Add a sport</b></span><small>${ui.addSport ? 'Tap to close' : `${rest.length} on the way`}</small></button></div>
+  ${ui.addSport ? `<div class="sps" style="margin-top:9px">${rest.map((id) => sportTile(id, false, 'sport')).join('')}</div><div class="dim sm-t" style="margin-top:8px">Each sport gets its own draft and its own squad, with the same athletes you already know. ${esc(L.name || 'This league')} keeps playing ${cur.name.toLowerCase()} while you add one.</div>` : ''}</div>`;
+}
 function start() {
   if (ui.joinCode && !L) return joinScreen();
   const friends = ui.who === 'friends', shared = ui.mine || [], ok = ui.manager && (!friends || blv), have = SOLO.length + shared.length > 0, making = !have || ui.making || !!ui.joinCode;
@@ -287,18 +297,22 @@ function start() {
     ${shared.map((x) => `<button class="r" style="grid-template-columns:1fr auto" data-act="sharedopen" data-v="${x.code}:${x.team_id}"><div><b>${esc(x.name)}</b><small>with other people${x.code === ui.last ? ' · last played' : ''}</small></div><span class="chip">${x.code}</span></button>`).join('')}</div>` : ''}
   ${have && !making ? `<button class="btn hot" data-act="making">Start a new league</button><div class="dim sm-t c" style="margin:8px 0 14px">A new group, or one more by yourself. Your other leagues stay saved.</div>` : ''}
   ${making ? `<div class="card"><div class="eye"><span>Start a league</span><span>1 · the league</span></div>
+    <div class="sm-t" style="margin:0 0 10px"><b>One league, many sports.</b> Pick your first now, add more any time.</div>
     <input class="name" id="leaguename" maxlength="26" placeholder="Name the league" value="${esc(ui.leaguename || '')}" style="margin:0 0 12px">
     <div class="cap" style="margin-bottom:6px">Who is playing?</div>
     <div class="seg" style="margin-bottom:8px"><button class="${friends ? '' : 'on'}" data-act="who" data-v="solo">Just me</button><button class="${friends ? 'on' : ''}" data-act="who" data-v="friends">Me and friends</button></div>
     <div class="dim sm-t">${friends ? 'Up to 12 people, each with a franchise on their own phone. You get a code to send them. The computer runs every franchise nobody takes.' : 'You run one franchise and the computer runs the other eleven. You can invite people into it later.'}</div>
     ${friends && !blv ? '<button class="btn" data-act="signin" style="margin-top:10px">Sign in with BLV ID</button><div class="dim sm-t c" style="margin-top:6px">So the league knows which franchise is yours.</div>' : ''}</div>
-  <div class="card"><div class="eye"><span>Your team</span><span>2 · name and color</span></div>
+  <div class="card"><div class="eye"><span>Pick your first sport</span><span>2 · ${SPORTS[ui.sport].name}</span></div>
+    <div class="sps">${SPORT_ORDER.map((id) => sportTile(id, ui.sport === id, 'sport')).join('')}</div>
+    <div class="dim sm-t" style="margin-top:8px">Hoops is ready now. The others are on the way, and you add them to this same league when they land.</div></div>
+  <div class="card"><div class="eye"><span>Your team</span><span>3 · name and color</span></div>
     <input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="${esc(ui.teamname || '')}" style="margin:0">
     ${colorCard(ui.color, 'your athletes wear it')}</div>
-  <div class="card"><div class="eye"><span>Your manager</span><span>3 · ${ui.manager ? esc(MANAGERS.find((c) => c.id === ui.manager)?.name || '') : 'choose one'}</span></div><div class="mgrs">${MANAGERS.map((c) => `<button class="${ui.manager === c.id ? 'on' : ''}" data-act="manager" data-v="${c.id}"><img src="${c.portrait.replace('w_640', 'w_200')}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}</span><small>${mgrBest(mgrOf(c))[1]}</small></button>`).join('')}</div>
+  <div class="card"><div class="eye"><span>Your manager</span><span>4 · ${ui.manager ? esc(MANAGERS.find((c) => c.id === ui.manager)?.name || '') : 'choose one'}</span></div><div class="mgrs">${MANAGERS.map((c) => `<button class="${ui.manager === c.id ? 'on' : ''}" data-act="manager" data-v="${c.id}"><img src="${c.portrait.replace('w_640', 'w_200')}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}</span><small>${mgrBest(mgrOf(c))[1]}</small></button>`).join('')}</div>
   <div class="dim sm-t" style="margin-top:8px">Who you are sets where your four abilities start: Scouting, Dealing, Game plan, Development.${ui.manager ? '' : ' Tap one to see what it does.'}</div></div>
   ${(() => { const ch = MANAGERS.find((c) => c.id === ui.manager); return ch ? managerCard(mgrOf(ch), 'Your manager') : ''; })()}
-  <div class="card"><div class="eye"><span>League settings</span><span>4 · set before the draft</span></div>
+  <div class="card"><div class="eye"><span>League settings</span><span>5 · set before the draft</span></div>
     ${[['order', 'Draft order', [['snake', 'Snake'], ['straight', 'Same order']]], ['seconds', 'Time per pick', [[30, '30 s'], [60, '60 s'], [90, '90 s'], [0, 'No limit']]], ['cap', 'Cap', [[100, '100'], [120, '120'], [140, '140']]], ['series', 'Playoff rounds', [[1, '1 game'], [3, 'Best of 3'], [7, 'Best of 7']]], ['auto', 'Auto-draft my team', [[0, 'Off'], [1, 'On']]], ...(friends ? [['versus', 'Choose your five against other people', [[0, 'Off'], [1, 'On']]]] : [])].map(([k, label, opts]) => `<div class="setrow"><span>${label}</span><div class="seg">${opts.map(([v, n]) => `<button class="${String(k === 'auto' || k === 'versus' ? +!!ui.set[k] : ui.set[k]) === String(v) ? 'on' : ''}" data-act="set" data-v="${k}:${v}">${n}</button>`).join('')}</div></div>`).join('')}
     <div class="dim sm-t">Snake turns the order around each round. Later seasons draft in lottery order. Auto-draft can be switched on or off during the draft.${friends ? ' Choose your five: a season game between two of you waits for both to pick who plays, the way a playoff game does.' : ''}</div></div>
   <button class="btn hot" data-act="${friends ? 'sharednew' : 'found'}" ${ok ? '' : 'disabled'}>${friends ? 'Start the league and get a code' : 'Start the league'}</button>
@@ -522,15 +536,16 @@ function offersCard() {
 }
 function leagueScreen() {
   if (L.phase === 'lobby') return lobbyScreen();
-  if (L.phase === 'playoffs') return playoffScreen();
-  if (L.phase === 'summer') return summerScreen();
-  if (L.phase === 'lottery') return lotteryScreen();
+  // The league's sports sit at the foot of its home in every part of the year.
+  if (L.phase === 'playoffs') return playoffScreen() + sportsCard();
+  if (L.phase === 'summer') return summerScreen() + sportsCard();
+  if (L.phase === 'lottery') return lotteryScreen() + sportsCard();
   if (ui.vs && L.phase === 'season') return vsScreen();
   const table = standings(L), [sa, sb, i] = stretchSpan(), left = sb - L.round, m = me(), place = table.indexOf(m) + 1, games = myGames(), v = ui.lgView || 'Now';
     return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>${lgSeg()}${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}${v === 'Now' ? `
   <div class="card"><div class="eye"><span>${i >= 0 ? `Next · ${left} game${left > 1 ? 's' : ''} in this stretch` : 'Regular season over'}</span><span>you are ${place}${['st', 'nd', 'rd'][place - 1] || 'th'}</span></div>
     ${i >= 0 ? `<button class="btn hot" data-act="${isHost() ? 'play1' : 'play'}" ${cannotPlay(L) || !isHost() ? 'disabled' : ''}>${isHost() ? 'Sim next game' : 'The host plays the next games'}</button>${isHost() && toPerson() > 0 ? `<button class="btn line" data-act="simperson" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.simAsk === 'person' ? `Tap again: play ${toPerson()} game${toPerson() > 1 ? 's' : ''}` : 'Sim to the next game between two people'}</button>` : ''}${isHost() && 22 - L.round > 1 ? `<button class="btn line" data-act="skipseason" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.skipAsk ? `Tap again: play all ${22 - L.round} games left` : 'Sim all · to the end of the season'}</button>` : ''}<div class="dim sm-t c" style="margin-top:8px">Sim next game shows it on the court. ${toPerson() > 0 ? 'The second button stops before two people meet, so that game can be watched. ' : ''}Sim all plays every game left at once.</div><div class="dim sm-t c" style="margin-top:8px">${lineupOf(m) ? 'Your set lineup plays.' : 'The game puts your best five on the floor each game.'} Set your own on Team → Lineup. Athletes can change after any game.</div>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Start the playoffs' : 'The host starts the playoffs'}</button>`}</div>
-  ${vsCard()}${resultsCard(games, sa, i)}${seasonCard(games)}
+  ${vsCard()}${resultsCard(games, sa, i)}${seasonCard(games)}${sportsCard()}
   ${i >= 0 ? `<button class="card" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:11px" data-act="teamgo" data-v="Athletes"><div><b>Focus</b><div class="dim sm-t" style="margin-top:2px">${(m.focus || []).filter((f) => f?.id && m.athletes.some((x) => x.id === f.id)).map((f) => esc(m.athletes.find((x) => x.id === f.id).name.split(' ')[0]) + ' · ' + W[f.attr || 'scoring']).join(' · ') || 'Nobody yet. Choose who works on what.'}</div></div><span class="chip">Team</span></button>` : ''}
   ${L.growth?.changes?.length ? `<div class="card"><div class="eye"><span>Athlete changes · ${L.growth.round === L.round ? 'after the last game' : 'latest'}</span><span>${L.growth.changes.filter((c) => c.to > c.from).length} up · ${L.growth.changes.filter((c) => c.to < c.from).length} down in the league</span></div>${L.growth.changes.filter((c) => c.team === m.id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${esc(c.why)}</small></div><b class="num ${c.to > c.from ? 'up' : 'down'}" style="white-space:nowrap"><span style="color:var(--${c.attr})">${W[c.attr]}</span> ${c.from} → ${c.to}</b></div>`).join('') || '<div class="dim sm-t">None of your athletes changed this time.</div>'}</div>` : ''}
   ${L.shared ? offersCard() : ''}
@@ -1001,11 +1016,14 @@ function draftTick() {
 }
 const acts = {
   manager(v) { ui.manager = v; }, who(v) { ui.who = v; },
+  // Picking a sport. Only one that is built can be picked; the others say they are coming.
+  sport(v) { const sp = SPORTS[v]; if (!sp) return; if (sp.live) { ui.sport = v; return; } say(`${sp.name} is coming. Hoops is ready now.`); return 'wait'; },
+  addsport() { ui.addSport = !ui.addSport; }, sportnow() { ui.addSport = false; },
   signin() { signIn(); return 'wait'; },
   set(v) { const [k, x] = v.split(':'); ui.set[k] = k === 'order' ? x : k === 'auto' || k === 'versus' ? x === '1' : +x; ui.setTouched = true; },
   auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },
   sharednew() { const name = (ui.teamname || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager), lname = (ui.leaguename || '').trim() || name + ' league';
-    const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds } }), mine = st.teams.find((t) => t.you);
+    const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds } }), mine = st.teams.find((t) => t.you); st.sport = ui.sport;
     setManager(mine, ch); Object.assign(mine, { human: true, owner: blv.name, auto: !!ui.set.auto }); Object.assign(st, { shared: true, host: mine.id, phase: 'lobby', offers: [], summer: {} });
     api('create', { name: lname, team: mine.id, state: { ...st, teams: st.teams.map((t) => ({ ...t, you: undefined })) } }).then((d) => { SH = { code: d.code, version: d.version, team: mine.id }; adopt({ state: st, version: d.version, members: [{ team_id: mine.id, name: blv.name, me: true }] }); ui.tab = 'League'; render(); }).catch((e) => say(e.message)); return 'wait'; },
   joingo() { const v = ($('#joincode')?.value || '').trim().toUpperCase(); if (!/^[A-Z0-9]{6}$/.test(v)) throw new Error('A league code is six letters or numbers.'); ui.joinCode = v; ui.joinInfo = null; joinLook(); },
@@ -1038,7 +1056,7 @@ const acts = {
   tradeget(v) { const T = L.teams.find((t) => !t.you && assetsOf(L, t).some((c) => c.id === v)); if (!T) return; ui.sheet = ['trade', T.id]; ui.back = null; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
   cyc(v) { const c = ui.cycle || [], i = c.indexOf(ui.sheet[1]); if (i >= 0) ui.sheet = ['athlete', c[(i + +v + c.length) % c.length]]; },
   back() { ui.sheet = ui.back; ui.back = null; },
-  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
+  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set }); L.sport = ui.sport; L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
   voice(v) { ui.voice = v; liveSent = ''; if (v === 'phone' && VO) { VO.src = SILENT; VO.play().catch(() => {}); } render(); return 'wait'; },   // the tap is what lets a phone play sound later
