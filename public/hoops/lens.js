@@ -36,7 +36,7 @@ export const LENS = {
     names: { pts: 'goals', ast: 'assists', reb: 'shots', stl: 'tackles', blk: 'chances made', to: 'balls lost', shift: 'for every goal', win: 'Win by a goal or more' },
     extra: [[/\bshot better\b/g, 'took your chances']],
     how: 'Each side attacks about twelve times. An attack gets through on Passing and Speed against their Defending and Speed. If it does, the shot is Shooting against their Defending. About one attack in six is a goal. Level at the end, it goes to a shootout, five kicks each.',
-    kick: { goal: 'Goal', shot: 'Shot', stop: 'Won it', shootout: 'Shootout' },
+    kick: { goal: 'Goal', shot: 'Shot', stop: 'Won the ball', shootout: 'Shootout' },
     small: (p) => (p.ev === 'goal' ? (p.other ? `from ${p.other}` : '') : p.ev === 'shot' ? 'no goal' : p.ev === 'stop' ? `from ${p.other}` : p.ev === 'shootout' ? `${p.so[0]}–${p.so[1]} on kicks` : ''),
     forDefense: ['stop'],
     why: (who, won, A, B) => { const e = [['reb', 3, `${who} made more chances: ${A.reb} shots to ${B.reb}.`], ['stl', 3, `${who} won the ball: ${A.stl} tackles to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
@@ -52,7 +52,7 @@ export const LENS = {
     forDefense: ['k', 'out'], moments: () => true,   // every batter (Miles 2027-01-01: five plays and the game was over)
     why: (who, won, A, B) => { const e = [['ast', 1, `${who} hit it out: ${A.ast} home runs to ${B.ast}.`], ['pts', 3, `${who} out-hit ${won ? 'them' : 'you'}: ${A.pts} hits to ${B.pts}.`], ['blk', 3, `${who} threw better: ${A.blk} strikeouts to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
       return e[0] >= 0.6 ? e[1] : won ? 'You got the hit when it counted. The rest was even.' : 'They got the hit when it counted. The rest was even.'; } }),
-  volleyball: mkLens({ id: 'volleyball', abbr: { scoring: 'HIT', playmaking: 'PAS', defense: 'BLK', rebounding: 'DIG', iq: 'IQ', athleticism: 'ALL' }, systems: { careful: 'Smart shots', press: 'Big block', motion: 'Quick sets', shot: 'Heavy arms', glass: 'Scramble', wall: 'Conditioning', tempo: 'Fast pace', closer: 'Set point' }, unit: 'run of points', start: 'First serve', ground: 'court', cols: ['K', 'A', 'Dig', 'Ace', 'Blk', 'Err'],
+  volleyball: mkLens({ id: 'volleyball', abbr: { scoring: 'HIT', playmaking: 'PAS', defense: 'BLK', rebounding: 'DIG', iq: 'IQ', athleticism: 'ALL' }, systems: { careful: 'Placement', press: 'Big block', motion: 'Quick sets', shot: 'Heavy arms', glass: 'Scramble', wall: 'Conditioning', tempo: 'Fast pace', closer: 'Set point' }, unit: 'run of points', start: 'First serve', ground: 'court', cols: ['K', 'A', 'Dig', 'Ace', 'Blk', 'Err'],
     words: { scoring: 'Hitting', playmaking: 'Passing', defense: 'Blocking', rebounding: 'Digging', athleticism: 'Every number', iq: 'IQ' },
     nick: { scoring: 'The Cannon', playmaking: 'The Setter', defense: 'The Roof', rebounding: 'The Floor General', athleticism: 'The Rocket', iq: 'The Professor' },
     names: { pts: 'kills', ast: 'assists', reb: 'digs', stl: 'aces', blk: 'blocks', to: 'errors', shift: 'for every set you win by', win: 'Win a match' },
@@ -60,7 +60,7 @@ export const LENS = {
     how: 'Best of three sets to 15, win by two. Every rally is a point. A hit lands on Hitting and Passing against their Blocking and Digging. A ball that does not land can be blocked back or dug up, and then they hit. An ace is the server\u2019s Hitting against their Passing. IQ keeps hits in.',
     kick: { kill: 'Kill', ace: 'Ace', block: 'Block', out: 'Hit out', fault: 'Serve out' },
     small: (p) => `${p.ev === 'kill' && p.other ? `set ${p.other} · ` : p.ev === 'block' ? `on ${p.other} · ` : ''}set ${p.set}${p.setEnd ? ' is over' : ''}`,
-    forDefense: ['out', 'fault'], moments: (p) => p.big,
+    forDefense: ['out', 'fault'], moments: () => true,   // every rally, so the score never jumps (Miles 2027-01-01: the scoring was confusing)
     why: (who, won, A, B) => { const e = [['pts', 6, `${who} hit through: ${A.pts} kills to ${B.pts}.`], ['blk', 2.5, `${who} owned the net: ${A.blk} blocks to ${B.blk}.`], ['stl', 2, `${who} served them off the court: ${A.stl} aces to ${B.stl}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
       return e[0] >= 0.6 ? e[1] : won ? 'You won the long rallies. The rest was even.' : 'They won the long rallies. The rest was even.'; } }),
 };

@@ -162,7 +162,7 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
   // Where a play happened is for show (Miles 2026-12-31: "it could be random just a fun visual"): a place that fits the play,
   // from dice of its own, so the game is the same game with or without it and every screen shows the same spot.
   const r2 = log ? rng((seed ^ 0x9e3779b9) >>> 0) : null, between = (lo, hi) => Math.round(lo + r2() * (hi - lo));
-  const spot = (ev) => (ev?.ev === 'score' ? { x: ev.pts >= 3 ? between(60, 72) : between(78, 93) } : ev?.ev === 'miss' ? { x: between(64, 92) } : ev?.ev === 'block' ? { x: between(85, 93) } : ev?.ev === 'steal' ? { x: between(42, 72) } : { x: between(88, 95) });
+  const spot = (ev) => (ev?.ev === 'score' ? { x: ev.pts - (ev.plus || 0) >= 3 ? between(60, 72) : between(78, 93) } : ev?.ev === 'miss' ? { x: between(64, 92) } : ev?.ev === 'block' ? { x: between(85, 93) } : ev?.ev === 'steal' ? { x: between(42, 72) } : { x: between(88, 95) });
   const say = (side, text, ev) => { if (log) plays.push({ side, pos, text, score: [...score], ...ev, ...spot(ev), y: between(16, 84) }); };   // ev: what happened, for the court (kind, who, with)
   const sys = setting.systems || [null, null];
   const turn = (O, D, side, late = false) => {
@@ -193,7 +193,7 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
         if (r() < clamp(p)) {
           const pts = (tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2) + (passer && rules.passedPlus1 ? 1 : 0);
           hot[side] = shooter; score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;
-          return say(side, `${shooter.name}: ${pts} points${passer ? ` (assist ${passer.name})` : ''}`, { ev: 'score', who: shooter.name, other: passer?.name || null, pts });
+          return say(side, `${shooter.name}: ${pts} points${passer ? ` (assist ${passer.name})` : ''}`, { ev: 'score', who: shooter.name, other: passer?.name || null, pts, plus: passer && rules.passedPlus1 ? 1 : 0 });   // plus: the extra point a house rule added, so the screen can say so
         }
       }
       if (missed && tries < tryMax - 1 && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding * (rules.looseCoin ? 0.5 : 1) + 0.04 * on(mine, 'glass'))) {
