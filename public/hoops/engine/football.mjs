@@ -123,6 +123,7 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
   let pos = 0;
   const say = (side, text, ev) => { if (log) plays.push({ side, pos, text, score: [...score], ...ev }); };
   // Credit a drive's yards: some on the ground to a runner, the rest to catches; the defense makes the tackles.
+  let lastAir = null;
   const credit = (side, yards) => {
     const O = T[side], D = T[1 - side], g = PLANS[plans[side]] ?? 0.5;
     const ground = Math.round(yards * clamp(g + (r() - 0.5) * 0.3, 0.05, 0.95)), air = yards - ground;
@@ -131,6 +132,7 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
     while (left > 0) { catcher = pickBy(r, O, (a) => a.skill * 0.6 + a.speed * 0.4); const got = Math.min(left, 6 + Math.floor(r() * 14)); stat[catcher.id].yds += got; stat[catcher.id].rec++; left -= got; }
     for (let k = 0, n = 1 + Math.floor(yards / 14); k < n; k++) stat[pickBy(r, D, (a) => a.tackling).id].tkl++;
     line.yds[side] += yards;
+    lastAir = air > ground;   // how this drive moved most: through the air or on the ground (for the words only)
     return air > ground ? catcher : runner;
   };
   const drive = (side) => {
@@ -141,11 +143,11 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
     if (r() < pLost) {
       const yard = Math.round(FP.start + r() * 50), by = pickBy(r, T[1 - side], (a) => a.tackling * 0.6 + a.iq * 0.4), from = credit(side, yard - FP.start);
       stat[by.id].tka++; stat[from.id].gave++; line.lost[side]++;
-      if (rules.pickSix && r() < FP.pickSix) { score[1 - side] += 7; stat[by.id].td++; line.td[1 - side]++; return say(side, `${by.name} takes it away and runs it back. Touchdown.`, { ev: 'picksix', who: by.name, other: from.name, pts: 7, yard }); }
-      return say(side, `Takeaway: ${by.name} (from ${from.name})`, { ev: 'takeaway', who: by.name, other: from.name, yard });
+      if (rules.pickSix && r() < FP.pickSix) { score[1 - side] += 7; stat[by.id].td++; line.td[1 - side]++; return say(side, `${by.name} takes it away and runs it back. Touchdown.`, { ev: 'picksix', who: by.name, other: from.name, pts: 7, yard, air: lastAir }); }
+      return say(side, `${lastAir ? 'Interception' : 'Fumble'}: ${by.name} (from ${from.name})`, { ev: 'takeaway', who: by.name, other: from.name, yard, air: lastAir });
     }
     const pTd = clamp(FP.td + edge * FP.tdEdge, 0.04, 0.7), pFg = clamp(FP.fg + edge * FP.fgEdge, 0.05, 0.3), u = r();
-    if (u < pTd) { const who = credit(side, 100 - FP.start); score[side] += 7; stat[who.id].td++; line.td[side]++; return say(side, `Touchdown: ${who.name}`, { ev: 'td', who: who.name, pts: 7, yard: 100 }); }
+    if (u < pTd) { const who = credit(side, 100 - FP.start); score[side] += 7; stat[who.id].td++; line.td[side]++; return say(side, `Touchdown: ${who.name}`, { ev: 'td', who: who.name, pts: 7, yard: 100, air: lastAir }); }
     if (u < pTd + pFg) { const yard = Math.round(88 - 22 * ((u - pTd) / pFg)), who = credit(side, yard - FP.start); score[side] += 3; line.fg[side]++; return say(side, `Field goal. ${who.name} got them to the ${100 - yard}.`, { ev: 'fg', who: who.name, pts: 3, yard }); }
     // A punt: the nearer the roll was to scoring, the further the drive got before it stalled.
     const yard = Math.round(62 - 34 * ((u - pTd - pFg) / (1 - pTd - pFg))), who = credit(side, yard - FP.start), stop = pickBy(r, T[1 - side], (a) => a.tackling);

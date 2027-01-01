@@ -6,10 +6,10 @@ import { SPORTS } from './engine/sports.mjs';
 export const NUM = { 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve' }, cap1 = (w) => w[0].toUpperCase() + w.slice(1), ZW = '\u200b';
 // A word that must not be changed again by a later rule is written with an unseen break inside it.
 const keepWord = (w) => w.slice(0, 2) + ZW + w.slice(2);
-function mkLens({ id, words, nick, cols, ground = 'field', unit, start, how, kick, small, forDefense = [], why, moments, names, extra = [], systems = {}, abbr = {} }) {
+function mkLens({ id, words, nick, cols, ground = 'field', unit, start, how, kick, small, forDefense = [], why, moments, names, extra = [], systems = {}, abbr = {}, word = null }) {
   const sp = SPORTS[id], n = NUM[sp.play], q = NUM[sp.squad], list = sp.numbers.map((k) => sp.words[k]), said = list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
   const places = Object.keys(sp.places), [Pts, Ast, Reb, Stl, Blk, TO] = cols;
-  return { words, nick, places, how, kick, small, forDefense, why, moments, names, systems, abbr,
+  return { words, nick, places, how, kick, small, forDefense, why, moments, names, systems, abbr, word,
     exact: { Pts, Ast, Reb, Stl, Blk, TO, PTS: Pts.toUpperCase(), AST: Ast.toUpperCase(), REB: Reb.toUpperCase(), STL: Stl.toUpperCase(), BLK: Blk.toUpperCase(), 'Tip-off': start },
     text: [[/\bScoring, Playmaking, Defense, Rebounding, Athleticism and IQ\b/g, said], [/\bSix things\b/g, 'Five things'], [/\bSix numbers\b/g, 'Five numbers'], [/\bsix numbers\b/g, keepWord('five') + ' numbers'], [/\ball six\b/g, 'all ' + keepWord('five')], [/\bthe five numbers\b/g, 'the ' + keepWord('five') + ' numbers'], [/\bMove the five numbers\b/g, 'Move the ' + keepWord('five') + ' numbers'],
       [/\bfive to eight\b/g, `${n} to ${q}`], [/\bfives\b/g, n + 's'], [/\bfive\b/g, n], [/\bFive\b/g, cap1(n)], [/\bthe 5 who\b/g, `the ${sp.play} who`], [/\btheir 8\b/g, `their ${sp.squad}`], [/\b8 athletes\b/g, `${sp.squad} athletes`], [/\beight\b/g, q],
@@ -18,14 +18,15 @@ function mkLens({ id, words, nick, cols, ground = 'field', unit, start, how, kic
       [/\bpoints a game\b/g, names.pts + ' a game'], [/\bassists\b/g, names.ast], [/\brebounds\b/g, names.reb], [/\bsteals\b/g, names.stl], [/\bblocks\b/g, names.blk], [/\blost balls\b/g, names.to], ...extra] };
 }
 export const LENS = {
-  football: mkLens({ id: 'football', abbr: { scoring: 'SKL', playmaking: 'SPD', defense: 'TKL', rebounding: 'STR', iq: 'IQ', athleticism: 'ALL' }, systems: { careful: 'Film room', press: 'Blitz', motion: 'Spread', shot: 'Playmakers', glass: 'Trenches', wall: 'Conditioning', tempo: 'No huddle', closer: 'Two-minute drill' }, unit: 'drive', start: 'Kickoff', cols: ['Yds', 'TD', 'Rec', 'Tka', 'Tkl', 'Lost'],
+  football: mkLens({ id: 'football', word: (p) => (p.ev === 'takeaway' && p.air != null ? (p.air ? 'Interception' : 'Fumble') : p.ev === 'picksix' && p.air === false ? 'Scoop and score' : null),   // said only when the game knows how the ball was lost
+    abbr: { scoring: 'SKL', playmaking: 'SPD', defense: 'TKL', rebounding: 'STR', iq: 'IQ', athleticism: 'ALL' }, systems: { careful: 'Film room', press: 'Blitz', motion: 'Spread', shot: 'Playmakers', glass: 'Trenches', wall: 'Conditioning', tempo: 'No huddle', closer: 'Two-minute drill' }, unit: 'drive', start: 'Kickoff', cols: ['Yds', 'TD', 'Rec', 'Tka', 'Tkl', 'Lost'],
     words: { scoring: 'Skill', playmaking: 'Speed', defense: 'Tackling', rebounding: 'Strength', athleticism: 'Every number', iq: 'IQ' },
     nick: { scoring: 'The Playmaker', playmaking: 'The Burner', defense: 'The Hammer', rebounding: 'The Bull', athleticism: 'The Rocket', iq: 'The Professor' },
     names: { pts: 'yards', ast: 'touchdowns', reb: 'catches', stl: 'takeaways', blk: 'tackles', to: 'giveaways', shift: 'for every 7 points', win: 'Win by 7 or more' },
     extra: [[/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
     how: 'Each team has the ball ten times. A drive ends in a touchdown (7), a field goal (3), a punt or a takeaway. On the ground it is your Strength and Speed against their Strength and Tackling. In the air it is your Skill and Speed against their Tackling and Speed. IQ keeps the ball safe. Level at the end, both sides get one more drive.',
     kick: { td: 'Touchdown', fg: 'Field goal', punt: 'Punt', takeaway: 'Turnover', picksix: 'Pick six' },
-    small: (p) => (p.ev === 'punt' ? `stopped ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : ''),
+    small: (p) => (p.ev === 'punt' ? `tackled ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : p.ev === 'td' && p.air != null ? (p.air ? 'on a catch' : 'on the ground') : ''),
     forDefense: ['punt', 'takeaway', 'picksix'],
     why: (who, won, A, B) => { const e = [['stl', 1, `${who} took the ball away: ${A.stl} takeaways to ${B.stl}.`], ['pts', 60, `${who} moved the ball: ${A.pts} yards to ${B.pts}.`], ['blk', 8, `${who} hit harder: ${A.blk} tackles to ${B.blk}.`]].map(([k, per, line]) => [(A[k] - B[k]) / per, line]).sort((x, y) => y[0] - x[0])[0];
       return e[0] >= 0.5 ? e[1] : won ? 'You finished your drives. The rest was even.' : 'They finished their drives. The rest was even.'; } }),
