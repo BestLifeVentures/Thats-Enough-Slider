@@ -143,7 +143,7 @@ export function playFootball(home, away, setting = {}, seed = 1, { log = false }
     if (r() < pLost) {
       const yard = Math.round(FP.start + r() * 50), by = pickBy(r, T[1 - side], (a) => a.tackling * 0.6 + a.iq * 0.4), from = credit(side, yard - FP.start);
       stat[by.id].tka++; stat[from.id].gave++; line.lost[side]++;
-      if (rules.pickSix && r() < FP.pickSix) { score[1 - side] += 7; stat[by.id].td++; line.td[1 - side]++; return say(side, `${by.name} takes it away and runs it back. Touchdown.`, { ev: 'picksix', who: by.name, other: from.name, pts: 7, yard, air: lastAir }); }
+      if (rules.pickSix && r() < FP.pickSix) { score[1 - side] += 7; stat[by.id].td++; line.td[1 - side]++; return say(side, `${by.name} takes it away and runs it back. Touchdown.`, { ev: 'picksix', who: by.name, other: from.name, pts: 7, yard, air: lastAir, rule: 'pickSix' }); }
       return say(side, `${lastAir ? 'Interception' : 'Fumble'}: ${by.name} (from ${from.name})`, { ev: 'takeaway', who: by.name, other: from.name, yard, air: lastAir });
     }
     const pTd = clamp(FP.td + edge * FP.tdEdge, 0.04, 0.7), pFg = clamp(FP.fg + edge * FP.fgEdge, 0.05, 0.3), u = r();

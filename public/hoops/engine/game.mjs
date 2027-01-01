@@ -193,7 +193,7 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
         if (r() < clamp(p)) {
           const pts = (tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2) + (passer && rules.passedPlus1 ? 1 : 0);
           hot[side] = shooter; score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;
-          return say(side, `${shooter.name}: ${pts} points${passer ? ` (assist ${passer.name})` : ''}`, { ev: 'score', who: shooter.name, other: passer?.name || null, pts, plus: passer && rules.passedPlus1 ? 1 : 0 });   // plus: the extra point a house rule added, so the screen can say so
+          return say(side, `${shooter.name}: ${pts} points${passer ? ` (assist ${passer.name})` : ''}`, { ev: 'score', who: shooter.name, other: passer?.name || null, pts, plus: passer && rules.passedPlus1 ? 1 : 0, rule: passer && rules.passedPlus1 ? 'passedPlus1' : tries > 0 && rules.secondTries3 ? 'secondTries3' : undefined });   // plus: the extra point a house rule added, so the screen can say so
         }
       }
       if (missed && tries < tryMax - 1 && r() < clamp(P.loose + (avg(O, 'rebounding') - avg(D, 'rebounding')) * P.looseRebounding * (rules.looseCoin ? 0.5 : 1) + 0.04 * on(mine, 'glass'))) {
