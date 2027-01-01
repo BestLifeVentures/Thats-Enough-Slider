@@ -221,7 +221,7 @@ function draftPanel() {
   return `<div class="split"><div class="big"><div class="k">On the clock · pick ${L.draft.pick + 1}</div><div class="t">${t ? esc(team(t.id).name) : 'Draft over'}</div><div class="o">${t ? esc(owner(team(t.id))) : ''}</div>${left != null && t ? `<div class="clock num ${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div>` : ''}
     ${next.length ? `<div class="upnext"><span>Up next</span>${next.map((x) => `<b>${esc(x.name)}</b>`).join('<i>›</i>')}</div>` : ''}
     <div class="fr">${L.teams.map((x) => `<div class="${t && x.id === t.id ? 'on' : ''}" style="--c:#${colorOf(x)}"><b>${esc(x.name)}</b><span class="num">${have(x)} of 13</span>${isHuman(x) ? `<small>${esc(owner(x))}</small>` : ''}</div>`).join('')}</div></div>
-  <div style="display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:22px;min-height:0"><div class="list"><h2>Last picks</h2>${L.log.slice(-4).reverse().map((x, n) => `<div class="item ${n ? '' : 'new'}"><div>${esc(x)}</div></div>`).join('') || '<div class="item dim">Nobody has picked yet.</div>'}</div>
+  <div style="display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:22px;min-height:0"><div class="list"><h2>Last picks</h2>${L.log.slice(-4).reverse().map((x, n) => `<div class="item ${n ? '' : 'new'}"><div>${esc(x.replace(/\d+\.\d{4,}/g, (v) => String(Math.round(v * 10) / 10)))}</div></div>`).join('') || '<div class="item dim">Nobody has picked yet.</div>'}</div>
   <div class="list"><h2>Best on the board</h2>${best.map((a) => `<div class="item">${face(a, null, 58)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · age ${a.age}</small></div><span class="r num">${overall(a)}</span></div>`).join('')}</div></div></div>`;
 }
 function lobbyPanel() {

@@ -214,13 +214,13 @@ export function take(league, teamId, cardId, seasons = 2) {
   if (league.phase === 'draft' && onClock(league) !== team) throw new Error('It is not your pick.');
   const why = cannotTake(league, team, card); if (why) throw new Error(why);
   const cheap = !fits(league, team, card) && minimumFor(league, team, card);
-  card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : league.phase === 'draft' ? firstContract(card) : Math.min(3, Math.max(1, seasons));   // in a draft the card sets its own length if (card.rookie) card.rookieSeason = league.season; card.rookie = false;
+  card.paid = cheap ? 1 : priceOf(league, card); card.seasons = cheap ? 1 : league.phase === 'draft' ? firstContract(card) : Math.min(3, Math.max(1, seasons)); if (card.rookie) card.rookieSeason = league.season; card.rookie = false;   // in a draft the card sets its own length
   league.board.splice(league.board.indexOf(card), 1);
   // when it was taken, for its card: a draft pick (season, round, pick) or signed as a free agent
   card.got = league.phase === 'draft' ? { season: league.season, pick: league.draft.pick + 1, round: Math.floor(league.draft.pick / league.teams.length) + 1, by: team.id } : { season: league.season, signed: true, by: team.id };
   if (card.kind === 'athlete') team.athletes.push(card); else if (card.kind === 'region') team.region = card; else if (card.kind === 'coach') { team.coach = card; if (card.cat && card.with !== team.id) { if (card.with) card.conf = 50; card.with = team.id; card.tenure = 0; card.strength = confOf(card) + 1; } delete card.unsigned; }
   else { team.rules.push(card); const ids = team.rules.map((c) => c.rule); team.home = [ids[0], ids[1] ?? ids[0]]; team.away = ids[2] ?? ids[0]; }
-  league.log.push(`${team.name} took ${card.name} for ${card.paid}.`);
+  league.log.push(`${team.name} took ${card.name} for ${Math.round(card.paid * 10) / 10}.`);
   if (league.phase === 'draft') (league.taken ||= []).push({ n: league.draft.pick + 1, team: team.id, kind: card.kind, id: card.id, name: card.name });   // every pick, in order, for the draft screen
   if (league.phase === 'draft') { league.draft.pick++; if (!onClock(league)) (league.phase = 'season', league.picks = {}); }
   return card;
