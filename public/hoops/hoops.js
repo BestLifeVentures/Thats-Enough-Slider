@@ -561,13 +561,13 @@ function draftScreen() {
   const list = src.sort((a, b) => fits(a) - fits(b) || (a.kind === 'athlete' ? 0 : 1) - (b.kind === 'athlete' ? 0 : 1) || (a.kind === 'athlete' && b.kind === 'athlete' ? rank(b) - rank(a) : a.name.localeCompare(b.name))).slice(0, 40);
   ui.listIds = list.filter((c) => c.kind === 'athlete').map((c) => c.id);   // the athlete card steps through this list
   const place = waiting ? L.draft.order.findIndex((id) => pickOwner(L, pickId(1, id)) === m.id) + 1 : 0, wv = ['Order', 'Setup', 'Invite', 'Athletes'].includes(ui.waitView) && (ui.waitView !== 'Invite' || L.shared) ? ui.waitView : 'Order';
-  const setRows = [['order', 'Draft order', [['snake', 'Snake'], ['straight', 'Same order']]], ['seconds', 'Time per pick', [[30, '30 s'], [60, '60 s'], [90, '90 s'], [0, 'No limit']]], ['cap', 'Cap', [[100, '100'], [120, '120'], [140, '140']]], ['series', 'Playoff rounds', [[1, '1 game'], [3, 'Best of 3'], [7, 'Best of 7']]]];
-  const setNow = (k) => (k === 'order' ? (L.draft.snake ? 'snake' : 'straight') : k === 'seconds' ? secs() : k === 'cap' ? capNow() : seriesOf());
-  const order = () => `<div class="card dark c"><b style="font-size:17px">${sportsIn().length > 1 ? SPORTS[L.sport || 'hoops'].name + ' draft' : 'The draft'} has not started</b><div class="dim sm-t" style="margin:4px 0 11px">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until it starts.</div>${isHost() ? '<button class="btn hot" data-act="begin">Start the draft</button>' : '<div class="dim">The host starts the draft.</div>'}</div>
+  const setRows = [['autoAll', 'Auto-draft', [[0, 'Each chooses'], [1, 'Everyone']]], ['order', 'Draft order', [['snake', 'Snake'], ['straight', 'Same order']]], ['seconds', 'Time per pick', [[30, '30 s'], [60, '60 s'], [90, '90 s'], [0, 'No limit']]], ['cap', 'Cap', [[100, '100'], [120, '120'], [140, '140']]], ['series', 'Playoff rounds', [[1, '1 game'], [3, 'Best of 3'], [7, 'Best of 7']]]];
+  const setNow = (k) => (k === 'autoAll' ? +!!L.set?.autoAll : k === 'order' ? (L.draft.snake ? 'snake' : 'straight') : k === 'seconds' ? secs() : k === 'cap' ? capNow() : seriesOf());
+  const order = () => `<div class="card dark c"><b style="font-size:17px">${sportsIn().length > 1 ? SPORTS[L.sport || 'hoops'].name + ' draft' : 'The draft'} has not started</b><div class="dim sm-t" style="margin:4px 0 11px">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until it starts.</div>${isHost() ? `<button class="btn hot" data-act="begin">${L.set?.autoAll ? 'Run the draft' : 'Start the draft'}</button>` : '<div class="dim">The host starts the draft.</div>'}</div>
     <div class="seg">${['Order', 'Setup', ...(L.shared ? ['Invite'] : []), 'Athletes'].map((v) => `<button class="${wv === v ? 'on' : ''}" data-act="waitview" data-v="${v}">${v}</button>`).join('')}</div>
     ${wv === 'Order' ? `<div class="card"><div class="eye"><span>Draft order</span><span>${L.season === 1 ? (L.draft.snake ? 'turns around each round' : 'the same every round') : 'from the lottery'}</span></div>${L.draft.order.map((id, i) => { const h = team(pickOwner(L, pickId(1, id))); return `<div class="slot"><span class="rank">${i + 1}</span><b>${esc(h.name)}</b><span class="dim sm-t">${h.id === m.id ? 'you' : h.id !== id ? 'pick from ' + esc(team(id).name) : human(h) ? esc(ownerOf(h)) : ''}</span></div>`; }).join('')}</div>` : ''}
-    ${wv === 'Setup' ? `<div class="card"><div class="eye"><span>How this draft works</span><span>${isHost() ? 'you set it' : 'the host sets it'}</span></div>${setRows.filter(([k]) => k !== 'order' || L.season === 1).map(([k, label, opts]) => `<div class="setrow"><span>${label}</span>${isHost() ? `<div class="seg">${opts.map(([v, n]) => `<button class="${String(setNow(k)) === String(v) ? 'on' : ''}" data-act="lset" data-v="${k}:${v}">${n}</button>`).join('')}</div>` : `<b style="margin-bottom:9px">${(opts.find(([v]) => String(v) === String(setNow(k))) || [0, ''])[1]}</b>`}</div>`).join('')}<div class="dim sm-t">These can change until the draft starts.</div></div>
-    <div class="card"><div class="eye"><span>Your picks</span><span>only you</span></div><div class="setrow"><span>Auto-draft my team</span><div class="seg">${[[0, 'Off'], [1, 'On']].map(([v, n]) => `<button class="${+!!m.auto === v ? 'on' : ''}" data-act="autoset" data-v="${v}">${n}</button>`).join('')}</div></div>${m.auto ? `<div class="seg" style="margin:0">${[['', 'Balanced'], ['now', 'Win now'], ['young', 'Build young']].map(([k, n]) => `<button class="${(m.autoPlan || '') === k ? 'on' : ''}" data-act="autoplan" data-v="${k}">${n}</button>`).join('')}</div>` : ''}</div>` : ''}
+    ${wv === 'Setup' ? `<div class="card"><div class="eye"><span>How this draft works</span><span>${isHost() ? 'you set it' : 'the host sets it'}</span></div>${setRows.filter(([k]) => (k !== 'order' || L.season === 1) && (k !== 'seconds' || !L.set?.autoAll)).map(([k, label, opts]) => `<div class="setrow"><span>${label}</span>${isHost() ? `<div class="seg">${opts.map(([v, n]) => `<button class="${String(setNow(k)) === String(v) ? 'on' : ''}" data-act="lset" data-v="${k}:${v}">${n}</button>`).join('')}</div>` : `<b style="margin-bottom:9px">${(opts.find(([v]) => String(v) === String(setNow(k))) || [0, ''])[1]}</b>`}</div>`).join('')}<div class="dim sm-t">${L.set?.autoAll ? 'Every team is picked for it the moment the draft starts. Nobody waits.' : 'These can change until the draft starts.'}</div></div>
+    <div class="card"><div class="eye"><span>Your picks</span><span>only you</span></div>${L.set?.autoAll ? '<div class="setrow"><span>How my team is picked</span></div>' : `<div class="setrow"><span>Auto-draft my team</span><div class="seg">${[[0, 'Off'], [1, 'On']].map(([v, n]) => `<button class="${+!!m.auto === v ? 'on' : ''}" data-act="autoset" data-v="${v}">${n}</button>`).join('')}</div></div>`}${m.auto || L.set?.autoAll ? `<div class="seg" style="margin:0">${[['', 'Balanced'], ['now', 'Win now'], ['young', 'Build young']].map(([k, n]) => `<button class="${(m.autoPlan || '') === k ? 'on' : ''}" data-act="autoplan" data-v="${k}">${n}</button>`).join('')}</div>` : ''}</div>` : ''}
     ${wv === 'Invite' ? inviteCard() + tvBtn() + onlineCard() : ''}`;
   const pct = noLimit() ? 100 : Math.min(100, Math.round((ui.clock / secs()) * 100));
   if (!free && fullNow()) return `<div class="top"><b>Draft</b><span>Season ${L.season} · pick ${L.draft.pick + 1}</span></div>
@@ -1135,6 +1135,13 @@ function draftTick() {
   clearTimeout(timer); draftBar(); if (!L || L.phase !== 'draft') return;
   if (L.draft.started === false) return;   // the order is on screen; nobody picks until Start (Miles 2026-12-30)
   const t = onClock(L); if (!t) { L.phase = 'season'; L.picks = {}; ui.tab = 'League'; save(); return render(); }
+  // Auto-draft for everyone (the host's setting, or every person turned theirs on): nobody is watching, so the rest of the draft
+  // is made in one go and saved once (Miles 2027-01-01: "it should just go immediate").
+  if (isHost() && (L.set?.autoAll || (L.shared ? L.teams.filter((x) => x.human).every((x) => x.auto) : me()?.auto))) {
+    if (pushing) { timer = setTimeout(draftTick, 200); return; }
+    let n = 0, x; while (L.phase === 'draft' && (x = onClock(L)) && n++ < 3000) autoPick(L, x.id);
+    if (L.phase === 'draft' && !onClock(L)) { L.phase = 'season'; L.picks = {}; } if (L.phase !== 'draft') { ui.tab = 'League'; if (L.set) delete L.set.autoAll; } else if (L.shared) L.draft.since = Date.now();
+    save(); return render(); }
   if (L.shared && L.phase === 'draft') {   // turns across phones: the host's phone picks for the computer, and for a person whose time ran out
     const since = L.draft.since || (L.draft.since = Date.now()), left = noLimit() ? 999 : Math.max(0, secs() - Math.floor((Date.now() - since) / 1000));
     if (isHost() && (t.you ? t.auto : !t.human || t.auto || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); const over = L.phase !== 'draft'; if (over) ui.tab = 'League'; save(); if (over || (ui.tab === 'Draft' && !ui.sheet)) render(); draftTick(); }, ui.fast || L.teams.filter((x) => x.human).every((x) => x.auto) ? 60 : 900); return; }   // every person on auto-draft: nobody is watching, so it runs straight through
@@ -1144,6 +1151,8 @@ function draftTick() {
   if (noLimit()) return;   // no clock: the draft waits for my pick
   timer = setTimeout(() => { ui.clock--; if (ui.clock <= 0) { autoPick(L, t.id); ui.clock = secs(); save(); render(); } else tickClock(secs()); draftTick(); }, 1000);
 }
+// The last person to turn auto-draft on is told what it does: with everyone on auto, the rest of the draft is made at once.
+const lastAutoOk = () => L.phase !== 'draft' || L.draft.started === false || L.teams.some((x) => x.id !== me().id && (L.shared ? x.human : x.you) && !x.auto) || confirm('Everyone is now on auto-draft. This will sim the rest of the draft right away.');
 const acts = {
   manager(v) { ui.manager = v; }, who(v) { ui.who = v; },
   // Picking a sport. Only one that is built can be picked; the others say they are coming.
@@ -1165,7 +1174,7 @@ const acts = {
   plan(v) { soft = true; const m = me(); if (v && !(!L.sport && v === 'balanced')) m.plan = v; else delete m.plan; },
   signin() { signIn(); return 'wait'; },
   set(v) { const [k, x] = v.split(':'); ui.set[k] = k === 'order' ? x : k === 'auto' || k === 'versus' ? x === '1' : +x; ui.setTouched = true; },
-  auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, autoplan(v) { if (v) me().autoPlan = v; else delete me().autoPlan; if (L.shared) push(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },
+  auto() { if (!me().auto && !lastAutoOk()) return 'wait'; me().auto = !me().auto; if (L.shared) push(); draftTick(); }, autoplan(v) { if (v) me().autoPlan = v; else delete me().autoPlan; if (L.shared) push(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },
   sharednew() { const name = (ui.teamname || 'Your team').trim(), ch = MANAGERS.find((c) => c.id === ui.manager), lname = (ui.leaguename || '').trim() || name + ' league';
     const st = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: lname, color: ui.color, set: { ...ui.set, seconds: ui.set.seconds === 30 && !ui.setTouched ? 60 : ui.set.seconds }, sport: ui.sport }), mine = st.teams.find((t) => t.you);
     setManager(mine, ch); Object.assign(mine, { human: true, owner: blv.name, auto: !!ui.set.auto }); Object.assign(st, { shared: true, host: mine.id, phase: 'lobby', offers: [], summer: {} });
@@ -1185,8 +1194,8 @@ const acts = {
   waitview(v) { ui.waitView = v; render(); return 'wait'; },
   // The host sets how a sport's draft works until it starts: each sport of a league keeps its own (Miles 2027-01-01).
   lset(v) { if (!isHost() || L.phase !== 'draft' || L.draft.started !== false) return 'wait'; const [k, x] = v.split(':'), n = +x; L.set ||= {};
-    if (k === 'order') { if (L.season !== 1) return 'wait'; L.set.order = x === 'straight' ? 'straight' : 'snake'; L.draft.snake = x !== 'straight'; } else if (SETTINGS[k]?.includes(n)) L.set[k] = n; else return 'wait'; ui.clock = secs(); },
-  autoset(v) { me().auto = v === '1'; },
+    if (k === 'autoAll') { if (n) L.set.autoAll = true; else delete L.set.autoAll; } else if (k === 'order') { if (L.season !== 1) return 'wait'; L.set.order = x === 'straight' ? 'straight' : 'snake'; L.draft.snake = x !== 'straight'; } else if (SETTINGS[k]?.includes(n)) L.set[k] = n; else return 'wait'; ui.clock = secs(); },
+  autoset(v) { if (v === '1' && !me().auto && !lastAutoOk()) return 'wait'; me().auto = v === '1'; },
   how() { ui.how = !ui.how; }, qr() { ui.qr = !ui.qr; },
   making() { ui.making = true; },
   home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ROOT = null; AT = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
