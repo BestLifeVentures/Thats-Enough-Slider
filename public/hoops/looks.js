@@ -9,10 +9,12 @@ export const KINDS = ('Bear,Owl,Otter,Fox,Wolf,Rabbit,Tiger,Raccoon,Eagle,Frog,P
   + 'Deer,Zebra,Horse,Bison,Ram,Goat,Llama,Camel,Bull,Pig,Sheep,Donkey,' + 'Hippo,Elephant,Walrus,Seal,Shark,Dolphin,Octopus,Crab,Turtle,Crocodile,Chameleon,Cobra,'
   + 'Squirrel,Hedgehog,Skunk,Beaver,Badger,Mouse,Hamster,Chipmunk,Porcupine,Mole,Armadillo,Bat,' + 'Chimpanzee,Orangutan,Mandrill,Lemur,Meerkat,Mongoose,Anteater,Tapir,Platypus,Wombat,Tasmanian devil,Capybara,'
   + 'Bulldog,Dalmatian,German shepherd,Poodle,Corgi,Greyhound,Tabby cat,Siamese cat,Black cat,Maine coon,Pug,Golden retriever,' + 'Orca,Narwhal,Manatee,Sea lion,Arctic hare,Musk ox,Reindeer,Yak,Elk,Gazelle,Warthog,Okapi,'
-  + 'Cougar,Wolverine,Ferret,Opossum,Aardvark,Highland cow,Water buffalo,Alpaca,Emu,Pangolin,Kiwi,Dairy cow,' + 'Iguana,Gecko,Komodo dragon,Salamander,Toad,Swan,Goose,Turkey,Vulture,Woodpecker,Bumblebee,Seagull').split(',');
+  + 'Cougar,Wolverine,Ferret,Opossum,Aardvark,Highland cow,Water buffalo,Alpaca,Emu,Pangolin,Kiwi,Dairy cow,' + 'Iguana,Gecko,Komodo dragon,Salamander,Toad,Swan,Goose,Turkey,Vulture,Woodpecker,Bumblebee,Seagull,'
+  + 'Jaguar,Bobcat,Jackal,Dingo,Honey badger,Weasel,Alligator,Tortoise,Python,Labrador,Doberman,Pit bull,' + 'Beagle,Boxer,Dachshund,Saint Bernard,Border collie,Chihuahua,Sphynx cat,Great Dane,Guinea pig,Rottweiler,Mule,Longhorn,'
+  + 'Beluga,Humpback whale,Stingray,Swordfish,Seahorse,Lobster,Squid,Pufferfish,Clownfish,Piranha,Rattlesnake,Jellyfish,' + 'Gibbon,Baboon,Spider monkey,Wildebeest,Calico cat,Shiba inu,Ladybug,Prairie dog,Grasshopper,Chinchilla,Cardinal,Hummingbird').split(',');
 export const TEAM_COLORS = { scoring: 'e4572e', playmaking: '2f6fde', defense: '6b4fd8', rebounding: '0f9aa8', athleticism: 'd99a00', iq: 'c2409a' };
 export const colorOf = (t) => t?.color || (t?.region ? TEAM_COLORS[plusOf(t.region)] : '9aa3b5');
-export const faceOf = (a) => (a.face != null ? a.face : [...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 5) % KINDS.length);
+export const faceOf = (a) => (a.face != null ? a.face : [...a.id].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 5) % 144);   // an athlete from before pictures were dealt keeps the one it had: the first 144 only
 export const kindOf = (a) => KINDS[faceOf(a)];
 export const faceUrl = (a, px, color) => { const f = faceOf(a), cell = f % 12; return `https://res.cloudinary.com/dj0spw2w8/image/upload/c_crop,x_${(cell % 4) * 362 + 8},y_${Math.floor(cell / 4) * 362 + 8},w_346,h_346/e_replace_color:${color}:70:ff00ff/c_scale,w_${px}/f_auto,q_auto/BLV%20Assets/Draft%20Hoops/Athletes/sheet-${String(Math.floor(f / 12) + 1).padStart(2, '0')}.png`; };
 // Head coaches: two sheets of twelve older animals in a polo with a whistle. The polo is the same magenta, so a coach wears the team color too.

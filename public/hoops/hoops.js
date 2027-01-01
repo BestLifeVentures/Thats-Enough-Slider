@@ -28,7 +28,7 @@ let SH = null; try { SH = JSON.parse(localStorage.getItem(SHARED_KEY) || 'null')
 let members = [], pushing = false, again = false, toast = '';
 // This page's build. The server will not save a league from an older one: it answers 426 and says to close and reopen, so
 // nobody plays a round on yesterday's game in a tab left open. The page does not reload by itself (Miles 2026-12-30).
-const BUILD = 2026123003;
+const BUILD = 2026123101;
 const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) throw new Error(d.error || 'The game has been updated. Close this page and open it again.'); if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
 const say = (t) => { toast = t; render(); setTimeout(() => { if (toast === t) { toast = ''; render(); } }, 3500); };
 const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-in/?return=' + encodeURIComponent(location.origin + '/hoops/' + (ui.joinCode ? '?league=' + ui.joinCode : '')); };
