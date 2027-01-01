@@ -5,6 +5,7 @@ import './engine/football.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
+import { peopleOf } from './engine/league.mjs';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, growAfterGame, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
 const KEY = 'draft-hoops-league-v1', PICK_SECONDS = 30;
@@ -16,6 +17,17 @@ let SOLO = readJ(IDX) || [];
 (() => { const old = readJ(KEY); if (!old || SOLO.length || localStorage.getItem('draft-hoops-moved')) return;   // the one league from before
   old.lid = 'L' + Date.now().toString(36); old.name ||= 'My first league';
   try { localStorage.setItem(slot(old.lid), JSON.stringify(old)); SOLO = [{ lid: old.lid, name: old.name, season: old.season, team: old.teams?.find((t) => t.you)?.name }]; localStorage.setItem(IDX, JSON.stringify(SOLO)); localStorage.setItem(CUR, old.lid); localStorage.setItem('draft-hoops-moved', '1'); } catch {} })();
+// ---- One league, many sports. What is saved is the league as it has always been: its first sport, whole. A sport added later
+// is kept inside it, under `more`, as a whole league state of its own (its own draft, squads, cap and contracts). ROOT is what is
+// saved; L is the sport on screen: ROOT itself, or one of ROOT.more. Who runs which franchise belongs to the league, so it is
+// laid over a sport each time it comes on screen. Which sport a device is looking at is that device's own business.
+let ROOT = null, AT = null;
+const rootSport = (R = ROOT) => R?.sport || 'hoops', sportsIn = (R = ROOT) => (R ? [rootSport(R), ...Object.keys(R.more || {})] : []);
+const atKey = (R) => 'draft-hoops-at:' + (R.shared ? (typeof SH !== 'undefined' && SH?.code) || R.lid : R.lid);
+function enter(R, id) { const S = R.more[id]; Object.assign(S, { name: R.name, shared: R.shared, host: R.host, lid: R.lid, sub: true });   // sub: this is one sport of a league, never a league to save by itself if (id === 'hoops') delete S.sport; else S.sport = id;
+  for (const t of S.teams) { const r = R.teams.find((x) => x.id === t.id); if (!r) continue; for (const k of ['you', 'human', 'owner', 'name', 'color', 'character', 'manager']) { if (r[k] === undefined) delete t[k]; else t[k] = r[k]; } } return S; }
+// Called whenever a league is opened, loaded or replaced: L holds what was saved, and becomes the sport this device was on.
+function rooted() { ROOT = L; AT = null; if (!L) return; let at = null; try { at = localStorage.getItem(atKey(L)); } catch {} if (at && L.more?.[at]) { AT = at; L = enter(ROOT, at); } }
 const openSolo = (lid = localStorage.getItem(CUR)) => { const x = lid ? readJ(slot(lid)) : null; if (x) { x.lid = lid; try { localStorage.setItem(CUR, lid); } catch {} } return x; };
 // League settings, chosen before the draft. Leagues begun before settings existed keep 120 cap and their old clock.
 const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.shared ? 75 : PICK_SECONDS), noLimit = () => secs() === 0;
@@ -50,7 +62,7 @@ const ATTRS = new Proxy(PLACES6, { get: (t, k) => { const list = lens()?.places 
 function sportText(html) { const x = lens(); if (!x || !html) return html;
   return html.split(/(<[^>]*>)/).map((seg) => { if (!seg || seg[0] === '<') return seg; const bare = seg.trim(); if (x.exact[bare] != null) return seg.replace(bare, x.exact[bare]); let t = seg; for (const [re, to] of x.text) t = t.replace(re, to); return t; }).join(''); }
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let L = localStorage.getItem('draft-hoops-shared') ? null : openSolo();
+let L = localStorage.getItem('draft-hoops-shared') ? null : openSolo(); rooted();
 const ui = { who: 'solo', sport: 'hoops', set: { order: 'snake', seconds: 30, cap: 120, series: 1, auto: false }, teamView: 'Athletes', tab: 'League', kind: 'athlete', sort: 'scoring', sheet: null, stop: 0, gameView: 'Impact', clock: PICK_SECONDS, five: null, keep: {}, shown: 0 };
 // ---------- playing with other people: the league lives in the BLV database, reached through the game's own server ----------
 const SHARED_KEY = 'draft-hoops-shared';
@@ -67,8 +79,9 @@ const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-i
 const inRoom = (() => { try { return window.self !== window.top; } catch { return true; } })();
 let toldRoom = '';
 function tellRoom() { if (!inRoom || !SH?.code) return; const link = location.origin + '/hoops/?league=' + SH.code; if (link === toldRoom) return; toldRoom = link; try { window.parent.postMessage({ type: 'blv-game', game: 'hoops', link }, 'https://bubble.bestlifeventures.com'); } catch {} }
-function adopt(d) { L = d.state; for (const t of L.teams) t.you = t.id === SH.team; SH.version = d.version; if (d.members) members = d.members; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); tellRoom(); }
-const outgoing = () => ({ ...L, teams: L.teams.map((t) => ({ ...t, you: undefined })) });
+function adopt(d) { L = d.state; for (const t of L.teams) t.you = t.id === SH.team; rooted(); SH.version = d.version; if (d.members) members = d.members; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); tellRoom(); }
+const strip = (S) => ({ ...S, teams: S.teams.map((t) => ({ ...t, you: undefined })) });
+const outgoing = () => { const R = ROOT || L; if (!ROOT && L.sub) throw new Error('Open the league again, then try.'); return { ...strip(R), ...(R.more ? { more: Object.fromEntries(Object.entries(R.more).map(([k, S]) => [k, strip(S)])) } : {}) }; };
 // Settings that belong to one manager alone and touch nobody else: their focus, and which house rule goes away with them. When
 // someone else saved first, these are laid back over the newer league and saved again, instead of being thrown away.
 const OWN = ['focus', 'away', 'home', 'lineup', 'plan'];
@@ -101,8 +114,9 @@ const human = (t) => (L.shared ? !!t.human : !!t.you);
 const ownerOf = (t) => (t.human ? t.owner || 'a manager' : 'the computer');
 let MANAGERS = []; fetch('managers.json').then((r) => r.json()).then((d) => { MANAGERS = d; render(); }).catch(() => {});
 const save = () => { if (L?.shared) return void push(); if (!L) return;
-  try { L.lid ||= 'L' + Date.now().toString(36); const raw = JSON.stringify(L); localStorage.setItem(slot(L.lid), raw); localStorage.setItem(CUR, L.lid);
-    const row = { lid: L.lid, name: L.name || 'My league', team: L.teams.find((t) => t.you)?.name, season: L.season }, i = SOLO.findIndex((x) => x.lid === L.lid); if (i < 0) SOLO.push(row); else SOLO[i] = row; localStorage.setItem(IDX, JSON.stringify(SOLO));
+  if (!ROOT && L.sub) return;   // a sport without its league is never written over the league
+  try { const R = ROOT || L; R.lid ||= 'L' + Date.now().toString(36); L.lid = R.lid; const raw = JSON.stringify(R); localStorage.setItem(slot(R.lid), raw); localStorage.setItem(CUR, R.lid);
+    const row = { lid: R.lid, name: R.name || 'My league', team: R.teams.find((t) => t.you)?.name, season: R.season, sports: sportsIn(R) }, i = SOLO.findIndex((x) => x.lid === R.lid); if (i < 0) SOLO.push(row); else SOLO[i] = row; localStorage.setItem(IDX, JSON.stringify(SOLO));
     try { localStorage.setItem(KEY, raw); } catch {} } catch { toast = 'This device is out of room to save. Remove a league you no longer play.'; } };
 const me = () => L.teams.find((t) => t.you), team = (id) => L.teams.find((t) => t.id === id);
 const mid = (a) => { const v = { ...a }; for (const k of ATTRS) { const [lo, hi] = rangeOf(a, k); v[k] = (lo + hi) / 2; } return v; };
@@ -312,11 +326,39 @@ function joinLook() { const code = ui.joinCode; if (!code) return; fetch('/api/h
 // One tile per sport: its field drawn as lines, its icon and its name. A sport that is not built yet says Coming.
 const sportTile = (id, on, act, note) => { const sp = SPORTS[id]; return `<button class="sp ${on ? 'on' : ''} ${sp.live ? '' : 'soon'}" data-act="${act}" data-v="${id}"><span class="spf" style="background:${GROUND[id]}">${FIELDS[id]}</span><span class="spn">${sportIcon(id)}<b>${sp.name}</b></span><small>${note || (sp.live ? 'Ready now' : 'Coming')}</small></button>`; };
 // The league's sports, on its home: the one it plays, and Add a sport.
+// A league with more than one sport shows them across the top of every screen, so a sport can be left in the middle of its draft.
+const sportStrip = () => (sportsIn().length > 1 ? `<div class="spstrip">${sportsIn().map((id) => `<button class="${id === (L.sport || 'hoops') ? 'on' : ''}" data-act="sportgo" data-v="${id}">${sportIcon(id)}${SPORTS[id].name}</button>`).join('')}</div>` : '');
 function sportsCard() {
-  const cur = leagueSport(L), rest = SPORT_ORDER.filter((id) => id !== cur.id);
-  return `<div class="card"><div class="eye"><span>This league's sports</span><span>add any time</span></div>
-  <div class="sps">${sportTile(cur.id, true, 'sportnow', `Playing · season ${L.season || 1}`)}<button class="sp add" data-act="addsport"><span class="spf plus"><i></i></span><span class="spn"><b>Add a sport</b></span><small>${ui.addSport ? 'Tap to close' : `${rest.length} on the way`}</small></button></div>
-  ${ui.addSport ? `<div class="sps" style="margin-top:9px">${rest.map((id) => sportTile(id, false, 'sport')).join('')}</div><div class="dim sm-t" style="margin-top:8px">Each sport gets its own draft and its own squad, with the same athletes you already know. ${esc(L.name || 'This league')} keeps playing ${cur.name.toLowerCase()} while you add one.</div>` : ''}</div>`;
+  const have = sportsIn(), cur = L.sport || 'hoops', rest = SPORT_ORDER.filter((id) => !have.includes(id)), can = isHost();
+  return `<div class="card"><div class="eye"><span>This league's sports</span><span>${have.length > 1 ? 'tap one to go to it' : 'add any time'}</span></div>
+  <div class="sps">${have.map((id) => { const S = id === rootSport() ? ROOT : ROOT.more[id]; return sportTile(id, id === cur, 'sportgo', id === cur ? `On screen · season ${S.season || 1}` : `${S.phase === 'draft' ? 'Drafting' : 'Season ' + (S.season || 1)} · tap to open`); }).join('')}${rest.length ? `<button class="sp add" data-act="addsport"><span class="spf plus"><i></i></span><span class="spn"><b>Add a sport</b></span><small>${ui.addSport ? 'Tap to close' : `${rest.filter((id) => SPORTS[id].live).length} ready · ${rest.filter((id) => !SPORTS[id].live).length} on the way`}</small></button>` : ''}</div>
+  ${ui.addSport ? `<div class="sps" style="margin-top:9px">${rest.map((id) => sportTile(id, ui.addAsk === id, 'addgo', SPORTS[id].live ? (ui.addAsk === id ? 'Tap again to add it' : can ? 'Tap to add' : 'The organizer adds it') : 'Coming')).join('')}</div><div class="dim sm-t" style="margin-top:8px">A sport you add starts with its own draft: the same athletes you know, with new numbers for that sport, and its own squad, cap and contracts. ${esc(L.name || 'This league')} keeps playing what it plays now.</div>` : ''}</div>`;
+}
+// Everything one league has won across its sports, a year at a time (Miles 2026-12-31: "winning should be a conglomerate and a per sport").
+function overallCard() {
+  const R = ROOT, have = sportsIn(); if (!R || have.length < 2) return '';
+  const yr = R.year || 1, row = (y) => { const t = R.table?.[y] || {}; return R.teams.map((f) => ({ f, by: have.map((id) => t[id]?.[f.id]), sum: have.reduce((x, id) => x + (t[id]?.[f.id] || 0), 0) })).sort((a, b) => b.sum - a.sum); };
+  const any = Object.keys(R.table?.[yr] || {}).length, show = any ? yr : yr - 1, list = row(show), champ = (R.champs || []).at(-1);
+  return `<div class="card"><div class="eye"><span>Overall · year ${Math.max(1, show)}</span><span>every sport this league plays</span></div>
+  ${list.some((x) => x.sum) ? `<div class="r" style="grid-template-columns:1fr repeat(${have.length},44px) 40px"><span></span>${have.map((id) => `<span class="cap rt">${SPORTS[id].name.slice(0, 4)}</span>`).join('')}<span class="cap rt">All</span></div>${list.map((x) => `<div class="r" style="grid-template-columns:1fr repeat(${have.length},44px) 40px"><b class="${x.f.you ? 'yours' : ''}">${esc(x.f.name)}</b>${x.by.map((v) => `<span class="num rt ${v == null ? 'dim' : ''}">${v == null ? '–' : v}</span>`).join('')}<b class="num rt">${x.sum}</b></div>`).join('')}` : '<div class="dim sm-t">Nothing yet this year. A sport adds to this when its season ends.</div>'}
+  <div class="dim sm-t" style="margin-top:8px">A franchise gets 1 for each franchise it finishes ahead of in a sport, and 3 more for winning it. ${champ ? `Year ${champ.year}'s overall champion: <b style="color:var(--ink)">${esc(R.teams.find((t) => t.id === champ.team)?.name || '')}</b>.` : 'The most when every sport has played its year is the overall champion.'}</div></div>`;
+}
+// A sport's season has ended. The league has one calendar: a year holds one season of each sport at most. When every sport has
+// played its year, or a sport comes round again first, the year turns and every athlete in every sport is a year older.
+function sportDone(order) {
+  const R = ROOT; if (!R) return; R.year ||= 1; const id = L.sport || 'hoops', done = (R.done ||= {});
+  if (done[id] === R.year) newYear();
+  done[id] = R.year; ((R.table ||= {})[R.year] ||= {})[id] = Object.fromEntries(order.map((tid, i) => [tid, i + (i === order.length - 1 ? 3 : 0)]));
+  if (sportsIn().every((s) => done[s] === R.year)) newYear();
+}
+function newYear() {
+  const R = ROOT, have = sportsIn(), t = R.table?.[R.year] || {};
+  if (Object.keys(t).length > 1) { const best = R.teams.map((f) => [f.id, Object.values(t).reduce((x, by) => x + (by[f.id] || 0), 0)]).sort((a, b) => b[1] - a[1])[0]; (R.champs ||= []).push({ year: R.year, team: best[0], points: best[1] }); }
+  R.year++;
+  // One age in every sport: whoever is behind catches up to the oldest copy of themselves.
+  const states = have.map((id) => [id, id === rootSport() ? R : R.more[id]]), key = (id, a) => a.pid ?? (id === rootSport() ? a.id : id + ':' + a.id), age = {};
+  const each = (fn) => { for (const [id, S] of states) for (const a of [...S.teams.flatMap((x) => x.athletes), ...S.board.filter((c) => c.kind === 'athlete')]) fn(key(id, a), a); };
+  each((k, a) => { age[k] = Math.max(age[k] || 0, a.age); }); each((k, a) => { a.age = age[k]; });
 }
 function start() {
   if (ui.joinCode && !L) return joinScreen();
@@ -581,7 +623,7 @@ function leagueScreen() {
   ${L.growth?.changes?.length ? `<div class="card"><div class="eye"><span>Athlete changes · ${L.growth.round === L.round ? 'after the last game' : 'latest'}</span><span>${L.growth.changes.filter((c) => c.to > c.from).length} up · ${L.growth.changes.filter((c) => c.to < c.from).length} down in the league</span></div>${L.growth.changes.filter((c) => c.team === m.id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${esc(c.why)}</small></div><b class="num ${c.to > c.from ? 'up' : 'down'}" style="white-space:nowrap"><span style="color:var(--${c.attr})">${W[c.attr]}</span> ${c.from} → ${c.to}</b></div>`).join('') || '<div class="dim sm-t">None of your athletes changed this time.</div>'}</div>` : ''}
   ${L.shared ? offersCard() : ''}
   <button class="card" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:11px" data-act="teamgo" data-v="Athletes"><div><b>${m.shift} Shift point${m.shift === 1 ? '' : 's'}</b><div class="dim sm-t" style="margin-top:2px">${L.round >= 22 || L.phase !== 'season' ? 'You can spend them now.' : 'They open when the regular season ends.'}</div></div><span class="chip">Team</span></button>` : ''}${v === 'Standings' ? `
-  ${L.round === 0 ? projectedCard() : ''}
+  ${overallCard()}${L.round === 0 ? projectedCard() : ''}
   <div class="card"><div class="eye"><span>Standings</span><span>won · lost</span></div>
   ${table.map((t, n) => `<button class="st ${t.you ? 'me' : ''}" data-act="team" data-v="${t.id}"><span class="pos">${n + 1}</span>${t.region ? `<img src="${art(t.region.name, 'f_auto,q_auto,w_216,c_limit')}" alt="" loading="lazy">` : '<i></i>'}<div><b>${esc(t.name)}</b><div class="wl"><u style="width:${(t.w / 22) * 100}%"></u><s style="width:${(t.l / 22) * 100}%"></s></div></div><b class="num rec">${t.w}<span>–${t.l}</span></b></button>`).join('')}
   <div class="dim sm-t c" style="padding-top:9px">Tap a team to see it or trade with it.</div></div>` : ''}
@@ -1023,7 +1065,7 @@ function draw() {
   // Outside a draft the Draft tab is where free agents are signed. With a full franchise there is nothing you can take, so the tab
   // is dimmed, not hidden (Miles 2026-12-29: "just dim the draft tab dont hide it"); you can still open it to look.
   const inDraft = L.phase === 'draft' || L.phase === 'lobby';
-  app.innerHTML = sportText({ League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Help: helpScreen }[ui.tab === 'Rules' ? 'Help' : ui.tab]());
+  app.innerHTML = sportStrip() + sportText({ League: leagueScreen, Team: teamScreen, Draft: () => (L.phase === 'lobby' ? '<div class="top"><b>Draft</b></div><div class="card dim">The draft opens when the host starts it.</div>' : draftScreen()), Help: helpScreen }[ui.tab === 'Rules' ? 'Help' : ui.tab]());
   $('#tabs').innerHTML = ['League', 'Team', 'Draft', 'Help'].map((t) => `<button class="${ui.tab === t ? 'on' : ''}" data-act="tab" data-v="${t}"><svg viewBox="0 0 24 24">${ICON[t]}</svg>${t === 'Draft' && !inDraft ? 'Trade' : t}</button>`).join('');
   let land = $('#landed'); if (!land) { land = document.createElement('div'); land.id = 'landed'; document.body.appendChild(land); }
   land.hidden = !ui.landed; if (ui.landed && land.dataset.at !== String(ui.landed.at)) { land.dataset.at = ui.landed.at; land.innerHTML = `<div class="lcard">${ui.landed.img ? `<img src="${ui.landed.img}" alt="">` : ''}<div class="cap" style="color:rgba(255,255,255,.7)">${L.phase === 'draft' || !L ? 'You picked' : 'Signed'}</div><b>${esc(ui.landed.name)}</b><span>${esc(ui.landed.kind)}</span></div>`; }
@@ -1063,7 +1105,20 @@ const acts = {
   manager(v) { ui.manager = v; }, who(v) { ui.who = v; },
   // Picking a sport. Only one that is built can be picked; the others say they are coming.
   sport(v) { const sp = SPORTS[v]; if (!sp) return; if (sp.live) { ui.sport = v; return; } say(`${sp.name} is coming. Hoops is ready now.`); return 'wait'; },
-  addsport() { ui.addSport = !ui.addSport; }, sportnow() { ui.addSport = false; },
+  addsport() { ui.addSport = !ui.addSport; ui.addAsk = null; }, sportnow() { ui.addSport = false; },
+  // Go to another of this league's sports. Nothing is saved by looking: it only changes what this device shows.
+  sportgo(v) { if (!ROOT || v === (L.sport || 'hoops')) return; if (v !== rootSport() && !ROOT.more?.[v]) return;
+    if (v === rootSport()) { L = ROOT; AT = null; } else { AT = v; L = enter(ROOT, v); }
+    try { AT ? localStorage.setItem(atKey(ROOT), AT) : localStorage.removeItem(atKey(ROOT)); } catch {}
+    Object.assign(ui, { tab: L.phase === 'draft' ? 'Draft' : 'League', lgView: 'Now', sheet: null, sel: null, line: null, five: null, strat: null, addSport: false, addAsk: null, vs: false, clock: secs() }); useSport(L.sport); draftTick(); },
+  // Add a sport to this league: a tap, then a tap to be sure. It opens with its own draft of the league's own athletes.
+  addgo(v) { const sp = SPORTS[v]; if (!sp || sportsIn().includes(v)) return;
+    if (!sp.live) { say(`${sp.name} is coming.`); return 'wait'; }
+    if (!isHost()) { say('The organizer adds a sport.'); return 'wait'; }
+    if (ui.addAsk !== v) { ui.addAsk = v; return; }
+    const R = ROOT, S = foundLeague(Math.floor(Math.random() * 1e6) + 1, { size: R.teams.length, league: R.name, set: R.set, sport: v, people: peopleOf(R) });
+    S.draft.started = false; for (const t of S.teams) { const r = R.teams.find((x) => x.id === t.id); if (r?.auto) t.auto = true; }
+    (R.more ||= {})[v] = S; R.year ||= 1; acts.sportgo(v); toast = `${sp.name} is added. Its draft is ready to start.`; setTimeout(() => { toast = ''; render(); }, 4000); },
   plan(v) { soft = true; const m = me(); if (v && !(!L.sport && v === 'balanced')) m.plan = v; else delete m.plan; },
   signin() { signIn(); return 'wait'; },
   set(v) { const [k, x] = v.split(':'); ui.set[k] = k === 'order' ? x : k === 'auto' || k === 'versus' ? x === '1' : +x; ui.setTouched = true; },
@@ -1083,10 +1138,10 @@ const acts = {
       ui.joinCode = ''; ui.joinInfo = null; ui.joining = false; ui.tab = 'League'; render(); draftTick(); })().catch((e) => { ui.joining = false; say(e.message); }); render(); return 'wait'; },
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
-  open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
+  open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); rooted(); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
   how() { ui.how = !ui.how; }, qr() { ui.qr = !ui.qr; },
   making() { ui.making = true; },
-  home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
+  home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ROOT = null; AT = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
   forget(v) { const x = SOLO.find((y) => y.lid === v); if (!x || !confirm(`Remove ${x.name || 'this league'} from this device? This cannot be undone.`)) return 'wait'; localStorage.removeItem(slot(v)); SOLO = SOLO.filter((y) => y.lid !== v); localStorage.setItem(IDX, JSON.stringify(SOLO)); },
   invite() { if (!blv) { signIn(); return 'wait'; } const st = L, mine = me(), lid = L.lid;
     Object.assign(mine, { human: true, owner: blv.name }); Object.assign(st, { shared: true, host: mine.id, offers: st.offers || [], summer: st.summer || {} });
@@ -1102,7 +1157,7 @@ const acts = {
   tradeget(v) { const T = L.teams.find((t) => !t.you && assetsOf(L, t).some((c) => c.id === v)); if (!T) return; ui.sheet = ['trade', T.id]; ui.back = null; ui.give = []; ui.get = [v]; ui.sweet = 0; ui.tradeMsg = ''; },
   cyc(v) { const c = ui.cycle || [], i = c.indexOf(ui.sheet[1]); if (i >= 0) ui.sheet = ['athlete', c[(i + +v + c.length) % c.length]]; },
   back() { ui.sheet = ui.back; ui.back = null; },
-  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set, sport: ui.sport }); L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
+  found() { const name = (ui.teamname || 'Your team').trim(); L = foundLeague(Math.floor(Math.random() * 1e6) + 1, { name, league: (ui.leaguename || '').trim() || name + ' league', color: ui.color, set: ui.set, sport: ui.sport }); ROOT = L; AT = null; L.draft.started = false; if (ui.set.auto) me().auto = true; const ch = MANAGERS.find((c) => c.id === ui.manager); if (ch) setManager(me(), ch); ui.tab = 'Draft'; ui.clock = secs(); ui.leaguename = ''; },
   tab(v) { ui.tab = v; ui.region = null; }, intro() { ui.introDone = true; }, by(v) { ui.by = v; if (XTRA[ui.sort]) ui.sort = 'scoring'; }, lead(v) { ui.lead = v; }, stop(v) { ui.stop = +v; }, region(v) { ui.region = v; },
   release(v) { const a = me().athletes.find((x) => x.id === v); if (confirm(`Let ${a.name} go? You keep paying ${one(a.paid)} for ${a.seasons} more season${a.seasons > 1 ? 's' : ''}.`)) { release(L, me().id, v); ui.sheet = null; } }, kind(v) { ui.kind = v; }, sort(v) { ui.old = ui.sort === v ? !ui.old : false; ui.sort = v; }, close() { if (ui.sheet?.[0] === 'game' && typeof ui.sheet[1] === 'string' && LIVEC?.key && ui.sheet[1] === 'k:' + LIVEC.key && !isHost()) ui.unfollow = LIVEC.key; ui.sheet = null; ui.back = null; }, gv(v) { ui.gameView = v; }, pbpnext() { PBP.k = Math.min(PBP.n, PBP.k + 1); render(); speak(); return 'wait'; },
   voice(v) { ui.voice = v; liveSent = ''; if (v === 'phone' && VO) { VO.src = SILENT; VO.play().catch(() => {}); } render(); return 'wait'; },   // the tap is what lets a phone play sound later
@@ -1150,6 +1205,7 @@ const acts = {
     ui.changes = endSeason(L, { out, champion: team(po.champion) }, { work: Object.fromEntries(Object.entries(L.summer).map(([id, x]) => [id, x.work || []])),
       drop: (t, c) => human(t) && L.summer[t.id]?.drop?.[c.id] === true,
       keep: (t, c, tag) => (human(t) ? L.summer[t.id]?.keep?.[c.id] !== false && fits(t, c, tag) : (c.kind !== 'athlete' || overall(c) >= 66) && fits(t, c, tag)) });
+    sportDone(out.map((t) => t.id));
     for (const r of L.book[L.book.length - 1].table) r.po = fin[r.name]; ui.work = []; ui.devNote = '';
     for (const [id, x] of Object.entries(L.summer)) if (x.dev) { try { const g = developRegion(L, id, x.dev); if (id === me().id) ui.devNote = x.dev.track === 'trains' ? `${g.name} now trains ${W[g.trains]}.` : x.dev.track === 'plus' || x.dev.track === 'minus' ? `${g.name}'s floor is now ${Object.entries(g.floor).sort((p, q) => q[1] - p[1]).map(([k, n]) => `${W[k]} ${n > 0 ? '+' : '−'}${Math.abs(n)}`).join(', ')}.` : `${g.name}: ${regionTracks(g).find((t) => t.id === x.dev.track).now}.`; } catch (e) { if (id === me().id) ui.devNote = `Your region did not change: ${e.message}`; } }
     for (const [id, x] of Object.entries(L.summer)) if (x.clinic) { try { coachClinic(L, id); } catch (e) { if (id === me().id) ui.devNote += ` No clinic: ${e.message}`; } }
@@ -1193,12 +1249,12 @@ document.addEventListener('change', (e) => { const el = e.target.closest?.('sele
   if (league) ui.joinCode = league;
   if (code || league) history.replaceState(null, '', location.pathname);
   if (code && /^[0-9a-f]{64}$/.test(code)) try { const r = await fetch('/api/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }), d = await r.json(); if (r.ok) { blv = { id: d.id, name: d.name, at: Date.now() }; localStorage.setItem('world-blv', JSON.stringify(blv)); } } catch {}
-  if (league && SH && SH.code !== league) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); }
-  if (SH && blv) await pull(true); else if (SH) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); }
+  if (league && SH && SH.code !== league) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); rooted(); }
+  if (SH && blv) await pull(true); else if (SH) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(); rooted(); }
   // A link to a league you are already in opens it (a Bubble room, a new phone), no code to type again.
-  if (league && !SH && blv) try { const mine = await api('mine'); ui.mine = mine; const row = mine.find((x) => x.code === league); if (row) { SH = { code: league, version: 0, team: row.team_id }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); L = null; await pull(true); if (L) ui.joinCode = ''; else { SH = null; localStorage.removeItem(SHARED_KEY); } } } catch {}
+  if (league && !SH && blv) try { const mine = await api('mine'); ui.mine = mine; const row = mine.find((x) => x.code === league); if (row) { SH = { code: league, version: 0, team: row.team_id }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); L = null; ROOT = null; AT = null; await pull(true); if (L) ui.joinCode = ''; else { SH = null; localStorage.removeItem(SHARED_KEY); } } } catch {}
   if (league && !SH) joinLook();
-  if (league && !SH) L = null;   // a league link opens the start screen with the code filled in
+  if (league && !SH) { L = null; ROOT = null; AT = null; }   // a league link opens the start screen with the code filled in
   if (L && (!L.shared || isHost()) && dedupeNames(L) + coachFix(L)) save();   // leagues from before first names were unique
   // Miles 2026-12-30: opening the game shows your leagues to choose from, not the last one. A reload, the back button, a league
   // link and a Bubble room stay in the league they were in.

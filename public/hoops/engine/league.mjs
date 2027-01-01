@@ -124,7 +124,7 @@ function sameAthletes(board, people, game) {
   const mine = board.filter((c) => c.kind === 'athlete');
   people.slice(0, mine.length).forEach((p, i) => { const a = mine[i];
     Object.assign(a, { pid: p.pid, name: p.name, face: p.face, age: p.age, iq: p.iq, rookie: false, known: true });
-    if (game?.speedPlace && p.body != null) a[game.speedPlace] = p.body;
+    if (p.body != null) a[game?.speedPlace || 'athleticism'] = p.body;   // the body is Speed where a sport has it, Athleticism in hoops
     a.potential = Math.max(a.potential ?? 0, overall(a)); });
 }
 export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', league = 'My league', color = null, set = {}, sport = 'hoops', people = null } = {}) {
@@ -137,7 +137,7 @@ export function foundLeague(seed = 1, { size = 12, you = 0, name = 'Your team', 
   topUp(board);
   // Another sport in a league that already plays one: the same athletes, with the same name, picture and age, and this sport's
   // own numbers. After the stars are lifted, so a person's IQ is the same number in every sport whoever they are.
-  if (people) sameAthletes(board, people, game);
+  if (people) { sameAthletes(board, people, game); for (const a of board) if (a.kind === 'athlete' && !a.pid) a.pid = `${sport}:${a.id}`; }   // someone this sport added is its own person
   if (game?.fit) for (const a of board) if (a.kind === 'athlete') { game.fit(a); a.potential = Math.max(a.potential ?? 0, overall(a)); }
   // Two of each house rule, or more where a sport has few rules, so every franchise can hold three.
   const copies = Math.max(2, Math.ceil(size * RULE_CARDS * 1.3 / ruleIds().length));

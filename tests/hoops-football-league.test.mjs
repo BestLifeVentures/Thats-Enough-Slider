@@ -22,7 +22,7 @@ test('a football league has the league\'s own athletes: same name, picture, age 
   assert.equal(fb.sport, 'football'); assert.equal(ath.length, 12 * 10 + 24); assert.equal(people.length, 12 * 8 + 24);
   for (const p of people) { const a = ath.find((x) => x.pid === p.pid); assert.ok(a, p.name);
     assert.deepEqual([a.name, a.face, a.age, a.iq, a[F_PLACE.speed]], [p.name, p.face, p.age, p.iq, p.body]); assert.equal(a.rookie, false); assert.ok(a.potential >= overall(a)); }
-  assert.equal(ath.filter((a) => !a.pid).length, 24);   // a bigger squad needs more people than the league had
+  assert.equal(ath.filter((a) => String(a.pid).startsWith('football:')).length, 24);   // a bigger squad needs more people than the league had
   const one = people[0], was = h.teams.flatMap((t) => t.athletes).concat(h.board).find((a) => a.id === one.pid), now = ath.find((a) => a.pid === one.pid);
   assert.notDeepEqual([now.scoring, now.defense, now.rebounding], [was.scoring, was.defense, was.rebounding]);
   for (const a of ath) assert.ok(Math.abs(a.athleticism - (a.scoring + a.playmaking + a.defense + a.rebounding + a.iq) / 5) <= 0.5);   // the place with no number sits at the average
