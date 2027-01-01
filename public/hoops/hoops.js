@@ -9,7 +9,7 @@ import './engine/volleyball.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
 import { SPORTS, SPORT_ORDER, leagueSport } from './engine/sports.mjs';
-import { peopleOf, classOf, firstNames } from './engine/league.mjs';
+import { peopleOf, classOf, firstNames, SETTINGS } from './engine/league.mjs';
 import { LENS, textThrough } from './lens.js';
 import { foundLeague, onClock, take, autoPick, cannotTake, spent, needs, priceOf, spendShift, endSeason, release, look, looksLeft, knows, rangeOf, abilities, planSees, workSlots, LONGEVITY, trade, cannotTrade, accepts, assetsOf, lopsided, cannotPlay, fillRosters, setManager, TRADE_DEADLINE, growAfterStretch, stageOf, rateOf, dealOff, resignTag, blockOf, dedupeNames, pickOwner, pickId, planShift, autoShift, developRegion, CROWDS, coachClinic, coachFix, shiftCoach, autoCoachShift, COACH_SHIFT, growAfterGame, regionTracks, upgradesLeft, trainBoost } from './engine/league.mjs';
 
@@ -29,10 +29,14 @@ let SOLO = readJ(IDX) || [];
 let ROOT = null, AT = null;
 const rootSport = (R = ROOT) => R?.sport || 'hoops', sportsIn = (R = ROOT) => (R ? [rootSport(R), ...Object.keys(R.more || {})] : []);
 const atKey = (R) => 'draft-hoops-at:' + (R.shared ? (typeof SH !== 'undefined' && SH?.code) || R.lid : R.lid);
-function enter(R, id) { const S = R.more[id]; Object.assign(S, { name: R.name, shared: R.shared, host: R.host, lid: R.lid, sub: true });   // sub: this is one sport of a league, never a league to save by itself if (id === 'hoops') delete S.sport; else S.sport = id;
+function enter(R, id) { const S = R.more[id]; Object.assign(S, { name: R.name, shared: R.shared, host: R.host, lid: R.lid, sub: true }); if (id === 'hoops') delete S.sport; else S.sport = id;   // sub: this is one sport of a league, never a league to save by itself
   for (const t of S.teams) { const r = R.teams.find((x) => x.id === t.id); if (!r) continue; for (const k of ['you', 'human', 'owner', 'name', 'color', 'character', 'manager']) { if (r[k] === undefined) delete t[k]; else t[k] = r[k]; } } return S; }
 // Called whenever a league is opened, loaded or replaced: L holds what was saved, and becomes the sport this device was on.
-function rooted() { ROOT = L; AT = null; if (!L) return; let at = null; try { at = localStorage.getItem(atKey(L)); } catch {} if (at && L.more?.[at]) { AT = at; L = enter(ROOT, at); } }
+function rooted() { ROOT = L; AT = null; if (!L) return null; let at = null, seen = [], fresh = null; const all = Object.keys(L.more || {}), sk = atKey(L).replace('-at:', '-seen:');
+  try { at = localStorage.getItem(atKey(L)); seen = JSON.parse(localStorage.getItem(sk) || '[]'); } catch {}
+  fresh = all.filter((id) => !seen.includes(id) && L.more[id].phase === 'draft').pop() || null;   // added since this device last looked (Miles 2027-01-01: "others still see first sport")
+  if (fresh) at = fresh; try { if (all.length) localStorage.setItem(sk, JSON.stringify(all)); if (fresh) localStorage.setItem(atKey(L), fresh); } catch {}
+  if (at && L.more?.[at]) { AT = at; L = enter(ROOT, at); } return fresh && fresh !== at ? null : fresh; }
 const openSolo = (lid = localStorage.getItem(CUR)) => { const x = lid ? readJ(slot(lid)) : null; if (x) { x.lid = lid; try { localStorage.setItem(CUR, lid); } catch {} } return x; };
 // League settings, chosen before the draft. Leagues begun before settings existed keep 120 cap and their old clock.
 const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.shared ? 75 : PICK_SECONDS), noLimit = () => secs() === 0;
@@ -65,7 +69,8 @@ const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-i
 const inRoom = (() => { try { return window.self !== window.top; } catch { return true; } })();
 let toldRoom = '';
 function tellRoom() { if (!inRoom || !SH?.code) return; const link = location.origin + '/hoops/?league=' + SH.code; if (link === toldRoom) return; toldRoom = link; try { window.parent.postMessage({ type: 'blv-game', game: 'hoops', link }, 'https://bubble.bestlifeventures.com'); } catch {} }
-function adopt(d) { L = d.state; for (const t of L.teams) t.you = t.id === SH.team; rooted(); SH.version = d.version; if (d.members) members = d.members; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); tellRoom(); }
+function adopt(d) { const was = AT; L = d.state; for (const t of L.teams) t.you = t.id === SH.team; const fresh = rooted();
+  if (fresh && fresh !== was) { useSport(L.sport); if (!typing()) Object.assign(ui, { tab: 'Draft', sheet: null, sel: null, line: null, five: null, strat: null, vs: false, waitView: 'Order' }); toast = `${SPORTS[fresh].name} was added to this league. Its draft is here.`; setTimeout(() => { toast = ''; render(); }, 6000); } SH.version = d.version; if (d.members) members = d.members; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); tellRoom(); }
 const strip = (S) => ({ ...S, teams: S.teams.map((t) => ({ ...t, you: undefined })) });
 const outgoing = () => { const R = ROOT || L; if (!ROOT && L.sub) throw new Error('Open the league again, then try.'); return { ...strip(R), ...(R.more ? { more: Object.fromEntries(Object.entries(R.more).map(([k, S]) => [k, strip(S)])) } : {}) }; };
 // Settings that belong to one manager alone and touch nobody else: their focus, and which house rule goes away with them. When
@@ -555,12 +560,19 @@ function draftScreen() {
     : L.board.filter((c) => c.kind === kind && (pool !== 'rookies' || c.rookie) && (pool !== 'vets' || !c.rookie));
   const list = src.sort((a, b) => fits(a) - fits(b) || (a.kind === 'athlete' ? 0 : 1) - (b.kind === 'athlete' ? 0 : 1) || (a.kind === 'athlete' && b.kind === 'athlete' ? rank(b) - rank(a) : a.name.localeCompare(b.name))).slice(0, 40);
   ui.listIds = list.filter((c) => c.kind === 'athlete').map((c) => c.id);   // the athlete card steps through this list
-  const order = () => { const place = L.draft.order.findIndex((id) => pickOwner(L, pickId(1, id)) === m.id) + 1;
-    return `<div class="card"><div class="eye"><span>Draft order</span><span>${L.season === 1 ? (L.draft.snake ? 'turns around each round' : 'the same every round') : 'from the lottery'}</span></div>${L.draft.order.map((id, i) => { const h = team(pickOwner(L, pickId(1, id))); return `<div class="slot"><span class="rank">${i + 1}</span><b>${esc(h.name)}</b><span class="dim sm-t">${h.id === m.id ? 'you' : h.id !== id ? 'pick from ' + esc(team(id).name) : human(h) ? esc(ownerOf(h)) : ''}</span></div>`; }).join('')}
-    <div class="dim sm-t c" style="margin:10px 0">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until the draft is started.</div>${isHost() ? '<button class="btn hot" data-act="begin">Start the draft</button>' : '<div class="dim c">The host starts the draft.</div>'}</div>${inviteCard()}${tvBtn()}${onlineCard()}`; };
+  const place = waiting ? L.draft.order.findIndex((id) => pickOwner(L, pickId(1, id)) === m.id) + 1 : 0, wv = ['Order', 'Setup', 'Invite', 'Athletes'].includes(ui.waitView) && (ui.waitView !== 'Invite' || L.shared) ? ui.waitView : 'Order';
+  const setRows = [['order', 'Draft order', [['snake', 'Snake'], ['straight', 'Same order']]], ['seconds', 'Time per pick', [[30, '30 s'], [60, '60 s'], [90, '90 s'], [0, 'No limit']]], ['cap', 'Cap', [[100, '100'], [120, '120'], [140, '140']]], ['series', 'Playoff rounds', [[1, '1 game'], [3, 'Best of 3'], [7, 'Best of 7']]]];
+  const setNow = (k) => (k === 'order' ? (L.draft.snake ? 'snake' : 'straight') : k === 'seconds' ? secs() : k === 'cap' ? capNow() : seriesOf());
+  const order = () => `<div class="card dark c"><b style="font-size:17px">${sportsIn().length > 1 ? SPORTS[L.sport || 'hoops'].name + ' draft' : 'The draft'} has not started</b><div class="dim sm-t" style="margin:4px 0 11px">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until it starts.</div>${isHost() ? '<button class="btn hot" data-act="begin">Start the draft</button>' : '<div class="dim">The host starts the draft.</div>'}</div>
+    <div class="seg">${['Order', 'Setup', ...(L.shared ? ['Invite'] : []), 'Athletes'].map((v) => `<button class="${wv === v ? 'on' : ''}" data-act="waitview" data-v="${v}">${v}</button>`).join('')}</div>
+    ${wv === 'Order' ? `<div class="card"><div class="eye"><span>Draft order</span><span>${L.season === 1 ? (L.draft.snake ? 'turns around each round' : 'the same every round') : 'from the lottery'}</span></div>${L.draft.order.map((id, i) => { const h = team(pickOwner(L, pickId(1, id))); return `<div class="slot"><span class="rank">${i + 1}</span><b>${esc(h.name)}</b><span class="dim sm-t">${h.id === m.id ? 'you' : h.id !== id ? 'pick from ' + esc(team(id).name) : human(h) ? esc(ownerOf(h)) : ''}</span></div>`; }).join('')}</div>` : ''}
+    ${wv === 'Setup' ? `<div class="card"><div class="eye"><span>How this draft works</span><span>${isHost() ? 'you set it' : 'the host sets it'}</span></div>${setRows.filter(([k]) => k !== 'order' || L.season === 1).map(([k, label, opts]) => `<div class="setrow"><span>${label}</span>${isHost() ? `<div class="seg">${opts.map(([v, n]) => `<button class="${String(setNow(k)) === String(v) ? 'on' : ''}" data-act="lset" data-v="${k}:${v}">${n}</button>`).join('')}</div>` : `<b style="margin-bottom:9px">${(opts.find(([v]) => String(v) === String(setNow(k))) || [0, ''])[1]}</b>`}</div>`).join('')}<div class="dim sm-t">These can change until the draft starts.</div></div>
+    <div class="card"><div class="eye"><span>Your picks</span><span>only you</span></div><div class="setrow"><span>Auto-draft my team</span><div class="seg">${[[0, 'Off'], [1, 'On']].map(([v, n]) => `<button class="${+!!m.auto === v ? 'on' : ''}" data-act="autoset" data-v="${v}">${n}</button>`).join('')}</div></div>${m.auto ? `<div class="seg" style="margin:0">${[['', 'Balanced'], ['now', 'Win now'], ['young', 'Build young']].map(([k, n]) => `<button class="${(m.autoPlan || '') === k ? 'on' : ''}" data-act="autoplan" data-v="${k}">${n}</button>`).join('')}</div>` : ''}</div>` : ''}
+    ${wv === 'Invite' ? inviteCard() + tvBtn() + onlineCard() : ''}`;
   const pct = noLimit() ? 100 : Math.min(100, Math.round((ui.clock / secs()) * 100));
   if (!free && fullNow()) return `<div class="top"><b>Draft</b><span>Season ${L.season} · pick ${L.draft.pick + 1}</span></div>
   ${waiting ? order() : ''}<div class="card c"><b style="font-size:17px">${waiting ? 'Your franchise is already full' : "You're done drafting"}</b><div class="dim sm-t" style="margin:5px 0 10px">${waiting ? 'The others draft once it starts.' : `Your franchise is full. ${t ? esc(t.name) + ' is picking; the others are finishing up.' : ''}`}</div><button class="btn sm" data-act="teamgo" data-v="Athletes">See my team</button>${isHost() && !waiting ? ' <button class="btn line sm" data-act="skip">Finish the draft now</button>' : ''}</div>${picksCard()}`;
+  if (waiting && wv !== 'Athletes') return `<div class="top"><b>Draft</b><span>Season ${L.season}<br>not started yet</span></div>${order()}`;
   return `<div class="top"><b>${free ? 'Trade' : 'Draft'}</b><span>${free ? (L.phase === 'season' ? 'Sign from the waiver wire<br>or trade with a team' : 'Signing opens when the season starts') : waiting ? `Season ${L.season}<br>not started yet` : `Season ${L.season} · pick ${L.draft.pick + 1}<br>${mine ? 'You are up' : t ? esc(t.name) + ' is picking' : ''}`}</span></div>${waiting ? order() : ''}${free && closed ? '<div class="card dim c">The trade deadline has passed. Trades open again after the playoffs.</div>' : ''}
   <div class="card" style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center">
     <div class="ring" id="ring" style="background:conic-gradient(var(--hot) ${mine && !free ? pct : 0}%,#e6e2d7 0)"><span id="clock">${free || (mine && noLimit()) ? '∞' : mine ? Math.floor(ui.clock / 60) + ':' + String(ui.clock % 60).padStart(2, '0') : '—'}</span></div>
@@ -1170,6 +1182,11 @@ const acts = {
   sharedopen(v) { const [code, team] = v.split(':'); SH = { code, version: 0, team }; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); pull().then(() => { ui.tab = 'League'; render(); }); return 'wait'; },
   // Leagues: open one of yours, go back to the list (nothing is erased), remove one, open this one to friends.
   open(v) { SH = null; localStorage.removeItem(SHARED_KEY); L = openSolo(v); rooted(); if (!L) throw new Error('That league is not on this device any more.'); dedupeNames(L); coachFix(L); ui.tab = L.phase === 'draft' ? 'Draft' : 'League'; ui.sheet = null; ui.clock = secs(); draftTick(); },
+  waitview(v) { ui.waitView = v; render(); return 'wait'; },
+  // The host sets how a sport's draft works until it starts: each sport of a league keeps its own (Miles 2027-01-01).
+  lset(v) { if (!isHost() || L.phase !== 'draft' || L.draft.started !== false) return 'wait'; const [k, x] = v.split(':'), n = +x; L.set ||= {};
+    if (k === 'order') { if (L.season !== 1) return 'wait'; L.set.order = x === 'straight' ? 'straight' : 'snake'; L.draft.snake = x !== 'straight'; } else if (SETTINGS[k]?.includes(n)) L.set[k] = n; else return 'wait'; ui.clock = secs(); },
+  autoset(v) { me().auto = v === '1'; },
   how() { ui.how = !ui.how; }, qr() { ui.qr = !ui.qr; },
   making() { ui.making = true; },
   home() { clearTimeout(timer); ui.last = L ? (L.shared ? SH?.code : L.lid) : ui.last; ui.making = false; if (L && !L.shared) save(); SH = null; localStorage.removeItem(SHARED_KEY); localStorage.removeItem(CUR); L = null; ROOT = null; AT = null; ui.tab = 'League'; ui.sheet = null; if (blv) api('mine').then((d) => { ui.mine = d; render(); }).catch(() => {}); },
