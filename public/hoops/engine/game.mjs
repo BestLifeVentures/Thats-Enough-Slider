@@ -64,6 +64,20 @@ export function totals(five, { floor = {}, crowd = 0, mult = null } = {}) {
   });
 }
 const avg = (t, k) => t.reduce((s, a) => s + a[k], 0) / t.length;
+/**
+ * A game plan (Miles 2026-12-31: "i need more input on game strategy"): how a side attacks. Inside leans its shooting on its
+ * Rebounding and Athleticism against theirs; Outside on its Scoring and Playmaking against their Defense; Balanced on neither.
+ * The right plan depends on who is across from you, and the wrong one costs as much as the right one gives.
+ */
+export const HOOPS_PLANS = ['inside', 'balanced', 'outside'], PLAN_POINT = 0.004;
+export const planEdge = (O, D, plan) => (plan === 'inside' ? (avg(O, 'rebounding') + avg(O, 'athleticism') - avg(D, 'rebounding') - avg(D, 'athleticism')) / 2 : plan === 'outside' ? (avg(O, 'scoring') + avg(O, 'playmaking')) / 2 - avg(D, 'defense') : 0);
+/** The plans of the sport being played, and the one that goes hardest at this opponent (for the Strategy card). */
+export const plansNow = () => NOW?.plans ?? HOOPS_PLANS;
+export function planFor(mine, theirs, setting = {}) {
+  if (NOW?.plan) return NOW.plan(mine, theirs, setting);
+  const O = totals(mine, { floor: setting.floor }), D = totals(theirs, { floor: setting.floor }), best = HOOPS_PLANS.map((p) => [p, planEdge(O, D, p)]).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > 0.5 ? best[0] : 'balanced';
+}
 
 /** What a point of each attribute is worth under these house rules. Used to pick a five without seeing the opponent. */
 /**
@@ -159,7 +173,7 @@ export function playGame(home, away, setting = {}, seed = 1, { log = false } = {
         const three = r() < P.three;
         const p = P.make + (shooter.scoring - AVERAGE) * P.makeScoring - (avg(D, 'defense') - AVERAGE) * P.makeDefense
           + (avg(O, 'playmaking') - AVERAGE) * P.makePlaymaking * pm - (three ? P.threeHarder : 0) + (rules.openGame ? 0.06 : 0) - (rules.tightGame ? 0.06 : 0)
-          + 0.012 * on(mine, 'shot') + (passer ? 0.012 * on(mine, 'motion') : 0) + (late && Math.abs(score[0] - score[1]) <= 5 ? 0.045 * on(mine, 'closer') : 0);
+          + planEdge(O, D, setting.plans?.[side]) * PLAN_POINT + 0.012 * on(mine, 'shot') + (passer ? 0.012 * on(mine, 'motion') : 0) + (late && Math.abs(score[0] - score[1]) <= 5 ? 0.045 * on(mine, 'closer') : 0);
         if (r() < clamp(p)) {
           const pts = (tries > 0 && rules.secondTries3 ? 3 : three ? 3 : 2) + (passer && rules.passedPlus1 ? 1 : 0);
           hot[side] = shooter; score[side] += pts; stat[shooter.id].pts += pts; if (passer) stat[passer.id].ast++;

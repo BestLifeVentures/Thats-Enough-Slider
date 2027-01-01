@@ -1,6 +1,6 @@
 // Draft Hoops — the screens. One league on this device: you and eleven franchises the computer runs.
 // Every rule lives in ./engine; this file only shows it and passes choices in.
-import { ATTRS as PLACES6, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS, useSport, lineupNow as N5, squadNow as N8 } from './engine/game.mjs';
+import { ATTRS as PLACES6, RULES, CAP, SYSTEMS, overall, price, totals, pickFive, playGame, winChance, impact, multiplier, coachMult, confOf, CONF_WORDS, useSport, lineupNow as N5, squadNow as N8, plansNow, planFor } from './engine/game.mjs';
 import './engine/football.mjs';
 import { playStretch, playRound, STRETCHES, standings, settingOf, playMatch, coached, schedule } from './engine/season.mjs';
 import { KINDS, TEAM_COLORS, plusOf, art, colorOf, faceOf, kindOf, faceUrl, COACH_KINDS, coachFace, coachUrl, MAP, COURT, fillQr, FIELDS, GROUND, sportIcon } from './looks.js';
@@ -33,7 +33,8 @@ const LENS = {
     text: [[/\bfive to eight\b/g, 'seven to ten'], [/\bfives\b/g, 'sevens'], [/\bfive\b/g, 'seven'], [/\bFive\b/g, 'Seven'], [/\bthe 5 who\b/g, 'the 7 who'], [/\btheir 8\b/g, 'their 10'], [/\b8 athletes\b/g, '10 athletes'], [/\beight\b/g, 'ten'],
       [/\bMade-up basketball\b/g, 'Made-up football'], [/\bbasketball\b/g, 'football'], [/\bcourt\b/g, 'field'], [/\bon the floor\b/g, 'on the field'], [/\bpossessions\b/g, 'drives'], [/\bpossession\b/g, 'drive'], [/\bPossession\b/g, 'Drive'], [/\bOne drive a tap\b/g, 'One drive a tap'],
       [/\bpoints a game\b/g, 'yards a game'], [/\bassists\b/g, 'touchdowns'], [/\brebounds\b/g, 'catches'], [/\bsteals\b/g, 'takeaways'], [/\bblocks\b/g, 'tackles'], [/\blost balls\b/g, 'giveaways'],
-      [/\ball six\b/g, 'all five'], [/\bsix numbers\b/g, 'five numbers'], [/\bSix things\b/g, 'Five things'], [/\bTip-off\b/g, 'Kickoff'], [/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
+      [/\bScoring, Playmaking, Defense, Rebounding, Athleticism and IQ\b/g, 'Skill, Speed, Tackling, Strength and IQ'], [/\bSix numbers\b/g, 'Five numbers'], [/\bfor every 5 points\b/g, 'for every 7 points'], [/\bWin by 5 or more\b/g, 'Win by 7 or more'], [/\ball six\b/g, 'all five'], [/\bsix numbers\b/g, 'five numbers'], [/\bSix things\b/g, 'Five things'], [/\bTip-off\b/g, 'Kickoff'], [/\bshoots\b/g, 'throws'], [/\bshot better\b/g, 'moved the ball better']],
+    how: 'Each team has the ball ten times. A drive ends in a touchdown (7), a field goal (3), a punt or a takeaway. On the ground it is your Strength and Speed against their Strength and Tackling. In the air it is your Skill and Speed against their Tackling and Speed. IQ keeps the ball safe. Level at the end, both sides get one more drive.',
     kick: { td: 'Touchdown', fg: 'Field goal', punt: 'Stopped', takeaway: 'Takeaway', picksix: 'Pick six' },
     small: (p) => (p.ev === 'punt' ? `stopped ${p.other}` : p.ev === 'takeaway' || p.ev === 'picksix' ? `from ${p.other}` : p.ev === 'fg' ? 'three points' : ''),
     forDefense: ['punt', 'takeaway', 'picksix'],
@@ -70,7 +71,7 @@ function adopt(d) { L = d.state; for (const t of L.teams) t.you = t.id === SH.te
 const outgoing = () => ({ ...L, teams: L.teams.map((t) => ({ ...t, you: undefined })) });
 // Settings that belong to one manager alone and touch nobody else: their focus, and which house rule goes away with them. When
 // someone else saved first, these are laid back over the newer league and saved again, instead of being thrown away.
-const OWN = ['focus', 'away', 'home', 'lineup'];
+const OWN = ['focus', 'away', 'home', 'lineup', 'plan'];
 let soft = false, softTries = 0, redraw = false;
 const typing = () => ['SELECT', 'INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 const show = () => { if (typing()) redraw = true; else { redraw = false; render(); } };   // never redraw under an open list or a box being typed in
@@ -222,7 +223,7 @@ function vsScreen() {
   <div class="card dark"><b style="font-size:16px">Against ${esc(ownerOf(g.opp))} · ${esc(g.opp.name)}</b><div class="dim sm-t" style="margin-top:3px">${g.host.id === m.id ? 'At home' : 'Away'}, at ${esc(g.host.region.name)}. Pick the 5 who play. They cannot see your five.</div></div>
   ${fiveCard(mine, sel.length === N5() ? st : null, null, isBest, 'bestfive')}
   <div class="card"><div class="eye"><span>${esc(g.opp.name)} · their 8</span><span>you cannot see who starts</span></div>${[...g.opp.athletes].sort((x, y) => overall(y) - overall(x)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><div><b>${esc(a.name)}</b><small>${kindOf(a)}</small></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></div>`).join('')}</div>
-  <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(g.host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}</div>
+  <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of ${N5()} in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(g.host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}</div>
   <button class="btn hot" data-act="vssave" ${sel.length === N5() ? '' : 'disabled'}>Play with these five</button><button class="btn line" data-act="vsclose" style="margin-top:8px">Back</button>`;
 }
 // Where a game was won (Miles 2026-12-30: "does it show how or why you're winning or losing"). No AI: it reads the game's own box
@@ -469,8 +470,8 @@ function lineupView(m) {
   <div class="seg">${[['home', 'Home floor'], ['neutral', 'Neutral floor']].map(([k, n]) => `<button class="${at === k ? 'on' : ''}" data-act="lineat" data-v="${k}">${n}</button>`).join('')}</div>
   <div class="card" style="padding:10px 14px"><div class="dim sm-t">${at === 'next' ? `Your next game, at ${esc(next.host.region.name)}.` : at === 'home' ? `Your floor, ${esc(m.region?.name || '')}, with your two home rules.` : 'A plain floor that changes nothing, to see the athletes as they are.'}</div>${at !== 'neutral' && Object.keys(st.floor || {}).length ? `<div class="chips" style="margin-top:7px">${floorChips({ floor: st.floor })}</div>` : ''}</div>
   ${fiveCard(mine, sel.length === N5() ? st : null, ch, isBest, 'bestline', bestCh == null ? '' : `<div class="dim sm-t" style="margin-top:8px">Your best five wins about <b class="num" style="color:var(--ink)">${bestCh} of 100</b>. This five: <b class="num ${ch > bestCh ? 'up' : ch < bestCh ? 'down' : ''}">${ch} of 100</b>.</div>`)}
-  <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div>
-  ${[...m.athletes].sort((a, b) => sel.includes(b.id) - sel.includes(a.id)).map((a) => { const on = sel.includes(a.id), t = tg.find((x) => x.id === a.id), full = !on && sel.length >= 5;
+  <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of ${N5()} in</span></div>
+  ${[...m.athletes].sort((a, b) => sel.includes(b.id) - sel.includes(a.id)).map((a) => { const on = sel.includes(a.id), t = tg.find((x) => x.id === a.id), full = !on && sel.length >= N5();
     return `<button class="r" style="grid-template-columns:22px 1fr auto 44px;${on ? '' : 'opacity:.55'}" data-act="ltog" data-v="${a.id}"><span class="rank" style="${on ? 'background:var(--ink);color:#fff' : ''}">${on ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${on ? 'plays' : full ? 'sits · take someone out first' : 'sits'}</small></div></div>${eq(t || onFloor(a, st))}<b class="num rt">${t ? `<span class="dim" style="font-weight:500">${overall(a)}→</span>${Math.round(ATTRS.reduce((x, k) => x + t[k], 0) / 6)}` : overall(a)}</b></button>`; }).join('')}
   <div class="dim sm-t" style="margin-top:9px">For the ones playing, the bars and the second number count their teammates in.</div></div>`;
 }
@@ -502,7 +503,7 @@ function teamExtra(m) {
       return `<div class="eye" style="margin-top:12px"><span>What ${esc(g.name)} does</span><span>four things</span></div>` + row('ink', `Crowd · ${g.crowd}`, 'Your five only, at your home games', `+${{ quiet: 1, loud: 2, fierce: 3 }[g.crowd]} every number`, 'up')
         + Object.entries(g.floor).sort((x, y) => y[1] - x[1]).map(([k, n]) => row(k, `Floor ${n > 0 ? 'plus' : 'minus'} · ${W[k]}`, 'Both fives, at your home games', `${W[k]} ${n > 0 ? '+' : '−'}${Math.abs(n)}`, n > 0 ? 'up' : 'down')).join('')
         + row(g.trains, `Training room · ${W[g.trains]}`, `Only ${W[g.trains]}, for your athletes, after each stretch`, `+${Math.round(trainBoost(g) * 100)}% to grow`, 'up'); })()}${regionGrowth(m.region)}<div class="dim sm-t" style="margin-top:8px">One change a summer, on the Summer screen. A region holds three upgrades: the first costs 1 cap, the second 2, the third 3, and a training room step is always 1. That cap joins the region's cost every year. Or reroll the floor plus, the floor minus or the training room to a new attribute at random: 3 cap for one season, and it stays. Computer teams develop theirs too.</div>${blockBtn(m.region)}</div>` : none('No region yet.');
-  if (ui.teamView === 'Coach') return m.coach ? `${strategyCard(m)}<div class="card"><div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="104" height="104" alt=""><div><div class="eye" style="margin-bottom:4px"><span>Head coach</span><span>${m.coach.seasons ? m.coach.seasons + ' left' : ''}</span></div><b style="font-size:19px">${esc(m.coach.name)}</b>${coachLine(m.coach)}</div></div>${coachGrowth(m.coach, m)}${blockBtn(m.coach)}</div>` : none('No head coach yet.');
+  if (ui.teamView === 'Coach') return m.coach ? `${strategyCard(m)}${planCard(m)}<div class="card"><div style="display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px"><img class="face" src="${coachUrl(m.coach, 240, colorOf(m))}" width="104" height="104" alt=""><div><div class="eye" style="margin-bottom:4px"><span>Head coach</span><span>${m.coach.seasons ? m.coach.seasons + ' left' : ''}</span></div><b style="font-size:19px">${esc(m.coach.name)}</b>${coachLine(m.coach)}</div></div>${coachGrowth(m.coach, m)}${blockBtn(m.coach)}</div>` : none('No head coach yet.');
   return '';
 }
 function draftScreen() {
@@ -602,6 +603,18 @@ function projectedCard() {
 // Strategy, on the Coach page (Miles 2026-12-30: "says where they are vulnerable and strong and gives recommendations"). Nothing
 // here is an opinion: every line is read off numbers the game already holds: each team's six numbers against the league, ages,
 // floors, house rules and the schedule. The chances are the game played many times over, kept until the team or the round changes.
+// The game plan (Miles 2026-12-31: "i need more input on game strategy"): one of three, or left to the game. It is the same
+// three things to set in every sport: who plays, the plan, the house rules. The card names the plan that goes at the next opponent.
+const PLAN_WORD = { inside: 'Inside', outside: 'Outside', balanced: 'Balanced', run: 'Run', pass: 'Pass' };
+const PLAN_AT = { inside: 'their Rebounding and Athleticism', outside: 'their Defense', run: 'their Strength and Tackling', pass: 'their Tackling and Speed' };
+function planCard(m) {
+  const plans = plansNow(), cur = plans.includes(m.plan) ? m.plan : null, g = nextGame(); let tip = '';
+  if (g && g.opp?.athletes?.length >= N5() && m.athletes.length >= N5() && g.host?.region) { try { const st = settingOf(g.host, g.away), mine = fiveOf(m, lineupOf(m) || pickFive(coached(m, m.athletes), st).map((a) => a.id)), theirs = pickFive(coached(g.opp, g.opp.athletes), st), best = planFor(mine, theirs, st);
+    tip = best === 'balanced' ? `Against ${esc(g.opp.name)} next, nothing stands out: Balanced.` : `Against ${esc(g.opp.name)} next: <b style="color:var(--ink)">${PLAN_WORD[best] || best}</b>. It goes at ${PLAN_AT[best] || 'their weak side'}.`; } catch {} }
+  return `<div class="card"><div class="eye"><span>Game plan</span><span>${cur ? PLAN_WORD[cur] || cur : L.sport ? 'the game chooses' : 'balanced'}</span></div>
+  <div class="seg" style="margin-bottom:8px">${L.sport ? `<button class="${cur ? '' : 'on'}" data-act="plan" data-v="">Auto</button>` : ''}${plans.map((p) => `<button class="${cur === p || (!cur && !L.sport && p === 'balanced') ? 'on' : ''}" data-act="plan" data-v="${p}">${PLAN_WORD[p] || p}</button>`).join('')}</div>
+  <div class="dim sm-t">${tip || 'How your side attacks. The right plan depends on who you are playing.'}${L.sport ? ' Auto plays the best plan for each game.' : ''}</div></div>`;
+}
 function strategyCard(m) {
   const all = L.teams.map((t) => [t, strengthOf(t)]).filter(([, x]) => x), mine = all.find(([t]) => t.id === m.id)?.[1]; if (!mine || all.length < 2 || !m.region) return '';
   const place = (k) => all.filter(([, x]) => x.by[k] > mine.by[k]).length + 1, ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th'), n = all.length;
@@ -639,7 +652,7 @@ function shapeCard(m) {
   const all = L.teams.map((t) => [t, strengthOf(t)]).filter(([, x]) => x), mine = all.find(([t]) => t.id === m.id)?.[1]; if (!mine || all.length < 2) return '';
   const place = (k) => all.filter(([, x]) => x.by[k] > mine.by[k]).length + 1, ord = (n) => n + (['st', 'nd', 'rd'][n - 1] || 'th');
   const best = [...ATTRS].sort((a, b) => place(a) - place(b));
-  return `<div class="card"><div class="eye"><span>Your team against the league</span><span>best five, own floor</span></div><div class="dim sm-t" style="margin-bottom:8px">You win with <b style="color:var(--ink)">${W[best[0]]}</b> and <b style="color:var(--ink)">${W[best[1]]}</b>. Your weakest: <b style="color:var(--ink)">${W[best[5]]}</b>.</div>${ATTRS.map((k) => `<div class="at" style="--c:var(--${k});grid-template-columns:88px 1fr 78px"><span class="n">${W[k]}</span><div class="track"><u style="width:${Math.min(100, mine.by[k])}%"></u></div><span class="v num"><b>${Math.round(mine.by[k])}</b> <span class="${place(k) <= 4 ? 'up' : place(k) >= 9 ? 'down' : 'dim'}" style="font-size:11.5px">${ord(place(k))}</span></span></div>`).join('')}</div>`;
+  return `<div class="card"><div class="eye"><span>Your team against the league</span><span>best five, own floor</span></div><div class="dim sm-t" style="margin-bottom:8px">You win with <b style="color:var(--ink)">${W[best[0]]}</b> and <b style="color:var(--ink)">${W[best[1]]}</b>. Your weakest: <b style="color:var(--ink)">${W[best.at(-1)]}</b>.</div>${ATTRS.map((k) => `<div class="at" style="--c:var(--${k});grid-template-columns:88px 1fr 78px"><span class="n">${W[k]}</span><div class="track"><u style="width:${Math.min(100, mine.by[k])}%"></u></div><span class="v num"><b>${Math.round(mine.by[k])}</b> <span class="${place(k) <= 4 ? 'up' : place(k) >= 9 ? 'down' : 'dim'}" style="font-size:11.5px">${ord(place(k))}</span></span></div>`).join('')}</div>`;
 }
 // Auto-spend (Miles 2026-12-30: "you can do that. Should we have a preview before they accept it?"): the plan is shown first, grouped by athlete.
 function shiftPlanCard() {
@@ -688,7 +701,7 @@ function rulesScreen() {
   ${m.rules.map((c) => `<div class="r" style="grid-template-columns:1fr">${kindCard(c, `<button class="chip ${m.away === c.rule ? 'f' : ''}" style="--c:var(--ink)" data-act="away" data-v="${c.rule}">${m.away === c.rule ? 'Away' : 'Home'}</button>`)}</div>`).join('')}
   <div class="dim sm-t" style="margin-top:9px">Tap Home on a card to make it the one you bring away.</div></div>
   ${managerCard(m)}
-  <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).</div></div>`;
+  <div class="card"><div class="eye"><span>How a game works</span></div><div class="sm-t">${lens()?.how || 'Each team has the ball 50 times. A turn: the ball can be lost (their Defense against your IQ), someone shoots (Scoring), a pass helps (Playmaking), a try can be blocked (Athleticism), and a miss is a loose ball (Rebounding).'}</div></div>`;
 }
 
 // ---------- sheets ----------
@@ -950,7 +963,7 @@ function playoffScreen() {
       <button class="btn sm" style="background:#fff;color:var(--ink);margin-top:11px" data-act="fivebest" data-v="${bestIds.join(',')}">Pick my best five and play</button><div class="dim sm-t" style="margin-top:7px">The game chooses the strongest five for this floor. Or build your own below.</div></div>
     ${fiveCard(mine, sel.length === N5() ? st : null, ch, isBest, 'bestfive')}
     <div class="card"><div class="eye"><span>${esc(opp.name)} · their 8</span><span>${planSees(m) ? `Game plan ${abilities(m).plan}: you see ${planSees(m)} who start` : 'you cannot see who starts'}</span></div>${[...opp.athletes].sort((x, y) => overall(y) - overall(x)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><div><b>${esc(a.name)}</b><small>${kindOf(a)}${oppFive.slice(0, planSees(m)).some((x) => x.id === a.id) ? ' · <b class="yours">starts</b>' : ''}</small></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></div>`).join('')}<div class="dim sm-t" style="margin-top:9px">Five of these play. A higher Game plan shows you more of the five.</div></div>
-    <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of 5 in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}<div class="dim sm-t" style="margin-top:9px">Every bar here is after this floor's changes.</div></div>
+    <div class="card"><div class="eye"><span>Your ${m.athletes.length} athletes · tap to swap</span><span>${sel.length} of ${N5()} in</span></div><div class="dim sm-t" style="margin-bottom:6px">This floor changes these numbers:</div><div class="chips" style="margin-bottom:10px">${floorChips(host.region)}</div>${m.athletes.map((a) => `<button class="r" style="grid-template-columns:22px 1fr auto 30px;${sel.includes(a.id) ? '' : 'opacity:.55'}" data-act="tog" data-v="${a.id}"><span class="rank" style="${sel.includes(a.id) ? 'background:var(--ink);color:#fff' : ''}">${sel.includes(a.id) ? '✓' : ''}</span><div style="display:flex;gap:10px;align-items:center">${face(a, 36)}<div><b>${esc(a.name)}</b><small>${kindOf(a)} · ${sel.includes(a.id) ? 'plays' : 'sits'}</small></div></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></button>`).join('')}<div class="dim sm-t" style="margin-top:9px">Every bar here is after this floor's changes.</div></div>
     <button class="btn hot" data-act="five" ${sel.length === N5() ? '' : 'disabled'}>Play with these five</button>`;
   }
   if (po.left && po.left[0] === you && po.left.length > 1) {
@@ -1051,6 +1064,7 @@ const acts = {
   // Picking a sport. Only one that is built can be picked; the others say they are coming.
   sport(v) { const sp = SPORTS[v]; if (!sp) return; if (sp.live) { ui.sport = v; return; } say(`${sp.name} is coming. Hoops is ready now.`); return 'wait'; },
   addsport() { ui.addSport = !ui.addSport; }, sportnow() { ui.addSport = false; },
+  plan(v) { soft = true; const m = me(); if (v && !(!L.sport && v === 'balanced')) m.plan = v; else delete m.plan; },
   signin() { signIn(); return 'wait'; },
   set(v) { const [k, x] = v.split(':'); ui.set[k] = k === 'order' ? x : k === 'auto' || k === 'versus' ? x === '1' : +x; ui.setTouched = true; },
   auto() { me().auto = !me().auto; if (L.shared) push(); draftTick(); }, teamview(v) { ui.teamView = v; }, teamgo(v) { ui.tab = 'Team'; ui.teamView = v; },

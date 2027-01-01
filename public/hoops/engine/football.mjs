@@ -202,6 +202,7 @@ function totalsAsLeague(list, opts = {}) {
 }
 registerSport('football', {
   totals: totalsAsLeague,
+  plans: Object.keys(PLANS), plan: (mine, theirs, setting = {}) => bestPlan(mine.map(asF), theirs.map(asF), { floor: liftF(setting.floor), rules: setting.rules || {} }),
   squad: F_SQUAD, lineup: F_PLAY, places: F_PLACES, speedPlace: F_PLACE.speed,
   ruleIds: Object.keys(F_RULES), rules: cardRules,
   priceScale: 8 / F_SQUAD, shiftEvery: 7, retireAt: 33,
