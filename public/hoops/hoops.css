@@ -266,3 +266,12 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 .jsteps .on{color:var(--ink)}.jsteps .on i{background:var(--hot);color:#fff}.jsteps .done i{background:var(--up);color:#fff}
 .btn.jgo{font-size:17px;padding-top:16px;padding-bottom:16px}
 .jown{all:unset;display:block;width:100%;text-align:center;font-size:13px;color:var(--dim);text-decoration:underline;padding:16px 0 6px;cursor:pointer;box-sizing:border-box}
+
+/* Copy link: the button turns green, says Copied and pops, with a ring going out. */
+.btn.copied{background:var(--up)!important;color:#fff!important;position:relative;white-space:nowrap;animation:cpop .45s cubic-bezier(.3,1.6,.5,1)}
+.btn.copied:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 0 rgba(31,138,91,.55);animation:cring .7s ease-out forwards;pointer-events:none}
+.btn.copied .tick{display:inline-block;width:11px;height:6px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) translateY(-2px);margin-right:7px;animation:ctick .3s .1s both}
+@keyframes cpop{0%{transform:scale(.9)}60%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes cring{to{box-shadow:0 0 0 14px rgba(31,138,91,0)}}
+@keyframes ctick{from{opacity:0;width:0}to{opacity:1;width:11px}}
+@media (prefers-reduced-motion:reduce){.btn.copied,.btn.copied:after,.btn.copied .tick{animation:none}}

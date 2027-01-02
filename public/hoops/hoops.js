@@ -475,7 +475,9 @@ const howCard = () => `<div class="card"><div class="cap">The game in short</div
 const qrBox = () => (ui.qr && SH?.code ? `<div class="qrb"><div data-qr="${location.origin}/hoops/?league=${SH.code}" role="img" aria-label="QR code to join this league"></div><small>Friends point their phone's camera at this.</small></div>` : '');
 const leagueBar = () => `<button class="lgbar" data-act="home"><span>${esc(L.name || 'My league')}</span><b>My leagues</b></button>`;
 // Invite people at any point (Miles 2026-12-30: "even if I have played with myself, we should still be able to invite more people easily").
-const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><div style="display:grid;gap:6px"><button class="btn sm hot" data-act="sharelink" style="white-space:nowrap">Share</button><button class="btn sm" data-act="copylink" style="white-space:nowrap">Copy link</button><button class="btn sm line" data-act="qr" style="white-space:nowrap">${ui.qr ? 'Hide QR' : 'QR code'}</button></div></div>${qrBox()}</div>`
+// Copy link answers on the button itself (Miles 2027-01-02: "when i click copy link... i need an animation"): it turns green, says Copied and pops.
+const copyBtn = (style) => { const on = ui.copied && Date.now() - ui.copied < 1900; return `<button class="btn sm ${on ? 'copied' : ''}" ${on ? '' : `style="${style}"`} data-act="copylink">${on ? '<i class="tick"></i>Copied' : 'Copy link'}</button>`; };
+const inviteCard = () => (L.shared ? `<div class="card"><div class="eye"><span>Invite people</span><span>${members.length} of 12 here</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b style="font-size:22px;letter-spacing:.14em">${SH.code}</b><div class="dim sm-t">They open the link, name a team and take over a franchise the computer runs.</div></div><div style="display:grid;gap:6px"><button class="btn sm hot" data-act="sharelink" style="white-space:nowrap">Share</button>${copyBtn('white-space:nowrap')}<button class="btn sm line" data-act="qr" style="white-space:nowrap">${ui.qr ? 'Hide QR' : 'QR code'}</button></div></div>${qrBox()}</div>`
   : `<div class="card"><div class="eye"><span>Invite people</span><span>${blv ? 'any time' : 'needs a BLV ID'}</span></div><div class="dim sm-t" style="margin-bottom:10px">Open this league to friends. Each takes over a franchise the computer runs, wherever the season is.</div><button class="btn sm" data-act="invite">${blv ? 'Get an invite code' : 'Sign in to invite'}</button></div>`);
 
 // Every pick as it happens: the newest one large, with who took it, then the ones before it.
@@ -651,7 +653,7 @@ function draftScreen() {
 
 function lobbyScreen() {
   return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
-  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="qr">${ui.qr ? 'Hide QR' : 'QR code'}</button></div>${qrBox()}</div>
+  <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button>${copyBtn('background:rgba(255,255,255,.16)')}<button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="qr">${ui.qr ? 'Hide QR' : 'QR code'}</button></div>${qrBox()}</div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
   ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
 }
@@ -694,7 +696,7 @@ function gateScreen() {
     return `<button class="r" style="grid-template-columns:1fr auto" data-act="gwatch" data-v="${idx}"><div><b>Game ${g.round + 1} · ${home ? 'vs' : 'at'} ${esc(o.name)}</b><small>${seen[idx] ? `${won ? 'Won' : 'Lost'} ${sc[0]}–${sc[1]}` : o.human ? `Against ${esc(ownerOf(o))}` : 'Tap to watch'}</small></div><span class="chip">${seen[idx] ? 'Again' : 'Watch'}</span></button>`; }).join('')}</div>
   <button class="btn hot" data-act="gdone">Show the results</button>`;
 }
-function leagueScreen() { const h = leagueBody(), add = ui.vs ? '' : paceRow() + wtCard() + (unseen() > 0 ? '' : waitCard()), bar = '<button class="lgbar"', at = h.startsWith(bar) ? h.indexOf('</button>') + 9 : 0; return add ? h.slice(0, at) + add + h.slice(at) : h; }
+function leagueScreen() { const h0 = leagueBody(), h = L.shared && !ui.vs ? h0 + '<button class="jown" data-act="leave">Leave this league</button>' : h0, add = ui.vs ? '' : paceRow() + wtCard() + (unseen() > 0 ? '' : waitCard()), bar = '<button class="lgbar"', at = h.startsWith(bar) ? h.indexOf('</button>') + 9 : 0; return add ? h.slice(0, at) + add + h.slice(at) : h; }
 function leagueBody() {
   if (L.phase === 'lobby') return lobbyScreen();
   // During a draft the league has no games yet: say so, and keep what belongs to the league within reach (Miles 2027-01-01: the League tab did nothing).
@@ -1298,7 +1300,7 @@ const acts = {
       if (lid) { localStorage.removeItem(slot(lid)); SOLO = SOLO.filter((x) => x.lid !== lid); localStorage.setItem(IDX, JSON.stringify(SOLO)); localStorage.removeItem(CUR); }
       say(`League code ${d.code}. Send it to your friends.`); }).catch((e) => { delete st.shared; delete st.host; delete mine.human; say(e.message); }); return 'wait'; },
   sharelink() { const url = location.origin + '/hoops/?league=' + SH.code; if (navigator.share) navigator.share({ title: 'Draft Party', text: `Join my Draft Party league. Code ${SH.code}`, url }).catch(() => {}); else acts.copylink(); return 'wait'; },
-  copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => say('Link copied.'), () => say(link)); return 'wait'; },
+  copylink() { const link = location.origin + '/hoops/?league=' + SH.code; (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { ui.copied = Date.now(); render(); setTimeout(() => { ui.copied = 0; render(); }, 1900); }, () => say(link)); return 'wait'; },
   startdraft() { L.phase = 'draft'; L.draft.started = false; ui.tab = 'Draft'; },
   begin() { L.draft.started = true; L.draft.since = Date.now(); ui.clock = secs(); draftTick(); },
   pool(v) { ui.pool = v; }, bkind(v) { ui.bkind = v; }, rulesopen() { ui.sheet = ['rules', 0]; }, tvopen() { ui.tvWho = null; ui.sheet = ['tv', 0]; }, tvwho(v) { ui.tvWho = v; }, book(v) { ui.bookOpen = ui.bookOpen === +v ? null : +v; },
@@ -1362,6 +1364,12 @@ const acts = {
     else if (kind === 'trade') { const o = (L.offers || []).find((x) => String(x.id) === id); if (!o) return 'wait'; text = `Trade in ${nm}: ${team(o.from).name} gives ${o.giveNames.join(', ') || 'nothing'}; ${team(o.to).name} gives ${o.getNames.join(', ') || 'nothing'}.`; }
     if (!text) return 'wait';
     if (navigator.share) navigator.share({ title: 'Draft Party', text, url }).catch(() => {}); else { navigator.clipboard?.writeText(text + ' ' + url); say('Copied. Paste it in your group chat.'); } return 'wait'; },
+  // Leaving (Miles 2027-01-02): the server takes the manager out, gives the team to the computer and passes host on, in one step.
+  leave() { if (!L?.shared || !SH || ui.leaving) return 'wait'; const others = L.teams.filter((t) => t.human && t.id !== me().id), next = isHost() && others.length ? members.filter((x) => x.team_id !== me().id)[0] : null;
+    if (!confirm(`Leave ${L.name || 'this league'}? The computer takes over ${me().name}.${next ? ` ${next.name} becomes the host.` : ''}${others.length ? '' : ' Nobody else is in it, so it will sit empty.'} You can come back with the league link while a team is open.`)) return 'wait';
+    ui.leaving = true; const code = SH.code;
+    (async () => { await api('leave', { code }); ui.leaving = false; localStorage.removeItem('draft-hoops-at:' + code); acts.home(); say('You left the league.'); })().catch((e) => { ui.leaving = false; say(e.message); });
+    return 'wait'; },
   q(v) { const m = me(), q = (m.queue ||= []); if (q.includes(v)) q.splice(q.indexOf(v), 1); else q.push(v); soft = true; setTimeout(draftTick, 0); },
   // Watch together (Miles 2027-01-02): a season game between two managers. One starts it; both phones play it off the same
   // clock, so they stay together with no live line between them. Pausing or changing speed leaves the shared clock.

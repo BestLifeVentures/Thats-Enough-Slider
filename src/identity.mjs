@@ -94,7 +94,7 @@ export async function hoops(req,env,path){
   await room.fetch('https://live/clip?sig='+encodeURIComponent(sig)+'&p='+encodeURIComponent(who.p),{method:'POST',body:sound});
   return new Response(sound,{headers:{'content-type':'audio/mpeg','cache-control':'no-store'}});
  }
- const m=/^\/api\/hoops\/(create|get|join|save|mine)$/.exec(path);if(!m)return null;
+ const m=/^\/api\/hoops\/(create|get|join|save|mine|leave)$/.exec(path);if(!m)return null;
  if(req.method!=='POST')return {status:405,data:{error:'Not found.'}};
  // An open page keeps running the game it loaded. On 2026-12-30 a whole playoffs was played by a page from before the playoff
  // work, so none of it showed. A page older than HOOPS_BUILD may still read a league, but not change one: it is told to reload.
