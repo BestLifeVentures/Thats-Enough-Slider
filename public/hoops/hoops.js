@@ -344,25 +344,34 @@ const colorCard = (now, note) => `<div class="cap" style="margin:12px 0 8px">Tea
 // Joining someone's league from a link, a QR code or a typed code (Miles 2026-12-30: his mom's link "took her to starting her own
 // league... join was grayed out"). Its own short screen: who invited you, sign in, name a team, join. Nothing about starting a league.
 function joinScreen() {
-  const info = ui.joinInfo, bad = info?.error, people = info?.members || [];
+  const info = ui.joinInfo, bad = info?.error, people = info?.members || [], teams = info?.teams || [], sports = (info?.sports || ['hoops']).filter((id) => SPORTS[id]);
   if (!ui.manager && MANAGERS.length) ui.manager = MANAGERS[Math.floor(Math.random() * MANAGERS.length)].id;   // Join is never grayed out: a manager is chosen, and can be changed
-  const ch = MANAGERS.find((c) => c.id === ui.manager), n = (x, t, done) => `<div class="eye"><span>${t}</span><span>${done ? 'done' : 'step ' + x}</span></div>`;
-  return `<div class="top"><b>Join a league</b><span>code ${esc(ui.joinCode)}</span></div>
-  <div class="card dark"><div class="cap" style="color:rgba(255,255,255,.6)">You are invited to</div><b style="font-size:24px;display:block;margin-top:2px">${bad ? 'A league we cannot find' : esc(info?.name || 'a Draft Party league')}</b>
-    <div class="dim sm-t" style="margin-top:6px">${bad ? `No league has the code ${esc(ui.joinCode)}. Check it with whoever sent it.` : people.length ? `${people.map((x) => esc(x.name)).join(', ')} ${people.length === 1 ? 'is' : 'are'} in. You get your own franchise to run on this phone.` : 'You get your own franchise to run on this phone.'}</div></div>
-  ${bad ? `<div class="card"><div class="cap" style="margin-bottom:8px">Type the code again</div><div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode)}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Try it</button></div></div>`
-  : !blv ? `<div class="card">${n(1, 'Sign in')}<b style="font-size:17px;display:block;margin-bottom:6px">So you can keep playing your team.</b><div class="sm-t" style="margin-bottom:10px">A league runs for weeks. Signing in is what saves your franchise to you, so it is still yours tomorrow, on a new phone, or if this page closes.</div>
-      ${[['Your team stays yours', 'Nobody else can take it over.'], ['Pick up where you left off', 'On any phone or computer.'], ['Free, about a minute', 'Then you come straight back here.']].map(([t, s]) => `<div class="r" style="grid-template-columns:1fr;padding:7px 0"><div><b>${t}</b><small>${s}</small></div></div>`).join('')}
-      <button class="btn hot" data-act="signin" style="margin-top:12px">Sign in or make a free BLV ID</button></div>
-    <div class="card dim">${n(2, 'Name your team')}<div class="sm-t">Next, after you sign in.</div></div><div class="card dim">${n(3, 'Join')}<div class="sm-t">Then you are in.</div></div>`
-  : `<div class="card">${n(1, 'Signed in as ' + esc(blv.name), true)}</div>
-    <div class="card">${n(2, 'Name your team')}<input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="${esc(ui.teamname || '')}" style="margin:0">${colorCard(ui.color, 'your athletes wear it')}</div>
+  const ch = MANAGERS.find((c) => c.id === ui.manager), open = teams.filter((t) => !t.human).length, step = !blv ? 1 : 2;
+  const soon = (info?.parts || []).find((x) => x.phase === 'draft' || x.phase === 'lobby'), many = sports.length > 1;
+  const when = !info ? '' : soon ? `${many ? 'The ' + SPORTS[soon.sport].name.toLowerCase() + ' draft' : 'The draft'} is coming up. Get in before it starts.` : `Season ${info.season || 1} is under way. You take over a team the computer has been running.`;
+  const who = (x) => { const t = teams.find((y) => y.id === x.team_id), nm = String(x.name || '').trim(); return `<div class="jwho"><i style="background:${t?.color ? '#' + esc(t.color) : 'var(--ink)'}">${esc(nm.slice(0, 1).toUpperCase())}</i><div><b>${esc(nm.split(' ')[0])}</b><small>${esc(t?.name || '')}</small></div></div>`; };
+  const strip = `<div class="jsteps">${['Sign in', 'Name your team', 'Join'].map((t, i) => `<span class="${i + 1 < step ? 'done' : i + 1 === step ? 'on' : ''}"><i>${i + 1 < step ? '✓' : i + 1}</i>${t}</span>`).join('')}</div>`;
+  if (bad) return `<div class="top"><b>Join a league</b><span>code ${esc(ui.joinCode)}</span></div>
+  <div class="card dark"><b style="font-size:22px;display:block">We cannot find that league</b><div class="dim sm-t" style="margin-top:6px">No league has the code ${esc(ui.joinCode)}. Check it with whoever sent it.</div></div>
+  <div class="card"><div class="cap" style="margin-bottom:8px">Type the code again</div><div style="display:flex;gap:8px"><input class="name" id="joincode" maxlength="6" placeholder="League code" value="${esc(ui.joinCode)}" style="margin:0;text-transform:uppercase;letter-spacing:.2em;text-align:center"><button class="btn sm" data-act="joingo" style="padding:0 18px">Try it</button></div></div>
+  <button class="btn line" data-act="ownleague" style="margin-top:14px">Start my own league</button>`;
+  return `<div class="jhero"><div class="jfields">${sports.map((id) => `<span style="background:${GROUND[id]}">${FIELDS[id]}</span>`).join('')}</div>
+    <div class="jin"><div class="cap">${people[0] ? esc(String(people[0].name).split(' ')[0]) + ' invited you to' : 'You are invited to'}</div><b>${esc(info?.name || 'a Draft Party league')}</b>
+      <div class="jtag">Run your own team of animal athletes. Draft them, set a lineup, and play a season against ${people.length > 1 ? 'each other' : 'your friends'}.</div>
+      <div class="jsports">${sports.map((id) => `<span>${sportIcon(id)}${SPORTS[id].name}</span>`).join('')}</div></div></div>
+  ${when ? `<div class="jwhen">${when}</div>` : ''}
+  ${people.length ? `<div class="card"><div class="eye"><span>Who is in</span><span>${open ? open + ' team' + (open > 1 ? 's' : '') + ' open' : ''}</span></div><div class="jpeople">${people.map(who).join('')}<div class="jwho you"><i>+</i><div><b>You</b><small>your team</small></div></div></div></div>` : ''}
+  <div class="jhow">${[['Draft', 'Pick your athletes'], ['Line up', 'Choose who plays'], ['Play', 'A few minutes a day']].map(([t, u], i) => `<div><i>${i + 1}</i><b>${t}</b><small>${u}</small></div>`).join('')}</div>
+  ${strip}
+  ${!blv ? `<div class="card"><b style="font-size:18px;display:block;margin-bottom:5px">First, sign in</b><div class="sm-t" style="margin-bottom:12px">It saves your team to you: nobody else can take it, and it is there on any phone. Free, about a minute, then you come straight back here.</div>
+      <button class="btn hot" data-act="signin">Sign in or make a free BLV ID</button></div>`
+  : `<div class="card"><div class="eye"><span>Your team</span><span>signed in as ${esc(blv.name)}</span></div><input class="name" id="teamname" maxlength="22" placeholder="Name your team" value="${esc(ui.teamname || '')}" style="margin:0">${colorCard(ui.color, 'your athletes wear it')}</div>
     <div class="card"><div class="eye"><span>Your manager</span><span>${ch ? esc(ch.name) : ''} · tap to change</span></div><div class="mgrs">${MANAGERS.map((c) => `<button class="${ui.manager === c.id ? 'on' : ''}" data-act="manager" data-v="${c.id}"><img src="${c.portrait.replace('w_640', 'w_200')}" alt="${esc(c.name)}" loading="lazy"><span>${esc(c.name)}</span><small>${mgrBest(mgrOf(c))[1]}</small></button>`).join('')}</div><div class="dim sm-t" style="margin-top:8px">One is chosen for you. Any of them works.</div></div>
-    <button class="btn hot" data-act="sharedjoin" ${ui.joining ? 'disabled' : ''}>${ui.joining ? 'Joining…' : `Join ${esc(info?.name || 'the league')}`}</button>`}
+    <button class="btn hot jgo" data-act="sharedjoin" ${ui.joining ? 'disabled' : ''}>${ui.joining ? 'Joining…' : `Join ${esc(info?.name || 'the league')}`}</button>`}
   ${toast ? `<div class="card dark c" style="margin-top:11px">${esc(toast)}</div>` : ''}
-  <button class="btn line" data-act="ownleague" style="margin-top:14px">I want to start my own league instead</button>`;
+  <button class="jown" data-act="ownleague">Start my own league instead</button>`;
 }
-function joinLook() { const code = ui.joinCode; if (!code) return; fetch('/api/hoops/show?code=' + code).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => { if (ui.joinCode !== code) return; ui.joinInfo = ok ? { name: d.name, members: d.members || [] } : { error: true }; render(); }).catch(() => {}); }
+function joinLook() { const code = ui.joinCode; if (!code) return; fetch('/api/hoops/show?code=' + code).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => { if (ui.joinCode !== code) return; const st = d.state || {}, parts = ok ? [{ sport: st.sport || 'hoops', phase: st.phase }, ...Object.entries(st.more || {}).map(([k, v]) => ({ sport: k, phase: v?.phase }))] : []; ui.joinInfo = ok ? { name: d.name, members: d.members || [], season: st.season, parts, sports: parts.map((x) => x.sport), teams: (st.teams || []).map((t) => ({ id: t.id, name: t.name, color: t.color, human: !!t.human })) } : { error: true }; render(); }).catch(() => {}); }
 // One tile per sport: its field drawn as lines, its icon and its name. A sport that is not built yet says Coming.
 const sportTile = (id, on, act, note) => { const sp = SPORTS[id]; return `<button class="sp ${on ? 'on' : ''} ${sp.live ? '' : 'soon'}" data-act="${act}" data-v="${id}"><span class="spf" style="background:${GROUND[id]}">${FIELDS[id]}</span><span class="spn">${sportIcon(id)}<b>${sp.name}</b></span><small>${note || (sp.live ? 'Ready now' : 'Coming')}</small></button>`; };
 // The league's sports, on its home: the one it plays, and Add a sport.

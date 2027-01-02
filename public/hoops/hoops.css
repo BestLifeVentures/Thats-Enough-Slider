@@ -248,3 +248,21 @@ details.feed summary{list-style:none}details.feed[open] summary{margin-bottom:6p
 .pace b{color:var(--ink)}
 .pace button{all:unset;cursor:pointer;font-weight:700;font-size:12.5px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:var(--card);white-space:nowrap}
 .waitc{border-color:var(--hot)}
+
+/* The join page (2027-01-02): the league's own fields across the top, who is in, three steps, one button. */
+.jhero{border-radius:22px;overflow:hidden;background:var(--ink);color:#fff;margin-bottom:11px}
+.jfields{display:flex;height:96px}.jfields span{flex:1;position:relative;overflow:hidden;display:block}.jfields span+span{border-left:2px solid var(--ink)}.jfields span{padding:9px 10px;box-sizing:border-box}.jfields svg{width:100%;height:100%;display:block;fill:none;stroke:rgba(255,255,255,.88);stroke-width:1.4;overflow:visible}.jfields svg .fill{fill:rgba(255,255,255,.88)}
+.jin{padding:14px 16px 16px}.jin .cap{color:rgba(255,255,255,.62)}.jin>b{display:block;font-size:30px;line-height:1.05;letter-spacing:-.02em;margin-top:3px}
+.jtag{font-size:14px;color:rgba(255,255,255,.82);margin-top:8px}
+.jsports{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.jsports span{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;background:rgba(255,255,255,.14);border-radius:99px;padding:5px 10px}.jsports svg{width:14px;height:14px}
+.jwhen{font-size:13.5px;font-weight:600;background:#fff7ef;border:1px solid var(--hot);color:var(--ink);border-radius:14px;padding:10px 13px;margin-bottom:11px}
+.jpeople{display:flex;gap:14px;overflow-x:auto;padding-bottom:2px}.jwho{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:62px;gap:5px}
+.jwho i{font-style:normal;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px}.jwho b{display:block;font-size:12.5px}.jwho small{display:block;font-size:10.5px;color:var(--dim);max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jwho.you i{background:transparent;color:var(--hot);box-shadow:inset 0 0 0 2px var(--hot);border-style:dashed}
+.jhow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:11px}.jhow div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 10px;text-align:center}
+.jhow i{font-style:normal;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:800;margin:0 auto 6px}.jhow b{display:block;font-size:14px}.jhow small{display:block;font-size:11px;color:var(--dim);margin-top:2px}
+.jsteps{display:flex;gap:6px;margin:2px 0 11px}.jsteps span{flex:1;display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--dim);white-space:nowrap}
+.jsteps i{font-style:normal;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e6e3da;color:var(--dim);font-size:11px;flex:none}
+.jsteps .on{color:var(--ink)}.jsteps .on i{background:var(--hot);color:#fff}.jsteps .done i{background:var(--up);color:#fff}
+.btn.jgo{font-size:17px;padding-top:16px;padding-bottom:16px}
+.jown{all:unset;display:block;width:100%;text-align:center;font-size:13px;color:var(--dim);text-decoration:underline;padding:16px 0 6px;cursor:pointer;box-sizing:border-box}
