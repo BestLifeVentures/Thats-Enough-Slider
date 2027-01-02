@@ -153,3 +153,13 @@ Today a game lives for a day inside the game's own server. A league has to last 
 - The name Draft Hoops has to be checked against existing games before it is public.
 - The attack and stop weights, luck, and the growth table are guesses until a few hundred seasons are simulated.
 - How the six personality traits make two athletes click or clash.
+
+## Apart and "We're all here" (2027-01-02)
+
+A shared league runs **apart** unless the host taps **We're all here** (`L.set.pace = 'here'`; missing = apart).
+
+- **Apart:** no timers (`secs()` is 0). The league stops before each stretch: every person taps **I'm set** (`L.ok = { at: 'season:round', ids }`), and the phone of the last one to set plays the rest of the stretch in one save (`apartRun`). A five chosen for one head-to-head game of the stretch is in `L.vsFives[team][round]`; otherwise the lineup plays. After round 22 the same stop starts the playoffs. Any phone picks for computer teams in a draft, runs the lottery once every person has saved, and opens the summer and the draft.
+- **Waiting on:** `waitingOn()` names who the league waits on in every phase; `L.wait[team] = { k, t }` is when that wait began. After `WAIT_DAYS` (3) the host gets a button to let the computer make that one choice.
+- **Results:** after a stretch each phone shows that manager's own games first (`draft-hoops-saw:<code>:<sport>` in localStorage), then the standings.
+- **We're all here:** the earlier way: draft timers, the host runs the games one at a time, playoff games are shown to the room.
+- Not built: watching a regular-season game together on two phones (the live route lets only the host's phone broadcast).

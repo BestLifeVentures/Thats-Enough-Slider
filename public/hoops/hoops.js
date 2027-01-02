@@ -39,7 +39,7 @@ function rooted() { ROOT = L; AT = null; if (!L) return null; let at = null, see
   if (at && L.more?.[at]) { AT = at; L = enter(ROOT, at); } return fresh && fresh !== at ? null : fresh; }
 const openSolo = (lid = localStorage.getItem(CUR)) => { const x = lid ? readJ(slot(lid)) : null; if (x) { x.lid = lid; try { localStorage.setItem(CUR, lid); } catch {} } return x; };
 // League settings, chosen before the draft. Leagues begun before settings existed keep 120 cap and their old clock.
-const capNow = () => L?.set?.cap ?? CAP, secs = () => L?.set?.seconds ?? (L?.shared ? 75 : PICK_SECONDS), noLimit = () => secs() === 0;
+const capNow = () => L?.set?.cap ?? CAP, secs = () => (apart() ? 0 : L?.set?.seconds ?? (L?.shared ? 75 : PICK_SECONDS)), noLimit = () => secs() === 0;
 // ---- The sport a league plays changes its words, not its screens (Miles 2026-12-31: "UI should look the same though?").
 // Every screen is written once, for hoops. A league of another sport looks through a lens: the numbers on a card keep their
 // place and color and take that sport's word; a count of who plays follows the sport; and hoops words left in a sentence
@@ -61,7 +61,7 @@ let SH = null; try { SH = JSON.parse(localStorage.getItem(SHARED_KEY) || 'null')
 let members = [], pushing = false, again = false, toast = '';
 // This page's build. The server will not save a league from an older one: it answers 426 and says to close and reopen, so
 // nobody plays a round on yesterday's game in a tab left open. The page does not reload by itself (Miles 2026-12-30).
-const BUILD = 2026123101;
+const BUILD = 2027010201;
 const api = async (op, body = {}) => { const r = await fetch('/api/hoops/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '', 'X-Hoops-Build': String(BUILD) }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (r.status === 426) throw new Error(d.error || 'The game has been updated. Close this page and open it again.'); if (!r.ok) throw new Error(d.error || 'That did not work.'); return d; };
 const say = (t) => { toast = t; render(); setTimeout(() => { if (toast === t) { toast = ''; render(); } }, 3500); };
 const signIn = () => { location.href = 'https://bestlifeventures.com/play/sign-in/?return=' + encodeURIComponent(location.origin + '/hoops/' + (ui.joinCode ? '?league=' + ui.joinCode : '')); };
@@ -76,17 +76,18 @@ const outgoing = () => { const R = ROOT || L; if (!ROOT && L.sub) throw new Erro
 // Settings that belong to one manager alone and touch nobody else: their focus, and which house rule goes away with them. When
 // someone else saved first, these are laid back over the newer league and saved again, instead of being thrown away.
 const OWN = ['focus', 'away', 'home', 'lineup', 'plan'];
-let soft = false, softTries = 0, redraw = false;
+let soft = false, softTries = 0, redraw = false, hush = false;   // hush: a save this phone made by itself never says 'Someone moved first'
 const typing = () => ['SELECT', 'INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
 const show = () => { if (typing()) redraw = true; else { redraw = false; render(); } };   // never redraw under an open list or a box being typed in
 document.addEventListener('focusout', () => setTimeout(() => { if (redraw && !typing()) { redraw = false; render(); } }, 80));
 async function push() {
-  if (pushing) { again = true; return; } pushing = true; const wasSoft = soft; soft = false;
+  if (pushing) { again = true; return; } pushing = true; const wasSoft = soft, wasHush = hush; soft = false; hush = false;
   try { const d = await api('save', { code: SH.code, state: outgoing(), version: SH.version });
     if (d.stale) { const keep = wasSoft && softTries < 4 && me() ? Object.fromEntries(OWN.filter((k) => me()[k] !== undefined).map((k) => [k, JSON.parse(JSON.stringify(me()[k]))])) : null;
+      const okWas = keep && L.ok?.at === okKey() ? [L.ok.at, !!L.ok.ids?.[me().id]] : null, vf = keep && L.vsFives?.[me().id];
       const nf = keep && L.nextFive?.[me().id], pf = keep && L.po?.fives?.[me().id], pc = keep && L.po?.choice?.[me().id], pr = L.po?.round; adopt(d);
       if (keep && me() && L.po && L.po.round === pr && !L.po.champion) { let again2 = false; if (pc && L.po.left && !L.po.choice?.[me().id]) { (L.po.choice ||= {})[me().id] = pc; again2 = true; } if (pf && !L.po.fives?.[me().id]) { (L.po.fives ||= {})[me().id] = pf; again2 = true; } if (again2) stepPlayoffs(); }   // my playoff pick and five, laid back over the newer league
-      if (keep && me()) { Object.assign(me(), keep); if (nf) (L.nextFive ||= {})[me().id] = nf; softTries++; soft = true; again = true; show(); } else { again = false; softTries = 0; say('Someone moved first. Look again, then try.'); } }
+      if (keep && me()) { Object.assign(me(), keep); if (nf) (L.nextFive ||= {})[me().id] = nf; if (vf) (L.vsFives ||= {})[me().id] = vf; if (okWas && okWas[0] === okKey()) { if (L.ok?.at !== okWas[0]) L.ok = { at: okWas[0], ids: {} }; if (okWas[1]) L.ok.ids[me().id] = 1; else delete L.ok.ids[me().id]; setTimeout(apartStep, 400); } softTries++; soft = true; again = true; show(); } else { again = false; softTries = 0; if (!wasHush) say('Someone moved first. Look again, then try.'); } }
     else { softTries = 0; SH.version = d.version; localStorage.setItem(SHARED_KEY, JSON.stringify(SH)); }
   } catch (e) { say(e.message); }
   pushing = false; if (again) { again = false; push(); }
@@ -94,17 +95,51 @@ async function push() {
 // The host taps Sim, and every manager's own phone opens their own game on the court (Miles 2026-12-30: "each person should see
 // their own from their phone"). One round at a time only: a skipped season opens nothing. Never over something already open.
 function ownGame(had) {
-  if (had < 0 || !L?.games || L.phase !== 'season') return; const fresh = L.games.length - had; if (fresh <= 0 || fresh > L.teams.length / 2) return;
+  if (had < 0 || !L?.games || L.phase !== 'season') return; const fresh = L.games.length - had;
+  if (apart()) { if (fresh > 0) { toast = 'Your games were played. They are on League.'; setTimeout(() => { toast = ''; }, 6000); if (!ui.sheet && !typing()) { ui.tab = 'League'; ui.lgView = 'Now'; } } return; } if (fresh <= 0 || fresh > L.teams.length / 2) return;
   const m = me(), g = m && L.games.slice(-fresh).find((x) => x.home === m.id || x.away === m.id); if (!g) return;
   if (ui.sheet || typing()) { toast = 'Your game was played. It is on League, under your results.'; setTimeout(() => { toast = ''; }, 5000); return; }
   ui.tab = 'League'; ui.lgView = 'Now'; ui.sheet = ['game', L.games.indexOf(g)]; ui.gameView = 'Watch';
 }
-async function pull(quiet) { if (!SH || pushing) return; try { const d = await api('get', { code: SH.code }); if (d.version !== SH.version || !L) { const had = L?.games ? L.games.length : -1, hadPo = L?.phase === 'playoffs' && me() ? poGames().length : L ? 0 : -1; adopt(d); ownGame(had); poOpen(hadPo); show(); draftTick(); } else if (d.members) members = d.members; } catch (e) { if (!quiet) say(e.message); } }
+async function pull(quiet) { if (!SH || pushing) return; try { const d = await api('get', { code: SH.code }); if (d.version !== SH.version || !L) { const had = L?.games ? L.games.length : -1, hadPo = L?.phase === 'playoffs' && me() ? poGames().length : L ? 0 : -1; adopt(d); ownGame(had); poOpen(hadPo); show(); draftTick(); setTimeout(apartStep, 1500 + Math.random() * 2500); } else if (d.members) members = d.members; } catch (e) { if (!quiet) say(e.message); } }
 const isHost = () => !L?.shared || L.host === me()?.id;
+// Apart is how a shared league runs unless the host says everyone is here (Miles 2027-01-02: "its baseline is apart, and then
+// they're able to say we're all here or something for it to go faster"). Apart: no timers, each manager on their own phone, and
+// the league stops before each stretch until every person taps I'm set. Any phone carries the league on, not only the host's.
+const apart = () => !!(L?.shared && L.set?.pace !== 'here'), lead = () => isHost() || apart();
+const okKey = () => L.season + ':' + L.round, isSet = (t) => L.ok?.at === okKey() && !!L.ok.ids?.[t.id];
+const allSet = () => L.teams.filter((t) => t.human).every(isSet), allSaved = () => L.teams.filter((t) => t.human).every((t) => L.summer?.[t.id]);
+// Who the league is waiting on, and for what (Miles 2027-01-02: "we should make a waiting on or something").
+function waitingOn() {
+  if (!L?.shared || !me()) return []; const hs = L.teams.filter((t) => t.human), W = (t, what, k = '') => ({ t, what, k: what + '@' + L.season + ':' + L.phase + ':' + L.round + ':' + k });
+  if (L.phase === 'draft') { if (L.draft.started === false) return team(L.host) ? [W(team(L.host), 'start the draft')] : []; const t = onClock(L); return t && t.human && !t.auto ? [W(t, 'draft pick', L.teams.reduce((n, x) => n + x.athletes.length, 0))] : []; }
+  if (L.phase === 'season') return apart() ? hs.filter((t) => !isSet(t)).map((t) => W(t, L.round >= 22 ? 'get set for the playoffs' : 'lineup')) : [];
+  if (L.phase === 'playoffs') { const po = L.po; if (!po || po.champion) return [];
+    const left = po.left || [...po.alive].sort((a, b) => po.place[a] - po.place[b]);
+    if (left.length > 1) { const pk = team(left[0]), c = po.left ? po.choice?.[pk.id] : null; return pk.human && (!c || !left.includes(c) || c === pk.id) ? [W(pk, 'pick who to play', po.round)] : []; }
+    const pr = po.left ? po.pairs[po.results.length] : null; return pr ? pr.map(team).filter((t) => t.human && !po.fives?.[t.id]).map((t) => W(t, 'playoff five', po.round)) : []; }
+  if (L.phase === 'summer') return hs.filter((t) => !L.summer?.[t.id]).map((t) => W(t, 'off-season choices'));
+  return [];
+}
+function stampWait() { if (!L?.shared || !me()) return; const old = L.wait || {}, nx = {}; for (const { t, k } of waitingOn()) nx[t.id] = old[t.id]?.k === k ? old[t.id] : { k, t: Date.now() }; L.wait = nx; }
+const WAIT_DAYS = 3, waitedLong = (t) => !!L.wait?.[t.id] && Date.now() - L.wait[t.id].t >= WAIT_DAYS * 864e5;
+// Apart: every person is set, so the rest of this stretch plays (or the playoffs start). Each game uses the five a manager chose
+// for it, else their lineup. True when it ran; the caller saves.
+function apartRun() {
+  if (!L || !apart() || L.phase !== 'season' || !allSet()) return false;
+  if (L.round >= 22) acts.playoffs();
+  else { L.growth = null; const [, b] = stretchSpan(); while (L.round < b) { acts.pre(); const r = L.round, fives = L.set?.versus ? Object.fromEntries(Object.entries(L.vsFives || {}).filter(([, x]) => x?.[r]).map(([id, x]) => [id, x[r]])) : {}; playRound(L, { fives }); growAfterGame(L, foci(), { keep: true }); } L.vsFives = {}; L.nextFive = {}; }
+  L.ok = null; ui.stop = 0; ui.vs = false; ui.vsR = null; return true;
+}
+function apartStep() { if (!L || !apart() || L.phase !== 'season' || !allSet()) return; if (pushing) return void setTimeout(apartStep, 400); try { if (apartRun()) { hush = true; save(); render(); } } catch (e) { say(e.message); } }
+// What this phone has already shown of the season: after a stretch plays, a manager sees their own games before the standings.
+const sawKey = () => 'draft-hoops-saw:' + (SH?.code || '') + ':' + (L.sport || 'hoops');
+function unseen() { if (L?.shared && SH && !apart() && L.phase === 'season') localStorage.setItem(sawKey(), L.season + ':' + L.round);   // games the host ran for the room are already seen
+  if (!apart() || L.phase !== 'season' || !SH) return 0; const [s, r] = (localStorage.getItem(sawKey()) || '').split(':').map(Number); if (!s) { localStorage.setItem(sawKey(), L.season + ':' + L.round); return 0; } return Math.max(0, L.round - (s === L.season ? r : 0)); }
 const human = (t) => (L.shared ? !!t.human : !!t.you);
 const ownerOf = (t) => (t.human ? t.owner || 'a manager' : 'the computer');
 let MANAGERS = []; fetch('managers.json').then((r) => r.json()).then((d) => { MANAGERS = d; render(); }).catch(() => {});
-const save = () => { if (L?.shared) return void push(); if (!L) return;
+const save = () => { if (L?.shared) { stampWait(); return void push(); } if (!L) return;
   if (!ROOT && L.sub) return;   // a sport without its league is never written over the league
   try { const R = ROOT || L; R.lid ||= 'L' + Date.now().toString(36); L.lid = R.lid; const raw = JSON.stringify(R); localStorage.setItem(slot(R.lid), raw); localStorage.setItem(CUR, R.lid);
     const row = { lid: R.lid, name: R.name || 'My league', team: R.teams.find((t) => t.you)?.name, season: R.season, sports: sportsIn(R) }, i = SOLO.findIndex((x) => x.lid === R.lid); if (i < 0) SOLO.push(row); else SOLO[i] = row; localStorage.setItem(IDX, JSON.stringify(SOLO));
@@ -217,19 +252,20 @@ function teamStatsCard(t) {
 // did the most for you that night, and opens the game.
 // The versus setting (Miles 2026-12-29): a season game between two people is played like a playoff game: each chooses their five
 // first. nextGame() = my game in the round about to be played; vsOn() = it is one of those.
-const nextGame = () => { if (L.phase !== 'season' || L.round >= 22) return null; const m = me(), g = (schedule(L.teams.map((t) => t.id))[L.round] || []).find((x) => x.includes(m.id)); return g ? { host: team(g[0]), away: team(g[1]), opp: team(g[0] === m.id ? g[1] : g[0]) } : null; };
+const vsR = () => (apart() && ui.vsR != null ? ui.vsR : L.round);
+const nextGame = () => { if (L.phase !== 'season' || L.round >= 22) return null; const m = me(), g = (schedule(L.teams.map((t) => t.id))[vsR()] || []).find((x) => x.includes(m.id)); return g ? { host: team(g[0]), away: team(g[1]), opp: team(g[0] === m.id ? g[1] : g[0]) } : null; };
 const vsOn = (g = nextGame()) => !!(L.set?.versus && L.shared && g && human(g.opp) && human(me()));
-const myFiveSet = (t = me()) => { const x = L.nextFive?.[t.id]; return x && x.round === L.round ? x.ids : null; };
+const myFiveSet = (t = me()) => { if (apart()) return L.vsFives?.[t.id]?.[vsR()] || null; const x = L.nextFive?.[t.id]; return x && x.round === L.round ? x.ids : null; };
 function vsCard() {
-  const g = nextGame(); if (!vsOn(g)) return '';
+  if (apart()) return ''; const g = nextGame(); if (!vsOn(g)) return '';
   const mine = myFiveSet(), theirs = myFiveSet(g.opp);
   return `<div class="card dark"><b style="font-size:16px">Your next game is against ${esc(ownerOf(g.opp))}</b><div class="dim sm-t" style="margin:3px 0 10px">${esc(g.opp.name)}, at ${esc(g.host.region.name)}. You each choose your five first. ${mine ? 'Your five is in.' : 'You have not chosen yet.'} ${theirs ? `${esc(ownerOf(g.opp))} is ready.` : `${esc(ownerOf(g.opp))} has not chosen yet.`}</div><button class="btn sm" style="background:#fff;color:var(--ink)" data-act="vsopen">${mine ? 'Change my five' : 'Choose my five'}</button><div class="dim sm-t" style="margin-top:8px">If someone has not chosen when the game is played, the game plays their best five.</div></div>`;
 }
 function vsScreen() {
-  const g = nextGame(), m = me(); if (!vsOn(g)) { ui.vs = false; return leagueScreen(); }
+  const g = nextGame(), m = me(); if (!vsOn(g)) { ui.vs = false; return leagueBody(); }
   const st = settingOf(g.host, g.away), bestIds = pickFive(coached(m, m.athletes), st).map((a) => a.id);
   const sel = ui.sel ||= [...(myFiveSet() || bestIds)], isBest = sel.length === N5() && sel.every((id) => bestIds.includes(id)), mine = fiveOf(m, sel);
-  return `<div class="top"><b>Your five</b><span>Season ${L.season} · game ${L.round + 1} of 22</span></div>
+  return `<div class="top"><b>Your five</b><span>Season ${L.season} · game ${vsR() + 1} of 22</span></div>
   <div class="card dark"><b style="font-size:16px">Against ${esc(ownerOf(g.opp))} · ${esc(g.opp.name)}</b><div class="dim sm-t" style="margin-top:3px">${g.host.id === m.id ? 'At home' : 'Away'}, at ${esc(g.host.region.name)}. Pick the 5 who play. They cannot see your five.</div></div>
   ${fiveCard(mine, sel.length === N5() ? st : null, null, isBest, 'bestfive')}
   <div class="card"><div class="eye"><span>${esc(g.opp.name)} · their 8</span><span>you cannot see who starts</span></div>${[...g.opp.athletes].sort((x, y) => overall(y) - overall(x)).map((a) => `<div class="r" style="grid-template-columns:1fr auto 30px"><div><b>${esc(a.name)}</b><small>${kindOf(a)}</small></div>${eq(onFloor(a, st))}<b class="num rt">${overall(a)}</b></div>`).join('')}</div>
@@ -270,7 +306,7 @@ const poGames = (id = me()?.id) => L?.po?.games?.[id] || (L?.po?.mine || []).fil
 const poSeries = (g) => (g?.po ? (poAll().length ? poAll() : poGames()).filter((x) => x.po && x.po.round === g.po.round && x.po.pair === g.po.pair) : []);
 // A playoff game just played for me: it opens on the court, the first game of the series first.
 function poOpen(had) { if (had < 0 || L?.phase !== 'playoffs') return; const list = poGames(); if (list.length <= had) return;
-  if (L.shared && !isHost()) { toast = 'Your round was played. The organizer can show it to everyone, or open it under Your playoff games.'; setTimeout(() => { toast = ''; }, 6000); return; }
+  if (L.shared && !apart() && !isHost()) { toast = 'Your round was played. The organizer can show it to everyone, or open it under Your playoff games.'; setTimeout(() => { toast = ''; }, 6000); return; }
   if (ui.sheet || typing()) { toast = 'Your playoff game was played. It is under Your playoff games.'; setTimeout(() => { toast = ''; }, 5000); return; }
   ui.tab = 'League'; ui.sheet = ['game', -2 - had]; ui.gameView = list[had]?.po?.final ? 'Plays' : 'Watch'; }
 const everyoneCard = () => { if (!together() || !isHost()) return ''; const m = me(), list = poAll().filter((g) => g.home !== m.id && g.away !== m.id && !(hidGame(g) && g.po.game > 1)); if (!list.length) return '';
@@ -566,7 +602,7 @@ function draftScreen() {
   const order = () => `<div class="card dark c"><b style="font-size:17px">${sportsIn().length > 1 ? SPORTS[L.sport || 'hoops'].name + ' draft' : 'The draft'} has not started</b><div class="dim sm-t" style="margin:4px 0 11px">${place ? `You pick ${place}${['st', 'nd', 'rd'][place - 1] || 'th'} in round 1.` : 'You have no pick in round 1.'} Nobody picks until it starts.</div>${isHost() ? `<button class="btn hot" data-act="begin">${L.set?.autoAll ? 'Run the draft' : 'Start the draft'}</button>` : '<div class="dim">The host starts the draft.</div>'}</div>
     <div class="seg">${['Order', 'Setup', ...(L.shared ? ['Invite'] : []), 'Athletes'].map((v) => `<button class="${wv === v ? 'on' : ''}" data-act="waitview" data-v="${v}">${v}</button>`).join('')}</div>
     ${wv === 'Order' ? `<div class="card"><div class="eye"><span>Draft order</span><span>${L.season === 1 ? (L.draft.snake ? 'turns around each round' : 'the same every round') : 'from the lottery'}</span></div>${L.draft.order.map((id, i) => { const h = team(pickOwner(L, pickId(1, id))); return `<div class="slot"><span class="rank">${i + 1}</span><b>${esc(h.name)}</b><span class="dim sm-t">${h.id === m.id ? 'you' : h.id !== id ? 'pick from ' + esc(team(id).name) : human(h) ? esc(ownerOf(h)) : ''}</span></div>`; }).join('')}</div>` : ''}
-    ${wv === 'Setup' ? `<div class="card"><div class="eye"><span>How this draft works</span><span>${isHost() ? 'you set it' : 'the host sets it'}</span></div>${setRows.filter(([k]) => (k !== 'order' || L.season === 1) && (k !== 'seconds' || !L.set?.autoAll)).map(([k, label, opts]) => `<div class="setrow"><span>${label}</span>${isHost() ? `<div class="seg">${opts.map(([v, n]) => `<button class="${String(setNow(k)) === String(v) ? 'on' : ''}" data-act="lset" data-v="${k}:${v}">${n}</button>`).join('')}</div>` : `<b style="margin-bottom:9px">${(opts.find(([v]) => String(v) === String(setNow(k))) || [0, ''])[1]}</b>`}</div>`).join('')}<div class="dim sm-t">${L.set?.autoAll ? 'Every team is picked for it the moment the draft starts. Nobody waits.' : 'These can change until the draft starts.'}</div></div>
+    ${wv === 'Setup' ? `<div class="card"><div class="eye"><span>How this draft works</span><span>${isHost() ? 'you set it' : 'the host sets it'}</span></div>${setRows.filter(([k]) => (k !== 'order' || L.season === 1) && (k !== 'seconds' || (!L.set?.autoAll && !apart()))).map(([k, label, opts]) => `<div class="setrow"><span>${label}</span>${isHost() ? `<div class="seg">${opts.map(([v, n]) => `<button class="${String(setNow(k)) === String(v) ? 'on' : ''}" data-act="lset" data-v="${k}:${v}">${n}</button>`).join('')}</div>` : `<b style="margin-bottom:9px">${(opts.find(([v]) => String(v) === String(setNow(k))) || [0, ''])[1]}</b>`}</div>`).join('')}<div class="dim sm-t">${L.set?.autoAll ? 'Every team is picked for it the moment the draft starts. Nobody waits.' : 'These can change until the draft starts.'}</div></div>
     <div class="card"><div class="eye"><span>Your picks</span><span>only you</span></div>${L.set?.autoAll ? '<div class="setrow"><span>How my team is picked</span></div>' : `<div class="setrow"><span>Auto-draft my team</span><div class="seg">${[[0, 'Off'], [1, 'On']].map(([v, n]) => `<button class="${+!!m.auto === v ? 'on' : ''}" data-act="autoset" data-v="${v}">${n}</button>`).join('')}</div></div>`}${m.auto || L.set?.autoAll ? `<div class="seg" style="margin:0">${[['', 'Balanced'], ['now', 'Win now'], ['young', 'Build young']].map(([k, n]) => `<button class="${(m.autoPlan || '') === k ? 'on' : ''}" data-act="autoplan" data-v="${k}">${n}</button>`).join('')}</div>` : ''}</div>` : ''}
     ${wv === 'Invite' ? inviteCard() + tvBtn() + onlineCard() : ''}`;
   const pct = noLimit() ? 100 : Math.min(100, Math.round((ui.clock / secs()) * 100));
@@ -600,7 +636,7 @@ function lobbyScreen() {
   return `${leagueBar()}<div class="top"><b>League</b><span>Waiting for people</span></div>
   <div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">League code</div><b style="font-size:38px;letter-spacing:.18em">${SH.code}</b><div class="dim sm-t" style="margin-top:4px">Friends open jivelife.bestlifeventures.com/hoops and join with this code.</div><div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><button class="btn sm hot" data-act="sharelink">Share the link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="copylink">Copy link</button><button class="btn sm" style="background:rgba(255,255,255,.16)" data-act="qr">${ui.qr ? 'Hide QR' : 'QR code'}</button></div>${qrBox()}</div>
   <div class="card"><div class="eye"><span>Managers</span><span>${members.length} of 12</span></div>${members.map((x) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(x.team_id)?.name || '')}</b><small>${esc(x.name)}</small></div>${x.team_id === L.host ? '<span class="chip">Host</span>' : ''}</div>`).join('')}<div class="dim sm-t" style="margin-top:9px">The computer runs every franchise nobody takes.</div></div>
-  ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Everyone is here. Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
+  ${isHost() ? '<button class="btn hot" data-act="startdraft" style="margin-bottom:12px">Show the draft order</button>' : `<div class="card dim c">The host starts the draft.</div>`}${tvBtn()}`;
 }
 function offersCard() {
   const m = me(), hs = L.teams.filter((t) => t.human), list = (L.offers || []).filter((o) => o.status === 'offered' ? (o.to === m.id || o.from === m.id) : o.status === 'accepted'); if (!list.length) return '';
@@ -610,7 +646,37 @@ function offersCard() {
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${o.status === 'offered' ? (o.to === m.id ? `<button class="btn sm hot" data-act="oaccept" data-v="${o.id}">Accept</button><button class="btn sm line" data-act="odecline" data-v="${o.id}">Decline</button>` : `<span class="chip">Waiting for ${esc(ownerOf(team(o.to)))}</span><button class="btn sm line" data-act="odecline" data-v="${o.id}">Take it back</button>`)
         : (o.from === m.id || o.to === m.id ? `<span class="chip">Agreed</span>` : `<button class="btn sm ${mineVote ? 'hot' : 'line'}" data-act="ostop" data-v="${o.id}">${mineVote ? 'You voted to stop it' : 'Vote to stop it'}</button>`) + `<span class="dim sm-t">${o.stops.length} of ${need} needed to stop it</span>`}</div></div></div>`; }).join('')}</div>`;
 }
-function leagueScreen() {
+function paceRow() {
+  if (!L.shared || L.phase === 'lobby') return ''; const a = apart();
+  return `<div class="pace"><span><b>${a ? 'Playing apart' : 'Everyone is here'}</b> · ${a ? 'no timers, each on their own phone' : 'timers on, the host runs the games'}</span>${isHost() ? `<button data-act="pace">${a ? "We're all here" : 'Back to apart'}</button>` : ''}</div>`;
+}
+function waitCard() {
+  const w = waitingOn(); if (!w.length) return ''; const m = me();
+  return `<div class="card waitc"><div class="eye"><span>Waiting on</span><span>${w.some((x) => x.t.id !== m.id) ? 'tap a name to remind them' : ''}</span></div>${w.map(({ t, what }) => (t.id === m.id ? `<button class="r" style="grid-template-columns:1fr auto" data-act="tab" data-v="${L.phase === 'draft' ? 'Draft' : 'League'}"><div><b>You</b><small>${what}</small></div><span class="chip" style="background:var(--hot);color:#fff">Your turn</span></button>`
+    : `<button class="r" style="grid-template-columns:1fr auto" data-act="nudge" data-v="${t.id}"><div><b>${esc(ownerOf(t))}</b><small>${esc(t.name)} · ${what}</small></div><span class="chip">Remind</span></button>${isHost() && apart() && waitedLong(t) ? `<button class="btn line sm" data-act="forthem" data-v="${t.id}" style="margin:2px 0 8px">Waited ${WAIT_DAYS} days. Let the computer choose for ${esc(ownerOf(t))}</button>` : ''}`)).join('')}</div>`;
+}
+// Apart, at a stop: what I set before the next games, and the one button that says I'm set.
+function apartNow(i, left) {
+  const m = me(), mine = isSet(m), rest = L.teams.filter((t) => t.human && !isSet(t) && t.id !== m.id), no = cannotPlay(L), po = i < 0, [, b] = stretchSpan(), ids = L.teams.map((t) => t.id);
+  const vs = po || !L.set?.versus ? [] : Array.from({ length: b - L.round }, (_, k) => L.round + k).map((r) => { const g = (schedule(ids)[r] || []).find((x) => x.includes(m.id)), o = g && team(g[0] === m.id ? g[1] : g[0]); return o?.human ? { r, o } : null; }).filter(Boolean);
+  return `<div class="dim sm-t" style="margin-bottom:10px">${po ? 'Spend Shift points on the Team tab first if you want. The playoffs start when every manager is set.' : `Set up for ${left > 1 ? `the next ${left} games` : 'the next game'}. They play when every manager is set. Nobody sees your lineup first.`}</div>
+    ${po ? '' : `<button class="r" style="grid-template-columns:1fr auto" data-act="teamgo" data-v="Lineup"><div><b>Lineup</b><small>${lineupOf(m) ? 'Your set five plays every game.' : 'Your best five plays each game.'}</small></div><span class="chip">Change</span></button>`}
+    ${vs.map(({ r, o }) => { const has = !!L.vsFives?.[m.id]?.[r]; return `<button class="r" style="grid-template-columns:1fr auto" data-act="vsopen" data-v="${r}"><div><b>Game ${r + 1} · against ${esc(ownerOf(o))}</b><small>${has ? 'Your five for this game is in.' : 'Your lineup plays unless you choose a five.'}</small></div><span class="chip">${has ? 'Change' : 'Choose'}</span></button>`; }).join('')}
+    <button class="btn ${mine ? 'line' : 'hot'}" data-act="setme" style="margin-top:12px" ${no && !mine ? 'disabled' : ''}>${mine ? "You're set. Take it back" : "I'm set"}</button>
+    <div class="dim sm-t c" style="margin-top:8px">${mine ? (rest.length ? `Waiting on ${rest.map((t) => esc(ownerOf(t))).join(', ')}. You can still change things.` : '') : rest.length ? `${rest.length} other manager${rest.length > 1 ? 's are' : ' is'} not set yet.` : 'Everyone else is set. The games play when you are.'}</div>
+    ${no ? `<div class="dim sm-t c" style="margin-top:8px">${esc(no)} Sign a free agent on the Draft tab.</div>` : ''}${po ? '' : `<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed. No trades in the last stretch.' : 'Trades close after the second stretch.'}</div>`}</div>`;
+}
+// Apart, after a stretch: my own games first, then the standings.
+function gateScreen() {
+  const n = unseen(), m = me(), all = myGames(), list = all.slice(-n), seen = ui.gw ||= {};
+  return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>
+  <div class="card dark c"><b style="font-size:18px">Your ${n > 1 ? n + ' games are' : 'game is'} in</b><div class="dim sm-t" style="margin-top:4px">Watch ${n > 1 ? 'them' : 'it'} first, or go straight to the results.</div></div>
+  <div class="card"><div class="eye"><span>Your games</span><span>watch to see the score</span></div>${list.map((g) => { const idx = L.games.indexOf(g), home = g.home === m.id, o = team(home ? g.away : g.home), won = (g.won === 'home') === home, sc = home ? g.score : [g.score[1], g.score[0]];
+    return `<button class="r" style="grid-template-columns:1fr auto" data-act="gwatch" data-v="${idx}"><div><b>Game ${g.round + 1} · ${home ? 'vs' : 'at'} ${esc(o.name)}</b><small>${seen[idx] ? `${won ? 'Won' : 'Lost'} ${sc[0]}–${sc[1]}` : o.human ? `Against ${esc(ownerOf(o))}` : 'Tap to watch'}</small></div><span class="chip">${seen[idx] ? 'Again' : 'Watch'}</span></button>`; }).join('')}</div>
+  <button class="btn hot" data-act="gdone">Show the results</button>`;
+}
+function leagueScreen() { const h = leagueBody(), add = ui.vs ? '' : paceRow() + (unseen() > 0 ? '' : waitCard()), bar = '<button class="lgbar"', at = h.startsWith(bar) ? h.indexOf('</button>') + 9 : 0; return add ? h.slice(0, at) + add + h.slice(at) : h; }
+function leagueBody() {
   if (L.phase === 'lobby') return lobbyScreen();
   // During a draft the league has no games yet: say so, and keep what belongs to the league within reach (Miles 2027-01-01: the League tab did nothing).
   if (L.phase === 'draft') { const d = L.draft, left = L.teams.reduce((n, t) => { const x = needs(t); return n + x.athlete + x.region + x.coach + x.rule; }, 0);
@@ -620,10 +686,11 @@ function leagueScreen() {
   if (L.phase === 'summer') return summerScreen() + sportsCard();
   if (L.phase === 'lottery') return lotteryScreen() + sportsCard();
   if (ui.vs && L.phase === 'season') return vsScreen();
+  if (unseen() > 0) return gateScreen();
   const table = standings(L), [sa, sb, i] = stretchSpan(), left = sb - L.round, m = me(), place = table.indexOf(m) + 1, games = myGames(), v = ui.lgView || 'Now';
     return `${leagueBar()}<div class="top"><b>League</b><span>Season ${L.season} · ${L.round} of 22 played</span></div>${lgSeg()}${toast ? `<div class="card dark c">${esc(toast)}</div>` : ''}${v === 'Now' ? `
   <div class="card"><div class="eye"><span>${i >= 0 ? `Next · ${left} game${left > 1 ? 's' : ''} in this stretch` : 'Regular season over'}</span><span>you are ${place}${['st', 'nd', 'rd'][place - 1] || 'th'}</span></div>
-    ${i >= 0 ? `<button class="btn hot" data-act="${isHost() ? 'play1' : 'play'}" ${cannotPlay(L) || !isHost() ? 'disabled' : ''}>${isHost() ? 'Sim next game' : 'The host plays the next games'}</button>${isHost() && toPerson() > 0 ? `<button class="btn line" data-act="simperson" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.simAsk === 'person' ? `Tap again: play ${toPerson()} game${toPerson() > 1 ? 's' : ''}` : 'Sim to the next game between two people'}</button>` : ''}${isHost() && 22 - L.round > 1 ? `<button class="btn line" data-act="skipseason" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.skipAsk ? `Tap again: play all ${22 - L.round} games left` : 'Sim all · to the end of the season'}</button>` : ''}<div class="dim sm-t c" style="margin-top:8px">Sim next game shows it on the court. ${toPerson() > 0 ? 'The second button stops before two people meet, so that game can be watched. ' : ''}Sim all plays every game left at once.</div><div class="dim sm-t c" style="margin-top:8px">${lineupOf(m) ? 'Your set lineup plays.' : 'The game puts your best five on the floor each game.'} Set your own on Team → Lineup. Athletes can change after any game.</div>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Start the playoffs' : 'The host starts the playoffs'}</button>`}</div>
+    ${apart() ? apartNow(i, left) : i >= 0 ? `<button class="btn hot" data-act="${isHost() ? 'play1' : 'play'}" ${cannotPlay(L) || !isHost() ? 'disabled' : ''}>${isHost() ? 'Sim next game' : 'The host plays the next games'}</button>${isHost() && toPerson() > 0 ? `<button class="btn line" data-act="simperson" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.simAsk === 'person' ? `Tap again: play ${toPerson()} game${toPerson() > 1 ? 's' : ''}` : 'Sim to the next game between two people'}</button>` : ''}${isHost() && 22 - L.round > 1 ? `<button class="btn line" data-act="skipseason" style="margin-top:8px" ${cannotPlay(L) ? 'disabled' : ''}>${ui.skipAsk ? `Tap again: play all ${22 - L.round} games left` : 'Sim all · to the end of the season'}</button>` : ''}<div class="dim sm-t c" style="margin-top:8px">Sim next game shows it on the court. ${toPerson() > 0 ? 'The second button stops before two people meet, so that game can be watched. ' : ''}Sim all plays every game left at once.</div><div class="dim sm-t c" style="margin-top:8px">${lineupOf(m) ? 'Your set lineup plays.' : 'The game puts your best five on the floor each game.'} Set your own on Team → Lineup. Athletes can change after any game.</div>${cannotPlay(L) ? `<div class="dim sm-t c" style="margin-top:8px">${esc(cannotPlay(L))} Sign a free agent on the Draft tab.</div>` : ''}<div class="dim sm-t c" style="margin-top:8px">${L.round >= TRADE_DEADLINE ? 'The trade deadline has passed.' : 'Trades close after the second stretch.'}</div>` : `<div class="dim sm-t" style="margin-bottom:10px">Spend Shift points on the Team tab first if you want. Then every franchise goes to the playoffs.</div><button class="btn hot" data-act="playoffs" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Start the playoffs' : 'The host starts the playoffs'}</button>`}</div>
   ${vsCard()}${resultsCard(games, sa, i)}${seasonCard(games)}${sportsCard()}
   ${i >= 0 ? `<button class="card" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:11px" data-act="teamgo" data-v="Athletes"><div><b>Focus</b><div class="dim sm-t" style="margin-top:2px">${(m.focus || []).filter((f) => f?.id && m.athletes.some((x) => x.id === f.id)).map((f) => esc(m.athletes.find((x) => x.id === f.id).name.split(' ')[0]) + ' · ' + W[f.attr || 'scoring']).join(' · ') || 'Nobody yet. Choose who works on what.'}</div></div><span class="chip">Team</span></button>` : ''}
   ${L.growth?.changes?.length ? `<div class="card"><div class="eye"><span>Athlete changes · ${L.growth.round === L.round ? 'after the last game' : 'latest'}</span><span>${L.growth.changes.filter((c) => c.to > c.from).length} up · ${L.growth.changes.filter((c) => c.to < c.from).length} down in the league</span></div>${L.growth.changes.filter((c) => c.team === m.id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${esc(c.why)}</small></div><b class="num ${c.to > c.from ? 'up' : 'down'}" style="white-space:nowrap"><span style="color:var(--${c.attr})">${W[c.attr]}</span> ${c.from} → ${c.to}</b></div>`).join('') || '<div class="dim sm-t">None of your athletes changed this time.</div>'}</div>` : ''}
@@ -861,7 +928,7 @@ function sayText(text, sig, still) { const mode = ui.voice;
 function speak() { const x = PBP.list?.[PBP.k - 1]; if (!x || !PBP.final || !together() || !isHost() || !['phone', 'tv'].includes(ui.voice)) return; const sig = PBP.key + ':' + PBP.k, mode = ui.voice;
   fetch('/api/hoops/say?code=' + SH.code + '&sig=' + encodeURIComponent(sig), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ text: callLine(x, PBP.T, PBP.k >= PBP.n) }) })
     .then(async (r) => { if (r.status === 402) { ui.voice = 'off'; say('You are out of O credits, so the voice is off.'); return; } if (!r.ok) return; const b = await r.blob(); if (mode === 'phone' && VO && PBP.key + ':' + PBP.k === sig) { VO.src = URL.createObjectURL(b); VO.play().catch(() => {}); } }).catch(() => {}); }
-const together = () => !!(L?.shared && L.phase === 'playoffs' && SH), gKey = (g) => g.seed + ':' + g.home;
+const together = () => !!(L?.shared && !apart() && L.phase === 'playoffs' && SH), gKey = (g) => g.seed + ':' + g.home;
 const poAll = () => { const m = new Map(); for (const list of Object.values(L?.po?.games || {})) for (const g of list) if (g.po) m.set(gKey(g), g); return [...m.values()].sort((x, y) => x.po.round - y.po.round || x.po.pair.localeCompare(y.po.pair) || x.po.game - y.po.game); };
 function cast() { if (!together() || !isHost()) return; const sig = PBP.key + ':' + PBP.k; if (sig === liveSent) return; liveSent = sig;
   fetch('/api/hoops/live?code=' + SH.code, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BLV-Id': blv?.id || '' }, body: JSON.stringify({ key: PBP.key, k: PBP.k, n: PBP.n, v: PBP.final && ui.voice === 'tv' ? 'tv' : undefined }) }).then((r) => r.json()).then((d) => doneNow(d.done)).catch(() => {});
@@ -1018,7 +1085,7 @@ function playoffScreen() {
   const shown = po.shown ? `<div class="card"><div class="eye"><span>Last round</span></div>${po.shown.map((g) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(team(g.won === 'home' ? g.home : g.away).name)}</b><small>beat ${esc(team(g.won === 'home' ? g.away : g.home).name)}</small></div><b class="num">${Math.max(...g.score)}–${Math.min(...g.score)}</b></div>`).join('')}</div>` : '';
   const fin = po.champion && (po.history?.[po.history.length - 1] || [])[0], myHid = poGames().some(hidGame);
   if (po.champion && fin && hidPair(fin.home, fin.away)) return `${head}<div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">The final</div><b style="font-size:22px">It has been played.</b><div class="dim sm-t" style="margin-top:4px">${isHost() ? 'Open it below and play it for the room. The champion shows when it ends.' : 'The organizer will show it to everyone. No peeking.'}</div></div>${playoffGamesCard()}${bracketCard()}${isHost() ? '<button class="btn line" data-act="summer">Skip the final and go to the summer</button>' : ''}`;
-  if (po.champion) return `${head}<div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">Champion</div><b style="font-size:26px">${esc(team(po.champion).name)}</b></div>${po.champion === you ? '' : finishCard()}${playoffGamesCard()}${bracketCard()}<button class="btn hot" data-act="summer" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Go to the summer' : 'The host moves on to the summer'}</button>`;
+  if (po.champion) return `${head}<div class="card dark c"><div class="cap" style="color:rgba(255,255,255,.6)">Champion</div><b style="font-size:26px">${esc(team(po.champion).name)}</b></div>${po.champion === you ? '' : finishCard()}${playoffGamesCard()}${bracketCard()}<button class="btn hot" data-act="summer" ${lead() ? '' : 'disabled'}>${lead() ? 'Go to the summer' : 'The host moves on to the summer'}</button>`;
   const myPair = po.left === null ? null : po.pairs.slice(po.results.length).find((p) => p.includes(you));
   if (myPair && po.left.length < 2 && !po.fives[you]) {
     const opp = team(myPair[0] === you ? myPair[1] : myPair[0]), host = team(myPair[0]);
@@ -1071,7 +1138,7 @@ function summerScreen() {
   <div class="dim sm-t c" style="margin-bottom:11px">Anything you let go joins the draft board.</div>`;
   const rules = sm.rules.length ? `<div class="card"><div class="eye"><span>Your house rules</span><span>they stay with your team</span></div>${sm.rules.map((c) => { const out = !!ui.drop?.[c.id]; return `<button class="r" style="grid-template-columns:1fr auto" data-act="droprule" data-v="${c.id}"><div><b>${esc(RULES[c.rule]?.name || c.name)}</b><small>${esc(RULES[c.rule]?.line || c.line)}</small></div><span class="chip ${out ? '' : 'f'}" style="--c:var(--ink)">${out ? 'Let go' : 'Keep'}</span></button>`; }).join('')}<div class="dim sm-t" style="margin-top:9px">House rules never run out and cost nothing more. Let one go only if you want to draft a different one: you pick its replacement in the next draft.</div></div>` : '';
   const done = `${L.shared ? `<button class="btn ${L.summer?.[me().id] ? 'line' : 'hot'}" data-act="ready" style="margin-bottom:10px">${L.summer?.[me().id] ? 'Choices saved. Save again' : 'Save my choices'}</button><div class="dim sm-t c" style="margin-bottom:10px">Ready: ${L.teams.filter((t) => t.human && L.summer?.[t.id]).length} of ${L.teams.filter((t) => t.human).length} managers</div>` : ''}
-  <button class="btn hot" data-act="lottery" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Run the lottery' : 'The host runs the lottery'}</button>`;
+  <button class="btn hot" data-act="lottery" ${apart() ? (allSaved() ? '' : 'disabled') : isHost() ? '' : 'disabled'}>${apart() ? (allSaved() ? 'Everyone is set. Run the lottery' : L.summer?.[me().id] ? 'The lottery runs when everyone has saved' : 'Save your choices first') : isHost() ? 'Run the lottery' : 'The host runs the lottery'}</button>`;
   // One thing at a time (Miles 2027-01-01: "a series of pop-ups that has them focus on one thing instead of … a giant screen").
   const steps = [['How it went', 'Your season, and the playoff games to look back at.', finishCard() + playoffGamesCard()],
     region && ['Your region', 'Summer is the only time a region can be upgraded: one change, paid from your cap.', region],
@@ -1095,7 +1162,7 @@ function lotteryScreen() {
   <div class="drum ${win ? 'done' : ''}">${drawing ? L.teams.map((t, i) => `<div class="ball ${t.id === win ? 'win' : ''}" style="left:${8 + ((i * 37) % 84)}%;top:${10 + ((i * 53) % 70)}px;--dx:${((i * 29) % 40) - 20}px;--dy:${((i * 17) % 30) - 15}px;animation-delay:-${i * 0.13}s">${t.you ? '★' : i + 1}</div>`).join('') : `<div class="c" style="color:#fff;padding-top:44px;font-weight:700">The rest go worst to best.</div>`}</div>
   <div class="card">${order.slice(0, n).map((id, i) => `<div class="slot ${i === n - 1 ? 'new' : ''}"><span class="rank">${i + 1}</span><b>${esc(team(id).name)}</b><span class="dim sm-t">${i < 3 ? 'drawn' : ''}</span></div>`).join('') || '<div class="dim c">The first three picks are drawn. The earlier you went out, the more chances.</div>'}</div>
   ${done && ui.devNote ? `<div class="card"><div class="eye"><span>Your region and coach</span></div><b>${esc(ui.devNote)}</b></div>` : ''}${done && L.book?.length ? awardsCard(L.book[L.book.length - 1]) : ''}
-  ${done ? `<div class="card"><div class="eye"><span>Your athletes over the summer</span></div>${(ui.changes || L.changes || []).filter((c) => c.team === me().id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${c.why}</small></div><b class="num ${c.to > c.from ? 'up' : c.to < c.from ? 'down' : 'dim'}">${c.from} → ${c.to}</b></div>`).join('')}</div><button class="btn hot" data-act="todraft" ${isHost() ? '' : 'disabled'}>${isHost() ? 'Go to the draft' : 'The host opens the draft'}</button>` : `<button class="btn hot" data-act="draw">${drawing ? 'Draw pick ' + (n + 1) : 'Show the rest'}</button>`}`;
+  ${done ? `<div class="card"><div class="eye"><span>Your athletes over the summer</span></div>${(ui.changes || L.changes || []).filter((c) => c.team === me().id).map((c) => `<div class="r" style="grid-template-columns:1fr auto"><div><b>${esc(c.name)}</b><small>${c.why}</small></div><b class="num ${c.to > c.from ? 'up' : c.to < c.from ? 'down' : 'dim'}">${c.from} → ${c.to}</b></div>`).join('')}</div><button class="btn hot" data-act="todraft" ${lead() ? '' : 'disabled'}>${lead() ? 'Go to the draft' : 'The host opens the draft'}</button>` : `<button class="btn hot" data-act="draw">${drawing ? 'Draw pick ' + (n + 1) : 'Show the rest'}</button>`}`;
 }
 
 // ---------- draw and act ----------
@@ -1137,13 +1204,14 @@ function draftTick() {
   const t = onClock(L); if (!t) { L.phase = 'season'; L.picks = {}; ui.tab = 'League'; save(); return render(); }
   // Auto-draft for everyone (the host's setting, or every person turned theirs on): nobody is watching, so the rest of the draft
   // is made in one go and saved once (Miles 2027-01-01: "it should just go immediate").
-  if (isHost() && (L.set?.autoAll || (L.shared ? L.teams.filter((x) => x.human).every((x) => x.auto) : me()?.auto))) {
+  if ((isHost() || apart()) && (L.set?.autoAll || (L.shared ? L.teams.filter((x) => x.human).every((x) => x.auto) : me()?.auto))) {
     if (pushing) { timer = setTimeout(draftTick, 200); return; }
     let n = 0, x; while (L.phase === 'draft' && (x = onClock(L)) && n++ < 3000) autoPick(L, x.id);
     if (L.phase === 'draft' && !onClock(L)) { L.phase = 'season'; L.picks = {}; } if (L.phase !== 'draft') { ui.tab = 'League'; if (L.set) delete L.set.autoAll; } else if (L.shared) L.draft.since = Date.now();
     save(); return render(); }
   if (L.shared && L.phase === 'draft') {   // turns across phones: the host's phone picks for the computer, and for a person whose time ran out
     const since = L.draft.since || (L.draft.since = Date.now()), left = noLimit() ? 999 : Math.max(0, secs() - Math.floor((Date.now() - since) / 1000));
+    if (apart() && (!t.human || t.auto)) { timer = setTimeout(() => { if (pushing) return draftTick(); let x, n = 0; while (L.phase === 'draft' && (x = onClock(L)) && (!x.human || x.auto) && n++ < 3000) autoPick(L, x.id); if (L.phase === 'draft' && !onClock(L)) { L.phase = 'season'; L.picks = {}; } L.draft.since = Date.now(); if (L.phase !== 'draft') ui.tab = 'League'; hush = true; save(); render(); draftTick(); }, isHost() ? 300 : 1200 + Math.random() * 2500); return; }
     if (isHost() && (t.you ? t.auto : !t.human || t.auto || left <= 0)) { timer = setTimeout(() => { if (pushing) return draftTick(); autoPick(L, t.id); L.draft.since = Date.now(); const over = L.phase !== 'draft'; if (over) ui.tab = 'League'; save(); if (over || (ui.tab === 'Draft' && !ui.sheet)) render(); draftTick(); }, ui.fast || L.teams.filter((x) => x.human).every((x) => x.auto) ? 60 : 900); return; }   // every person on auto-draft: nobody is watching, so it runs straight through
     ui.clock = left; timer = setTimeout(() => { if (t.you && left <= 0) { autoPick(L, t.id); L.draft.since = Date.now(); save(); } tickClock(secs()); draftTick(); }, 1000); return; }
   if (!t.you || t.auto) { timer = setTimeout(() => { autoPick(L, t.id); const over = L.phase !== 'draft'; if (over) ui.tab = 'League'; save(); if (over || (ui.tab === 'Draft' && !ui.sheet)) render(); draftTick(); }, ui.fast || me().auto ? 0 : 900); return; }   // auto-draft alone: it just goes
@@ -1248,8 +1316,22 @@ const acts = {
   dev(v) { ui.dev = ui.dev?.track === v ? null : { track: v }; }, clinic() { ui.clinic = !ui.clinic; }, allgames() { ui.allGames = !ui.allGames; },
   wplay() { if (!WATCH.playing && WATCH.i >= WATCH.plays.length) WATCH.i = 0; WATCH.playing = !WATCH.playing; }, wspeed(v) { WATCH.speed = +v || 1; }, wend() { WATCH.i = WATCH.plays.length; WATCH.playing = false; }, pgame(v) { ui.sheet = ['game', -2 - +v]; ui.gameView = 'Impact'; }, ponext() { const had = poGames().length; stepPlayoffs(); poOpen(had); },
   opp(v) { soft = true; const had = poGames().length; L.po.choice[me().id] = v; ui.peek = null; stepPlayoffs(); poOpen(had); }, peek(v) { ui.peek = ui.peek === v ? null : v; },
-  bestfive() { ui.sel = null; }, vsopen() { ui.sel = null; ui.vs = true; }, vsclose() { ui.vs = false; ui.sel = null; },
-  vssave() { soft = true; (L.nextFive ||= {})[me().id] = { round: L.round, ids: [...ui.sel] }; ui.vs = false; ui.sel = null; }, bestline() { ui.line = null; }, lineat(v) { ui.lineAt = v; ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < N5() && x.push(v); },
+  // Apart: I'm set (or I take it back). When the last person is set, this phone plays the games in the same save.
+  setme() { if (!apart() || L.phase !== 'season') return 'wait'; const id = me().id; if (L.ok?.at !== okKey()) L.ok = { at: okKey(), ids: {} };
+    if (L.ok.ids[id]) delete L.ok.ids[id]; else { if (cannotPlay(L)) throw new Error(cannotPlay(L)); L.ok.ids[id] = 1; }
+    soft = true; if (allSet()) { soft = false; apartRun(); } },
+  gwatch(v) { (ui.gw ||= {})[+v] = true; ui.sheet = ['game', +v]; ui.gameView = 'Watch'; }, gdone() { localStorage.setItem(sawKey(), L.season + ':' + L.round); ui.gw = {}; ui.lgView = 'Now'; window.scrollTo(0, 0); render(); return 'wait'; },
+  pace() { if (!isHost()) return 'wait'; L.set ||= {}; if (apart()) { if (!confirm("Everyone is here? Timers come back on, and you run the games from your phone.")) return 'wait'; L.set.pace = 'here'; L.ok = null; } else delete L.set.pace; if (L.phase === 'draft') { L.draft.since = Date.now(); setTimeout(draftTick, 0); } },
+  nudge(v) { const t = team(v), w = waitingOn().find((x) => x.t.id === v); if (!t || !w) return 'wait'; const url = location.origin + '/hoops/?league=' + SH.code, text = `${L.name || 'Our league'} is waiting on you: ${w.what}. It takes a minute.`;
+    if (navigator.share) navigator.share({ title: 'Draft Party', text, url }).catch(() => {}); else { navigator.clipboard?.writeText(text + ' ' + url); say('Reminder copied. Paste it in a text.'); } return 'wait'; },
+  // The host, after three days of waiting on one manager: the computer makes that one choice with their plan.
+  forthem(v) { const t = team(v), w = waitingOn().find((x) => x.t.id === v); if (!isHost() || !apart() || !t || !w || !waitedLong(t)) return 'wait'; if (!confirm(`Let the computer choose for ${ownerOf(t)}? This cannot be taken back.`)) return 'wait';
+    if (L.phase === 'draft') { autoPick(L, t.id); L.draft.since = Date.now(); setTimeout(draftTick, 0); }
+    else if (L.phase === 'season') { if (L.ok?.at !== okKey()) L.ok = { at: okKey(), ids: {} }; L.ok.ids[t.id] = 1; apartRun(); }
+    else if (L.phase === 'playoffs') { const po = L.po; if (w.what === 'pick who to play') po.choice[t.id] = po.left[po.left.length - 1]; else { const pr = po.pairs[po.results.length], h = team(pr[0]), a = team(pr[1]); po.fives[t.id] = pickFive(coached(t, t.athletes), settingOf(h, a)).map((x) => x.id); } stepPlayoffs(); }
+    else if (L.phase === 'summer') (L.summer ||= {})[t.id] = { keep: {}, drop: {}, work: [], dev: null, clinic: false }; },
+  bestfive() { ui.sel = null; }, vsopen(v) { ui.sel = null; ui.vsR = v != null && v !== '' ? +v : null; ui.vs = true; window.scrollTo(0, 0); }, vsclose() { ui.vs = false; ui.sel = null; ui.vsR = null; },
+  vssave() { soft = true; if (apart()) ((L.vsFives ||= {})[me().id] ||= {})[vsR()] = [...ui.sel]; else (L.nextFive ||= {})[me().id] = { round: L.round, ids: [...ui.sel] }; ui.vs = false; ui.sel = null; ui.vsR = null; }, bestline() { ui.line = null; }, lineat(v) { ui.lineAt = v; ui.line = null; }, ltog(v) { const x = ui.line; if (!x) return; x.includes(v) ? x.splice(x.indexOf(v), 1) : x.length < N5() && x.push(v); },
   tog(v) { const s = ui.sel; s.includes(v) ? s.splice(s.indexOf(v), 1) : s.length < N5() && s.push(v); },
   five() { soft = true; const had = poGames().length; L.po.fives[me().id] = ui.sel; ui.sel = null; ui.lastPlayoff = null; stepPlayoffs(); poOpen(had); },
   fivebest(v) { ui.sel = v.split(','); acts.five(); },   // Miles 2026-12-30: "an option that says pick best"
