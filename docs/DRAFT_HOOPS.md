@@ -163,3 +163,5 @@ A shared league runs **apart** unless the host taps **We're all here** (`L.set.p
 - **Results:** after a stretch each phone shows that manager's own games first (`draft-hoops-saw:<code>:<sport>` in localStorage), then the standings.
 - **We're all here:** the earlier way: draft timers, the host runs the games one at a time, playoff games are shown to the room.
 - Not built: watching a regular-season game together on two phones (the live route lets only the host's phone broadcast).
+- **Lined-up picks:** `team.queue = [card ids]`. On that manager's turn the first one still on the board and allowed is taken (`qNext`, `qTake`), by any open phone when apart, by their own phone otherwise.
+- **Watch together (season games):** no live line. `L.wt = { key, idx, at, by, home, away }` is saved; both phones play the game off the clock (`step = floor((now - at) / 1500)`), so they match. Pause, speed or Skip leaves the shared clock.

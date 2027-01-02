@@ -119,16 +119,16 @@ function startLive(g, opt = {}) {
     const faces = {}; for (const [T, ids] of [[h, g.fives[0]], [a, g.fives[1]]]) for (const id of ids) { const x = T.athletes.find((y) => y.id === id); if (x) faces[x.name] = faceUrl(x, 240, colorOf(T)); }
     const moments = full.plays.filter(X()?.moments || ((p) => p.ev !== 'miss' && p.ev !== 'dreb')), run = ++liveRun;
     LIVE = { key: g.seed + ':' + g.home, h, a, plays: moments, i: Math.min(opt.i || 0, moments.length), done: false, faces, po: g.po || null, ms: opt.ms || 520, paused: !!opt.paused, fives: [five(h, g.fives[0]), five(a, g.fives[1])], stat: full.stat, score: end };
-    // one run at a time: a newer start (the organizer changed speed, paused, or picked another game) retires the older one
+    // one run at a time: a newer start (the host changed speed, paused, or picked another game) retires the older one
     const step = () => { if (!LIVE || run !== liveRun || LIVE.paused) return;
       if (LIVE.i >= LIVE.plays.length) { LIVE.done = true; draw(); setTimeout(() => { if (!LIVE || run !== liveRun) return; LIVE.stats = true; draw(); setTimeout(() => { if (run !== liveRun) return; LIVE = null; shown = ''; draw(); liveNext(); }, 20000); }, 6000); return; }
       LIVE.i++; draw(); setTimeout(step, LIVE.ms); };
     draw(); setTimeout(step, opt.i ? LIVE.ms : 1800); return g;
   } catch { LIVE = null; return null; }
 }
-// Watched together: the organizer taps through a playoff game on their phone, and this screen shows the same possession.
+// Watched together: the host taps through a playoff game on their phone, and this screen shows the same possession.
 let TOG = null, togSeen = '', togDone = '', sound = false, tvDone = new Set();
-// Held back until shown: in a league with a code, the round just played keeps a real manager's score off this screen until the organizer has played it to the end.
+// Held back until shown: in a league with a code, the round just played keeps a real manager's score off this screen until the host has played it to the end.
 const hidPair = (home, away) => { if (!code || L?.phase !== 'playoffs') return false; const all = Object.values(L.po?.games || {}).flat().filter((g) => g.po); if (!all.length) return false; const r = Math.max(...all.map((g) => g.po.round)), g = all.filter((x) => x.po.round === r && x.po.pair === home + ':' + away).sort((x, y) => y.po.game - x.po.game)[0]; return !!g && !tvDone.has(g.seed + ':' + g.home); }; const tvAudio = new Audio();
 // A browser only plays sound after someone has pressed something on the page: the Sound button is that press.
 document.addEventListener('click', (e) => { if (!e.target.closest?.('[data-sound]')) return; sound = !sound; if (sound) { tvAudio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; tvAudio.play().catch(() => {}); } shown = ''; draw(); });
@@ -136,7 +136,7 @@ async function tvSay(sig, still = () => togSeen === sig) { if (!sound) return; f
 async function togPoll() {
   if (!code || !L || L.phase !== 'playoffs') { if (TOG) { TOG = null; shown = ''; draw(); } return; }
   try { const d = await (await fetch('/api/hoops/live?code=' + code)).json(), cur = d.cur; const n0 = tvDone.size; for (const k of d.done || []) tvDone.add(k); if (tvDone.size !== n0 && !TOG) { shown = ''; notice(); draw(); } if (!cur?.key) return;
-    if (cur.m === 'w') {   // the organizer is on Watch: this screen plays the same moments, from where they are, at their speed
+    if (cur.m === 'w') {   // the host is on Watch: this screen plays the same moments, from where they are, at their speed
       const wsig = [cur.key, 'w', cur.sp, cur.p ? 0 : 1, cur.k >= cur.n ? 'e' : '', cur.p ? cur.k : ''].join(':'); if (wsig === togSeen) return; const firstW = !togSeen; togSeen = wsig; if ((firstW && (d.age ?? 0) > 180000) || togDone === cur.key) return;
       const g = Object.values(L.po?.games || {}).flat().find((x) => x.seed + ':' + x.home === cur.key); if (!g) return; const sp = cur.sp || 1, ms = 1500 / sp, at = cur.p || cur.k >= cur.n ? cur.k : cur.k + Math.floor((d.age ?? 0) / ms);
       if (LIVE?.key === cur.key && LIVE.stats) return; TOG = null; liveQueue = []; liveAfter = null; if (cur.k >= cur.n) togDone = cur.key;
@@ -161,7 +161,7 @@ function togPanel() {
     return `<div class="tl">${faces[p.who] ? `<img src="${faces[p.who]}" alt="">` : '<i></i>'}<div><div class="lk" style="color:#${cols[good]}">${kick}</div><div class="ln">${esc(p.who || p.text)}${p.ev === 'score' ? ` <span style="color:#${cols[p.side]}">${p.pts} points</span>` : ''}</div>${small ? `<div class="ls">${esc(small)}</div>` : ''}</div></div>`; };
   const side = (n) => `<div class="lt ${n ? 'rt' : ''} ${cur && cur.side === n && !done ? 'has' : ''}" style="--c:#${cols[n]}"><i style="background:#${cols[n]}"></i><div><b>${esc(T[n].name)}</b><small>${cur && cur.side === n && !done ? 'has the ball' : esc(isHuman(T[n]) ? owner(T[n]) : T[n].region?.name || '')}</small></div></div>`;
   return `<div class="live"><div class="lsb">${side(0)}<div class="lsc num"><span class="${sc[0] > was[0] ? 'up' : ''}">${sc[0]}</span><em>${done ? 'Final' : cur ? `${cur.pos} of ${list[list.length - 1].pos}` : 'Tip-off'}</em><span class="${sc[1] > was[1] ? 'up' : ''}">${sc[1]}</span></div>${side(1)}</div>
-  ${field()}<div class="tpop" data-k="${k}">${done ? `<div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div>` : cur ? `<div class="tk">Possession ${cur.pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="ln dim">Tip-off</div><div class="ls">The organizer taps through the game.</div>`}</div></div></div>`;
+  ${field()}<div class="tpop" data-k="${k}">${done ? `<div class="lk" style="color:#${cols[sc[0] > sc[1] ? 0 : 1]}">Final</div><div class="ln">${esc((sc[0] > sc[1] ? h : a).name)} win by ${Math.abs(sc[0] - sc[1])}</div>` : cur ? `<div class="tk">Possession ${cur.pos} · ${esc(T[cur.side].name)} ball</div>${cur.ev.map(line).join('')}` : `<div class="ln dim">Tip-off</div><div class="ls">The host taps through the game.</div>`}</div></div></div>`;
 }
 function livePanel() {
   const { h, a, plays, i, done, faces } = LIVE, p = plays[i - 1], prev = plays[i - 2]?.score || [0, 0], sc = p ? p.score : [0, 0], was2 = plays[i - 2], d = !p ? [0, 0] : p.total ? [p.total[0] - (was2?.total?.[0] || 0) > 0 ? 1 : 0, p.total[1] - (was2?.total?.[1] || 0) > 0 ? 1 : 0] : [sc[0] - prev[0], sc[1] - prev[1]], who = d[0] ? 0 : d[1] ? 1 : -1, cols = [colorOf(h), colorOf(a)];
