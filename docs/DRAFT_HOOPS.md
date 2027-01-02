@@ -165,3 +165,5 @@ A shared league runs **apart** unless the host taps **We're all here** (`L.set.p
 - Not built: watching a regular-season game together on two phones (the live route lets only the host's phone broadcast).
 - **Lined-up picks:** `team.queue = [card ids]`. On that manager's turn the first one still on the board and allowed is taken (`qNext`, `qTake`), by any open phone when apart, by their own phone otherwise.
 - **Watch together (season games):** no live line. `L.wt = { key, idx, at, by, home, away }` is saved; both phones play the game off the clock (`step = floor((now - at) / 1500)`), so they match. Pause, speed or Skip leaves the shared clock.
+- **Your-turn notice:** the database sends it (BLV repo `sql/2027-01-02-hoops-turn-notice.sql`, `fn_hoops_notify` inside `fn_hoops_save`): a NEW entry in `state.wait` (or `state.more.<sport>.wait`) notifies that team's manager through the BLV app, type `game_turn`. Never the person who saved, never when the league says "here". `pace` lives on the ROOT state's `set`.
+- **Share to your group:** `gshare` (wait · game:idx · trade:id) opens the share sheet with a ready line and the league link. No chat in the game.

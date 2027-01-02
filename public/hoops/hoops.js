@@ -106,7 +106,7 @@ const isHost = () => !L?.shared || L.host === me()?.id;
 // Apart is how a shared league runs unless the host says everyone is here (Miles 2027-01-02: "its baseline is apart, and then
 // they're able to say we're all here or something for it to go faster"). Apart: no timers, each manager on their own phone, and
 // the league stops before each stretch until every person taps I'm set. Any phone carries the league on, not only the host's.
-const apart = () => !!(L?.shared && L.set?.pace !== 'here'), lead = () => isHost() || apart();
+const apart = () => !!(L?.shared && (ROOT || L).set?.pace !== 'here'), lead = () => isHost() || apart();
 const okKey = () => L.season + ':' + L.round, isSet = (t) => L.ok?.at === okKey() && !!L.ok.ids?.[t.id];
 const allSet = () => L.teams.filter((t) => t.human).every(isSet), allSaved = () => L.teams.filter((t) => t.human).every((t) => L.summer?.[t.id]);
 // Who the league is waiting on, and for what (Miles 2027-01-02: "we should make a waiting on or something").
@@ -652,7 +652,7 @@ function offersCard() {
     return `<div class="r" style="grid-template-columns:1fr"><div><b>${esc(team(o.from).name)} ↔ ${esc(team(o.to).name)}</b><small>${esc(team(o.from).name)} gives: ${esc(o.giveNames.join(', ') || 'nothing')}${o.sweet ? ` + ${o.sweet} Shift` : ''}</small><small>${esc(team(o.to).name)} gives: ${esc(o.getNames.join(', ') || 'nothing')}</small>
       ${o.side >= 75 ? `<small class="down">One-sided: ${o.side}% goes one way.</small>` : ''}
       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${o.status === 'offered' ? (o.to === m.id ? `<button class="btn sm hot" data-act="oaccept" data-v="${o.id}">Accept</button><button class="btn sm line" data-act="odecline" data-v="${o.id}">Decline</button>` : `<span class="chip">Waiting for ${esc(ownerOf(team(o.to)))}</span><button class="btn sm line" data-act="odecline" data-v="${o.id}">Take it back</button>`)
-        : (o.from === m.id || o.to === m.id ? `<span class="chip">Agreed</span>` : `<button class="btn sm ${mineVote ? 'hot' : 'line'}" data-act="ostop" data-v="${o.id}">${mineVote ? 'You voted to stop it' : 'Vote to stop it'}</button>`) + `<span class="dim sm-t">${o.stops.length} of ${need} needed to stop it</span>`}</div></div></div>`; }).join('')}</div>`;
+        : (o.from === m.id || o.to === m.id ? `<span class="chip">Agreed</span><button class="btn sm line" data-act="gshare" data-v="trade:${o.id}">Share to your group</button>` : `<button class="btn sm ${mineVote ? 'hot' : 'line'}" data-act="ostop" data-v="${o.id}">${mineVote ? 'You voted to stop it' : 'Vote to stop it'}</button>`) + `<span class="dim sm-t">${o.stops.length} of ${need} needed to stop it</span>`}</div></div></div>`; }).join('')}</div>`;
 }
 function paceRow() {
   if (!L.shared || L.phase === 'lobby') return ''; const a = apart();
@@ -663,7 +663,7 @@ function wtCard() { const w = L.wt, m = me(); if (!w || !apart() || w.by === m.i
 function waitCard() {
   const w = waitingOn(); if (!w.length) return ''; const m = me();
   return `<div class="card waitc"><div class="eye"><span>Waiting on</span><span>${w.some((x) => x.t.id !== m.id) ? 'tap a name to remind them' : ''}</span></div>${w.map(({ t, what }) => (t.id === m.id ? `<button class="r" style="grid-template-columns:1fr auto" data-act="tab" data-v="${L.phase === 'draft' ? 'Draft' : 'League'}"><div><b>You</b><small>${what}</small></div><span class="chip" style="background:var(--hot);color:#fff">Your turn</span></button>`
-    : `<button class="r" style="grid-template-columns:1fr auto" data-act="nudge" data-v="${t.id}"><div><b>${esc(ownerOf(t))}</b><small>${esc(t.name)} · ${what}</small></div><span class="chip">Remind</span></button>${isHost() && apart() && waitedLong(t) ? `<button class="btn line sm" data-act="forthem" data-v="${t.id}" style="margin:2px 0 8px">Waited ${WAIT_DAYS} days. Let the computer choose for ${esc(ownerOf(t))}</button>` : ''}`)).join('')}</div>`;
+    : `<button class="r" style="grid-template-columns:1fr auto" data-act="nudge" data-v="${t.id}"><div><b>${esc(ownerOf(t))}</b><small>${esc(t.name)} · ${what}</small></div><span class="chip">Remind</span></button>${isHost() && apart() && waitedLong(t) ? `<button class="btn line sm" data-act="forthem" data-v="${t.id}" style="margin:2px 0 8px">Waited ${WAIT_DAYS} days. Let the computer choose for ${esc(ownerOf(t))}</button>` : ''}`)).join('')}${w.some((x) => x.t.id !== m.id) ? '<button class="btn line sm" data-act="gshare" data-v="wait" style="margin-top:8px">Share to your group</button>' : ''}</div>`;
 }
 // Apart, at a stop: what I set before the next games, and the one button that says I'm set.
 function apartNow(i, left) {
@@ -1001,6 +1001,7 @@ function gameSheet(idx) {
   return `<button class="close" data-act="close">×</button><div class="top"><b>${live ? 'Live' : 'Final'}</b>${latest && L.phase === 'season' ? `<span>Game ${L.round} of 22</span>` : g.po ? `<span>Playoffs${ser.length > 1 || seriesOf() > 1 ? ` · game ${g.po.game}` : ''}</span>` : ''}</div>
   <div class="card" ${live ? 'hidden' : ''}><div class="score"><div><small>${esc(pov.name)}</small><b style="color:${my > their ? 'var(--hot)' : 'inherit'}">${my}</b></div><span class="chip">${my > their ? `won by ${my - their}` : `lost by ${their - my}`}${g.po && seriesOf() > 1 ? `<br>series ${sw}–${sl}` : idx === -1 && ui.lastSeries ? `<br>series ${ui.lastSeries.mine}–${ui.lastSeries.theirs}` : ''}</span><div><small>${esc((home ? a : h).name)}</small><b style="color:${their > my ? 'var(--hot)' : 'inherit'}">${their}</b></div></div><div class="dim sm-t c" style="margin-top:8px">${esc(whyLine(g))}</div></div>
   <div class="seg stick">${['Impact', 'Stats', 'Watch', ...(g.po ? ['Plays'] : [])].map((v) => `<button class="${ui.gameView === v ? 'on' : ''}" data-act="gv" data-v="${v}">${v === 'Plays' ? 'Play-by-play' : v}</button>`).join('')}</div>${body}
+  ${L.shared && !live && typeof idx === 'number' && idx >= 0 && (h.id === m.id || a.id === m.id) ? `<button class="btn line sm" data-act="gshare" data-v="game:${idx}" style="margin-bottom:11px">Share to your group</button>` : ''}
   ${newest && !live ? `<button class="btn hot" data-act="play1" style="margin-bottom:11px" ${cannotPlay(L) ? 'disabled' : ''}>Sim next game</button>` : ''}
   ${g.po && !live && nextG ? (poGames().includes(nextG) ? `<button class="btn hot" data-act="pgamew" data-v="${poGames().indexOf(nextG)}" style="margin-bottom:11px">Watch game ${nextG.po.game}</button>` : `<button class="btn hot" data-act="pgamek" data-v="${gKey(nextG)}" style="margin-bottom:11px">Game ${nextG.po.game}</button>`) : ''}
   ${g.po && !live && !nextG && seriesOf() > 1 ? `<div class="card dark c" style="margin-bottom:11px"><div class="cap" style="color:rgba(255,255,255,.6)">The round</div><b style="font-size:20px">${pov.id === m.id ? (sw >= need ? `You win it ${sw}–${sl}` : sl >= need ? `You lose it ${sw}–${sl}` : `${sw}–${sl}`) : `${esc((sw >= need ? pov : team(home ? g.away : g.home)).name)} win it ${Math.max(sw, sl)}–${Math.min(sw, sl)}`}</b></div>` : ''}
@@ -1335,7 +1336,7 @@ const acts = {
     if (L.ok.ids[id]) delete L.ok.ids[id]; else { if (cannotPlay(L)) throw new Error(cannotPlay(L)); L.ok.ids[id] = 1; }
     soft = true; if (allSet()) { soft = false; apartRun(); } },
   gwatch(v) { (ui.gw ||= {})[+v] = true; ui.sheet = ['game', +v]; ui.gameView = 'Watch'; }, gdone() { localStorage.setItem(sawKey(), L.season + ':' + L.round); ui.gw = {}; ui.lgView = 'Now'; window.scrollTo(0, 0); render(); return 'wait'; },
-  pace() { if (!isHost()) return 'wait'; L.set ||= {}; if (apart()) { if (!confirm("Everyone is here? Timers come back on, and you run the games from your phone.")) return 'wait'; L.set.pace = 'here'; L.ok = null; } else delete L.set.pace; if (L.phase === 'draft') { L.draft.since = Date.now(); setTimeout(draftTick, 0); } },
+  pace() { if (!isHost()) return 'wait'; const R = ROOT || L; R.set ||= {}; if (apart()) { if (!confirm("Everyone is here? Timers come back on, and you run the games from your phone.")) return 'wait'; R.set.pace = 'here'; L.ok = null; } else delete R.set.pace; if (L.phase === 'draft') { L.draft.since = Date.now(); setTimeout(draftTick, 0); } },
   nudge(v) { const t = team(v), w = waitingOn().find((x) => x.t.id === v); if (!t || !w) return 'wait'; const url = location.origin + '/hoops/?league=' + SH.code, text = `${L.name || 'Our league'} is waiting on you: ${w.what}. It takes a minute.`;
     if (navigator.share) navigator.share({ title: 'Draft Party', text, url }).catch(() => {}); else { navigator.clipboard?.writeText(text + ' ' + url); say('Reminder copied. Paste it in a text.'); } return 'wait'; },
   // The host, after three days of waiting on one manager: the computer makes that one choice with their plan.
@@ -1344,6 +1345,14 @@ const acts = {
     else if (L.phase === 'season') { if (L.ok?.at !== okKey()) L.ok = { at: okKey(), ids: {} }; L.ok.ids[t.id] = 1; apartRun(); }
     else if (L.phase === 'playoffs') { const po = L.po; if (w.what === 'pick who to play') po.choice[t.id] = po.left[po.left.length - 1]; else { const pr = po.pairs[po.results.length], h = team(pr[0]), a = team(pr[1]); po.fives[t.id] = pickFive(coached(t, t.athletes), settingOf(h, a)).map((x) => x.id); } stepPlayoffs(); }
     else if (L.phase === 'summer') (L.summer ||= {})[t.id] = { keep: {}, drop: {}, work: [], dev: null, clinic: false }; },
+  // No chat in the game (Miles 2027-01-02: "I don't want to be a group text by any means"): a ready line and the league link go into
+  // the group chat people already have.
+  gshare(v) { const [kind, id] = String(v).split(':'), nm = L.name || 'Our league', url = location.origin + '/hoops/?league=' + SH.code; let text = '';
+    if (kind === 'wait') { const w = waitingOn(); if (!w.length) return 'wait'; text = `${nm} is waiting on ${w.map((x) => `${ownerOf(x.t)} (${x.what})`).join(', ')}.`; }
+    else if (kind === 'game') { const g = L.games[+id]; if (!g) return 'wait'; const h = team(g.home), a = team(g.away), hw = g.won === 'home'; text = `${nm}, game ${g.round + 1}: ${(hw ? h : a).name} ${g.score[hw ? 0 : 1]}, ${(hw ? a : h).name} ${g.score[hw ? 1 : 0]}.`; }
+    else if (kind === 'trade') { const o = (L.offers || []).find((x) => String(x.id) === id); if (!o) return 'wait'; text = `Trade in ${nm}: ${team(o.from).name} gives ${o.giveNames.join(', ') || 'nothing'}; ${team(o.to).name} gives ${o.getNames.join(', ') || 'nothing'}.`; }
+    if (!text) return 'wait';
+    if (navigator.share) navigator.share({ title: 'Draft Party', text, url }).catch(() => {}); else { navigator.clipboard?.writeText(text + ' ' + url); say('Copied. Paste it in your group chat.'); } return 'wait'; },
   q(v) { const m = me(), q = (m.queue ||= []); if (q.includes(v)) q.splice(q.indexOf(v), 1); else q.push(v); soft = true; setTimeout(draftTick, 0); },
   // Watch together (Miles 2027-01-02): a season game between two managers. One starts it; both phones play it off the same
   // clock, so they stay together with no live line between them. Pausing or changing speed leaves the shared clock.
